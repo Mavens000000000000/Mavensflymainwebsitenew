@@ -190,9 +190,14 @@ void main() {
         expect(onAccountEntries(), [(80000, 'AG1')]);
         expect(papers().single.paidPkr, 80000);
         expect(
-          bar(t),
-          'Rs 80,000 received into Bank Account and kept on account of Gill '
-          'Travel. | Receipt ${group()}. | Print receipt',
+          posted(t),
+          allOf(
+            startsWith(
+              'Payment received | Rs 80,000 | received into Bank Account and '
+              'kept on account of Gill Travel | Number | ${group()} | Day | ',
+            ),
+            contains('| Print receipt |'),
+          ),
         );
       });
     });
@@ -241,9 +246,19 @@ void main() {
           expect((inv(one).status, inv(two).status), ('paid', 'paid'));
           expect(onAccountEntries(), [(50000, 'AG1')]);
           expect(
-            bar(t),
-            'Rs 400,000 received into Bank Account: Rs 350,000 on 2 invoices '
-            'and Rs 50,000 on account. | Receipt ${group()}. | Print receipt',
+            posted(t),
+            allOf(
+              startsWith(
+                'Payment received | Rs 400,000 | received into Bank Account: '
+                'Rs 350,000 on 2 invoices and Rs 50,000 on account | Number | '
+                '${group()} | ',
+              ),
+              contains(
+                '| $kInv | Rs 50,000 | $_two | Rs 300,000 | On account | '
+                'Rs 50,000 |',
+              ),
+              contains('| Print receipt |'),
+            ),
           );
         },
       );
@@ -301,7 +316,7 @@ void main() {
           expect((bank(), statement()), (60000, 290000));
           expect((inv(one).paidPkr, inv(two).paidPkr), (0, 0));
           expect(onAccountEntries(), [(60000, 'AG1')]);
-          expect(bar(t), contains('kept on account of Gill Travel'));
+          expect(posted(t), contains('kept on account of Gill Travel'));
         },
       );
     });
@@ -383,10 +398,10 @@ void main() {
         expect((inv(one).paidPkr, inv(two).paidPkr), (50000, 0));
         expect((bank(), statement()), (70000, 280000));
         expect(
-          bar(t),
+          posted(t),
           startsWith(
-            'Rs 70,000 received into Bank Account: Rs 50,000 on 1 invoice '
-            'and Rs 20,000 on account. | Receipt ',
+            'Payment received | Rs 70,000 | received into Bank Account: '
+            'Rs 50,000 on 1 invoice and Rs 20,000 on account | Number | ',
           ),
         );
       },
@@ -546,10 +561,10 @@ void main() {
         await type(t, '30000');
         await post(t);
         expect(
-          bar(t),
-          endsWith(
-            'Receipt ${group()}. | It waits for approval. It counts in the '
-            'balance once it is approved. | Print receipt',
+          posted(t),
+          contains(
+            '| It waits for approval. It counts in the balance once it is '
+            'approved. | Number | ${group()} | ',
           ),
         );
         expect((bank(), statement()), (0, 0));

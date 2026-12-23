@@ -9,6 +9,8 @@
 /// stays on the account there.
 library;
 
+import 'dart:async' show unawaited;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -27,8 +29,10 @@ import 'admin_providers.dart' show invoicesProvider;
 import 'combined_receipt_dialog.dart'
     show newPaymentNumber, showCombinedReceipt;
 import 'documents/document_widgets.dart';
+import 'posted_card.dart' show PostedEntry, PostedPlace;
 import 'widgets/admin_ui.dart' show failureText, rs;
 import 'widgets/entry_shell.dart';
+import 'widgets/unsaved_work.dart' show TypedWindow;
 
 typedef InvoicePayment = ({
   num amountPkr,
@@ -70,13 +74,25 @@ typedef PostInvoicePayment = Future<void> Function(
 /// answers what was typed and the caller posts.
 ///
 /// A payment that came back although [post] never ran was posted by the
-/// window for a whole payment, which said so and has its files.
+/// window for a whole payment, with its files. Its card is shown here, or by
+/// whoever asked with [onWholePayment], who has windows to close first.
 Future<InvoicePayment?> askInvoicePayment(BuildContext context, InvoiceDoc doc,
-        {PostInvoicePayment? post}) =>
-    showDialog<InvoicePayment>(
-        context: context,
-        barrierDismissible: false,
-        builder: (_) => ReceivePaymentForm(invoice: doc, post: post));
+    {PostInvoicePayment? post,
+    void Function(PostedEntry posted)? onWholePayment}) async {
+  final place = PostedPlace.of(context);
+  PostedEntry? whole;
+  final payment = await showDialog<InvoicePayment>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => ReceivePaymentForm(
+          invoice: doc, post: post, onWholePayment: (posted) => whole = posted));
+  if (whole case final posted?) {
+    onWholePayment == null
+        ? unawaited(place.show(posted))
+        : onWholePayment(posted);
+  }
+  return payment;
+}
 
 const _months = [
   'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
@@ -84,11 +100,15 @@ const _months = [
 ];
 
 class ReceivePaymentForm extends ConsumerStatefulWidget {
-  const ReceivePaymentForm({super.key, required this.invoice, this.post});
+  const ReceivePaymentForm(
+      {super.key, required this.invoice, this.post, this.onWholePayment});
   final InvoiceDoc invoice;
 
   /// Posts the payment before the form closes; see [PostInvoicePayment].
   final PostInvoicePayment? post;
+
+  /// Told what the window for a whole payment posted, before the form closes.
+  final void Function(PostedEntry posted)? onWholePayment;
 
   @override
   ConsumerState<ReceivePaymentForm> createState() => _ReceiveFormState();
@@ -286,10 +306,10 @@ class _ReceiveFormState extends ConsumerState<ReceivePaymentForm> {
   Future<void> _postRestOnAccount() async {
     if (_handing) return;
     setState(() => _handing = true);
-    final messenger = ScaffoldMessenger.of(context);
     final payment = _payment;
     final allowed = await _rateAllowed();
     if (!mounted) return;
+    PostedEntry? posted;
     final receipts = !allowed
         ? const <InvoiceDoc>[]
         : await showCombinedReceipt(context,
@@ -297,7 +317,8 @@ class _ReceiveFormState extends ConsumerState<ReceivePaymentForm> {
             typed: payment,
             number: _handedNumber = _handedNumber.isEmpty
                 ? newPaymentNumber()
-                : _handedNumber);
+                : _handedNumber,
+            onPosted: (entry) => posted = entry);
     if (!mounted) return;
     if (receipts.isEmpty) return setState(() => _handing = false);
     // It is posted: whatever becomes of its files, the form closes.
@@ -313,11 +334,10 @@ class _ReceiveFormState extends ConsumerState<ReceivePaymentForm> {
             payment.attachments,
             receipt,
             _doc);
-        messenger.showSnackBar(SnackBar(
-            duration: const Duration(seconds: 8),
-            content: Text('Receipt ${receipt.number}: $said')));
+        posted = posted?.saying('Receipt ${receipt.number}: $said');
       }
     } finally {
+      if (posted case final entry?) widget.onWholePayment?.call(entry);
       if (mounted) Navigator.pop<InvoicePayment>(context, payment);
     }
   }
@@ -379,6 +399,12 @@ class _ReceiveFormState extends ConsumerState<ReceivePaymentForm> {
     }
   }
 
+  /// Something is typed or picked that closing would throw away.
+  bool get _somethingTyped =>
+      _attachments.isNotEmpty ||
+      [_amount, _reference, _payer, _remarks, _pkr, _rate, _rateReason]
+          .any((c) => c.text.trim().isNotEmpty);
+
   Widget _figure(String label, num pkr, {Color? color}) => Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -397,7 +423,11 @@ class _ReceiveFormState extends ConsumerState<ReceivePaymentForm> {
   Widget build(BuildContext context) {
     final due = _doc.balancePkr;
     final after = due - _typed;
-    return EntryDialogShell(
+    return TypedWindow(
+        typed: () => _somethingTyped,
+        busy: _posting,
+        what: 'payment',
+        child: EntryDialogShell(
       icon: Icons.payments_outlined,
       title: 'Receive payment',
       subtitle: '${_doc.customerName}  ·  ${_doc.number}',
@@ -427,7 +457,7 @@ class _ReceiveFormState extends ConsumerState<ReceivePaymentForm> {
       ),
       actions: [
         TextButton(
-            onPressed: _posting ? null : () => Navigator.pop(context),
+            onPressed: _posting ? null : () => Navigator.maybePop(context),
             child: const Text('Cancel')),
         FilledButton.icon(
           key: const ValueKey('receive-save'),
@@ -715,6 +745,6 @@ class _ReceiveFormState extends ConsumerState<ReceivePaymentForm> {
           }),
         ),
       ),
-    );
+    ));
   }
 }

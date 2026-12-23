@@ -34,7 +34,9 @@ import 'documents/document_widgets.dart';
 import 'excess_allocation_dialog.dart' show refuseIfApplied;
 import 'invoice_costs_dialog.dart';
 import 'invoice_service_form.dart' show loadAirports;
+import 'posted_card.dart' show PostedEntry, PostedKind, PostedPlace;
 import 'widgets/admin_ui.dart' show runGuarded;
+import 'widgets/unsaved_work.dart' show TypedWindow;
 
 /// `MF-SE-261212-093015`: service entry, the day and the second.
 String entryNumber(DateTime now) {
@@ -220,17 +222,22 @@ List<String> possibleDuplicateSales(
 
 /// Pay a vendor › New invoice: what [vendorId] billed for a service,
 /// with the sale it belongs to. One save posts the bill to the vendor
-/// and the sale to the agent or customer.
+/// and the sale to the agent or customer. What it posted is said on a card,
+/// which this waits for.
 Future<void> showVendorInvoiceDialog(
   BuildContext context,
   String vendorId, {
   String service = 'hotel',
-}) => showDialog<void>(
-  context: context,
-  barrierDismissible: false,
-  builder: (_) =>
-      ServiceEntryDialog(initialService: service, vendorId: vendorId),
-);
+}) async {
+  final place = PostedPlace.of(context);
+  final posted = await showDialog<PostedEntry>(
+    context: context,
+    barrierDismissible: false,
+    builder: (_) =>
+        ServiceEntryDialog(initialService: service, vendorId: vendorId),
+  );
+  if (posted != null) await place.show(posted);
+}
 
 /// What the pricing basis multiplies by for each built-in service.
 const _pricingKind = {
@@ -475,6 +482,15 @@ class _EntryState extends ConsumerState<ServiceEntryDialog> {
       _cost.text.trim().isEmpty &&
       _values(type).values.every((v) => v.isEmpty);
 
+  /// Something is typed or picked that closing would throw away.
+  bool get _typed =>
+      _lines.isNotEmpty ||
+      _files.isNotEmpty ||
+      [
+        ..._c.values, _customer, _amount, _note, _cost, _rate, _extra, //
+        _discount, _costUnit,
+      ].any((c) => c.text.trim().isNotEmpty);
+
   /// Keeps the service in the form as a line and clears the form for
   /// the next one.
   void _addLine(EntryType type) {
@@ -553,7 +569,6 @@ class _EntryState extends ConsumerState<ServiceEntryDialog> {
       lines.add(line);
     }
     final parties = ref.read(partiesProvider).value ?? const <Party>[];
-    final total = lines.fold<num>(0, (s, l) => s + l.item.totalPkr);
     InvoiceDoc invoice(String number, {String id = ''}) {
       final known = parties
           .where((p) => p.name.toLowerCase() == name.toLowerCase())
@@ -595,9 +610,10 @@ class _EntryState extends ConsumerState<ServiceEntryDialog> {
           docNumber('MF-INV${_agent ? '-B2B' : ''}');
       // ONE posting: the invoice, whose save puts the sale on the
       // customer's account. Nothing else records this sale.
-      final saved = await repo.saveInvoice(invoice(number));
-      var said = 'Invoice $number saved: ${moneyPkr(total)} on $name.';
-      if (!saved.ledgerPosted) said = saved.reason;
+      final doc = invoice(number);
+      final saved = await repo.saveInvoice(doc);
+      final bills = <FinTxn>[];
+      final warns = [if (saved.reason.isNotEmpty) saved.reason];
       // Each service's cost goes to its own vendor's account.
       var n = 0;
       for (var i = 0; i < lines.length; i++) {
@@ -628,13 +644,12 @@ class _EntryState extends ConsumerState<ServiceEntryDialog> {
                     'Cost ${bill.refNo}: ${moneyPkr(bill.amountPkr)} to '
                     '${vendor.name}',
               );
-          said +=
-              ' Cost ${moneyPkr(bill.amountPkr)} is owed to '
-              '${vendor.name}.';
+          bills.add(bill);
         } catch (e) {
-          said +=
-              ' The cost for ${vendor.name} was NOT posted ($e): add it '
-              'from Costs and vendors on this invoice.';
+          warns.add(
+            'The cost for ${vendor.name} was NOT posted ($e): add it '
+            'from Costs and vendors on this invoice.',
+          );
         }
       }
       if (!mounted) return;
@@ -645,10 +660,38 @@ class _EntryState extends ConsumerState<ServiceEntryDialog> {
           link: DocLink('invoice', number, '$number · $name'),
           bookingId: number,
           partyName: name);
-      if (sent.isNotEmpty) said += ' $sent';
       if (!mounted) return;
-      Navigator.pop(context);
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(said)));
+      Navigator.pop(
+        context,
+        PostedEntry(
+          kind: PostedKind.invoice,
+          number: number,
+          by: perms.email,
+          posted: saved.ledgerPosted,
+          invoice: doc,
+          names: {for (final v in parties) v.id: v.name},
+          rows: [
+            if (saved.ledgerPosted)
+              FinTxn(
+                voucher: VoucherType.sale,
+                date: _date,
+                debitAccountId: kAccountsReceivableId,
+                creditAccountId: '',
+                amountPkr: doc.totalPkr,
+                refNo: number,
+                approved: perms.can('approve'),
+              ),
+            ...bills,
+          ],
+          says: [if (sent.isNotEmpty) sent],
+          warns: warns,
+          again: (context) => showVendorInvoiceDialog(
+            context,
+            widget.vendorId,
+            service: widget.initialService,
+          ),
+        ),
+      );
     } catch (_) {
       if (!mounted) return;
       setState(() {
@@ -979,7 +1022,12 @@ class _EntryState extends ConsumerState<ServiceEntryDialog> {
       all: costService.isEmpty,
       keep: (v) => v.id == _vendorId,
     );
-    return Dialog(
+    return TypedWindow(
+      typed: () => _typed,
+      busy: _saving,
+      what: 'invoice',
+      saves: true,
+      child: Dialog(
       insetPadding: EdgeInsets.symmetric(
         horizontal: wide ? 32 : 10,
         vertical: wide ? 28 : 12,
@@ -1026,7 +1074,7 @@ class _EntryState extends ConsumerState<ServiceEntryDialog> {
                   IconButton(
                     key: const ValueKey('entry-close'),
                     tooltip: 'Close',
-                    onPressed: () => Navigator.pop(context),
+                    onPressed: () => Navigator.maybePop(context),
                     icon: const Icon(Icons.close, size: 20),
                   ),
                 ],
@@ -1743,7 +1791,7 @@ class _EntryState extends ConsumerState<ServiceEntryDialog> {
                   );
                   final actions = <Widget>[
                     TextButton(
-                      onPressed: () => Navigator.pop(context),
+                      onPressed: () => Navigator.maybePop(context),
                       child: const Text('Cancel'),
                     ),
                     const SizedBox(width: 8),
@@ -1798,6 +1846,7 @@ class _EntryState extends ConsumerState<ServiceEntryDialog> {
             ),
           ],
         ),
+      ),
       ),
     );
   }

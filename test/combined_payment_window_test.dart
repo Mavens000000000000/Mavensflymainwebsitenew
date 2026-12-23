@@ -231,11 +231,18 @@ void main() {
         expect(
             [for (final r in receiptsOf(kInv)) r.amountPkr], [100000, 50000]);
         expect(groups(), hasLength(1));
-        expect(
-            find.text('Rs 110,000 received into Bank Account and shared over '
-                '2 invoices.'),
-            findsOneWidget);
-        expect(find.text('Receipt ${groups().single}.'), findsOneWidget);
+        // The card has the whole payment, not what the last press added.
+        for (final words in [
+          'Rs 110,000',
+          'received into Bank Account and shared over 2 invoices',
+          groups().single,
+        ]) {
+          expect(
+              find.descendant(
+                  of: key('posted-card'), matching: find.text(words)),
+              findsOneWidget,
+              reason: words);
+        }
         // And the statement: 600,000 sold, 100,000 + 150,000 + 110,000 in.
         expect(statement(), 240000);
       });

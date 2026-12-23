@@ -16,8 +16,16 @@ import '../../data/finance_providers.dart';
 import '../../data/fx_api.dart';
 import '../../data/import_dedupe.dart';
 import '../../data/models/finance_models.dart';
-import 'admin_finance.dart' show showPartyDialog, showVoucherDetail;
+import 'admin_finance.dart' show showPartyDialog, showVoucherDialog;
 import 'admin_providers.dart';
+import 'posted_card.dart'
+    show
+        PostedEntry,
+        PostedKeys,
+        PostedKind,
+        PostedSittingCard,
+        postAnother,
+        postedSittingProvider;
 import 'widgets/admin_ui.dart';
 import 'widgets/console_components.dart';
 import 'widgets/posting_ui.dart';
@@ -395,59 +403,29 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
   bool _saving = false;
   String? _savedRef;
 
-  /// Vouchers posted in this sitting, oldest first (owner, 22 Dec):
-  /// the posted card walks Back/Forward through them, any of them
-  /// opens in the entry window, and Add another keeps the chain going.
-  final List<PostedVoucher> _postedChain = [];
-  int _chainIndex = -1;
-
-  /// The first ledger row of every voucher of this sitting, by number:
-  /// what the card's Open hands to the entry window without a look-up.
-  final Map<String, FinTxn> _postedRows = {};
-
-  /// The card's picture of a posted voucher, from the rows the ledger
-  /// holds under its number, not from the form: what it says is what was
-  /// written. A number already in the chain only moves the index; a
-  /// colliding number never gets here, the form refuses it first.
-  void _rememberPosted(String ref, List<FinTxn> rows,
+  /// The posted entry joins what was posted in this sitting (owner, 22 Dec):
+  /// its card walks Back/Forward through that, opens any of it, and Add
+  /// another keeps the chain going. [rows] are the ledger's own, with their
+  /// ids: what the card says is what was written.
+  void _remember(String refNo, List<FinTxn> rows,
       {required String clearingId,
-      required String cur,
+      required String currency,
       required String narration,
-      required Map<String, String> accountNames,
-      required Map<String, String> partyNames}) {
-    final at = _postedChain.indexWhere((v) => v.ref == ref);
-    if (at >= 0) {
-      _chainIndex = at;
-      return;
-    }
-    final fmt = MoneyFormat();
-    String words(FinTxn r) {
-      final debit = r.debitAccountId != clearingId;
-      final account = debit ? r.debitAccountId : r.creditAccountId;
-      final where = partyNames[r.partyId] ?? accountNames[account] ?? account;
-      final money = cur != 'PKR'
-          ? '$cur ${fmt.format(r.amountFx)} = PKR ${fmt.format(r.amountPkr)}'
-          : r.currency == 'PKR'
-              ? 'PKR ${fmt.format(r.amountPkr)}'
-              : 'PKR ${fmt.format(r.amountPkr)} = ${r.currency} '
-                  '${fmt.format(r.amountFx)} at ROE ${fxRateText(r.fxRate)}';
-      return '${debit ? 'Dr' : 'Cr'} $where — $money';
-    }
-
-    // Each line is one row against Journal Clearing: the total is one
-    // side of the entry.
-    final debits = rows.where((r) => r.debitAccountId != clearingId);
-    final total = cur != 'PKR'
-        ? '$cur ${fmt.format(debits.fold<num>(0, (s, r) => s + r.amountFx))}'
-        : 'PKR ${fmt.format(debits.fold<num>(0, (s, r) => s + r.amountPkr))}';
-    _postedChain.add((
-      ref: ref,
-      narration: narration,
-      lines: [for (final r in rows) words(r)],
-      total: total,
-    ));
-    _chainIndex = _postedChain.length - 1;
+      required Map<String, String> names}) {
+    ref.read(postedSittingProvider.notifier).add(PostedEntry(
+          kind: PostedKind.journal,
+          number: refNo,
+          by: ref.read(finPermsProvider).email,
+          rows: rows,
+          names: names,
+          clearingId: clearingId,
+          currency: currency,
+          narration: narration,
+          again: (context) => showVoucherDialog(context, VoucherType.journal),
+        ));
+    setState(() => _savedRef = refNo);
   }
+
   String? _attachmentData;
   String _attachmentName = '';
 
@@ -963,6 +941,7 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
     // For the card: a party made on the form is named by the form until
     // the party stream has it.
     final cardNames = {
+      ...accountNames,
       for (final l in _lines)
         if (l.partyId != null && l.label != null) l.partyId!: l.label!,
       ...partyNames,
@@ -1114,17 +1093,11 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
           // This form's own earlier try went through: posted, and in the
           // chain of this sitting.
           if (mounted) {
-            setState(() {
-              _postedRows[refNo] =
-                  (mine..sort((a, b) => a.id.compareTo(b.id))).first;
-              _rememberPosted(refNo, mine,
-                  clearingId: clearingId,
-                  cur: cur,
-                  narration: narration,
-                  accountNames: accountNames,
-                  partyNames: cardNames);
-              _savedRef = refNo;
-            });
+            _remember(refNo, mine..sort((a, b) => a.id.compareTo(b.id)),
+                clearingId: clearingId,
+                currency: cur,
+                narration: narration,
+                names: cardNames);
           }
           return;
         }
@@ -1171,7 +1144,7 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
           // stands.
         }
       }
-      FinTxn? first;
+      final written = <FinTxn>[];
       for (final (i, txn) in rows.indexed) {
         // The row's id comes from its number, its line and this form's own
         // key: a retry writes the same rows, never a second set, and
@@ -1179,7 +1152,7 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
         final line = autoVoucherDocId('$refNo-L${i + 1}', VoucherType.journal);
         final row = txns.doc('$line-$_rowKey');
         batch.set(row, txn.toMap());
-        if (i == 0) first = FinTxn.fromMap(row.id, txn.toMap());
+        written.add(FinTxn.fromMap(row.id, txn.toMap()));
         // The paper lies beside the row, as for every other voucher: on
         // the row itself every screen that lists vouchers would load it.
         if (i == 0 && _attachmentData != null) {
@@ -1203,16 +1176,11 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
       }
       if (mounted) {
         ScaffoldMessenger.of(context).hideCurrentSnackBar();
-        setState(() {
-          if (first != null) _postedRows[refNo] = first;
-          _rememberPosted(refNo, rows,
-              clearingId: clearingId,
-              cur: cur,
-              narration: narration,
-              accountNames: accountNames,
-              partyNames: cardNames);
-          _savedRef = refNo;
-        });
+        _remember(refNo, written,
+            clearingId: clearingId,
+            currency: cur,
+            narration: narration,
+            names: cardNames);
       }
       if (postCommitNote != null && mounted) {
         ScaffoldMessenger.of(context)
@@ -1303,53 +1271,21 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
         : child;
 
     if (_savedRef != null) {
-      // The chain card of this sitting (owner, 22 Dec), in the window's
-      // frame: a login that may not approve is told, and the window can
-      // be closed from here.
-      return framed(JournalPostedCard(
-        chain: _postedChain,
-        index: _chainIndex,
-        fallbackRef: _savedRef!,
-        fallbackSummary: '${_lines.length} lines · ${_rs(_drTotal)} balanced',
-        waitsApproval: !approves,
-        inWindow: widget.inWindow,
-        onClose: () => Navigator.of(context).pop(),
-        onBack: () => setState(() => _chainIndex--),
-        onForward: () => setState(() => _chainIndex++),
-        onAddAnother: _reset,
-        onEdit: (refNo) async {
-          // The first row of the number as this sitting wrote it, else
-          // asked of the database by number. Never the ledger stream's
-          // last value: a stream nobody listens to never has one, and
-          // from the menu's Journal Entry page nothing else listens, so
-          // the door stayed shut there ("Still loading", every press).
-          final messenger = ScaffoldMessenger.of(context);
-          var txn = _postedRows[refNo];
-          if (txn == null) {
-            try {
-              final got = await FirebaseFirestore.instance
-                  .collection('finTxns')
-                  .where('refNo', isEqualTo: refNo)
-                  .where('voucher', isEqualTo: VoucherType.journal.name)
-                  .get();
-              final docs = got.docs.toList()
-                ..sort((a, b) => a.id.compareTo(b.id));
-              if (docs.isNotEmpty) {
-                txn = FinTxn.fromMap(docs.first.id, docs.first.data());
-              }
-            } catch (_) {
-              // Said below.
-            }
-          }
-          if (!context.mounted) return;
-          if (txn == null) {
-            messenger.showSnackBar(SnackBar(
-                content: Text('Could not open $refNo from here. Find it '
-                    'in Vouchers.')));
-            return;
-          }
-          showVoucherDetail(context, txn);
-        },
+      // The card of this sitting (owner, 22 Dec), in the window's frame: the
+      // window can be closed from here, and the form is one press away.
+      return framed(Center(
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpace.sm),
+          child: PostedSittingCard(
+            number: _savedRef!,
+            keys: _journalKeys,
+            onClose:
+                widget.inWindow ? () => Navigator.of(context).pop() : null,
+            onAnother: (context, entry) => entry.kind == PostedKind.journal
+                ? _reset()
+                : postAnother(context, entry),
+          ),
+        ),
       ));
     }
     final narrated = _description.text.trim().isNotEmpty;
@@ -2133,151 +2069,13 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
   }
 }
 
-
-/// One voucher posted this sitting, as the posted card shows it.
-typedef PostedVoucher = ({
-  String ref,
-  String narration,
-  List<String> lines,
-  String total,
-});
-
-/// Posted popup card (owner, 22 Dec): Add another voucher keeps
-/// the chain going (third, fourth…), Back/Forward walk the
-/// vouchers posted this sitting, and any of them opens in the entry
-/// window.
-class JournalPostedCard extends StatelessWidget {
-  const JournalPostedCard({
-    super.key,
-    required this.chain,
-    required this.index,
-    required this.fallbackRef,
-    required this.fallbackSummary,
-    required this.onBack,
-    required this.onForward,
-    required this.onAddAnother,
-    required this.onEdit,
-    this.waitsApproval = false,
-    this.inWindow = false,
-    this.onClose,
-  });
-
-  final List<PostedVoucher> chain;
-  final int index;
-  final String fallbackRef;
-  final String fallbackSummary;
-  final VoidCallback onBack;
-  final VoidCallback onForward;
-  final VoidCallback onAddAnother;
-  final void Function(String ref) onEdit;
-
-  /// The login may not approve: the entry counts only once an approver
-  /// confirms it, and the card says so.
-  final bool waitsApproval;
-
-  /// Shown in the New Voucher window, which has a Close of its own here;
-  /// as a page there is nothing to close.
-  final bool inWindow;
-  final VoidCallback? onClose;
-
-  @override
-  Widget build(BuildContext context) {
-    final at = chain.isEmpty ? -1 : index.clamp(0, chain.length - 1);
-    final shown = at < 0 ? null : chain[at];
-    return Center(
-      child: SingleChildScrollView(
-        child: Container(
-          key: const ValueKey('journal-posted-card'),
-          constraints: const BoxConstraints(maxWidth: 560),
-          padding: const EdgeInsets.all(AppSpace.md),
-          decoration: BoxDecoration(
-            color: cc.surface,
-            borderRadius: BorderRadius.circular(AppRadius.md),
-            border: Border.all(color: cc.line),
-            boxShadow: AppShadows.e1,
-          ),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Icon(Icons.check_circle, size: 52, color: cc.success),
-            const SizedBox(height: AppSpace.md),
-            Text('Journal ${shown?.ref ?? fallbackRef} posted',
-                style: AppType.h2().copyWith(fontSize: 22)),
-            const SizedBox(height: 6),
-            Text(
-                shown == null
-                    ? fallbackSummary
-                    : '${shown.lines.length} lines · ${shown.total} balanced'
-                        '${chain.length > 1 ? ' · voucher ${at + 1} of ${chain.length} this sitting' : ''}',
-                style: AppType.body()),
-            if (waitsApproval) ...[
-              const SizedBox(height: 6),
-              Text(
-                  'Waiting for approval. It counts in balances and '
-                  'statements once an approver confirms it.',
-                  key: const ValueKey('journal-waits'),
-                  textAlign: TextAlign.center,
-                  style: AppType.bodySmall(color: cc.error)),
-            ],
-            if (shown != null && shown.narration.isNotEmpty) ...[
-              const SizedBox(height: 6),
-              Text(shown.narration,
-                  textAlign: TextAlign.center, style: AppType.bodySmall()),
-            ],
-            if (shown != null) ...[
-              const SizedBox(height: AppSpace.sm),
-              for (final line in shown.lines)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 2),
-                  child: Text(line, style: AppType.bodySmall()),
-                ),
-            ],
-            const SizedBox(height: AppSpace.lg),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              alignment: WrapAlignment.center,
-              children: [
-                if (inWindow)
-                  OutlinedButton(
-                    key: const ValueKey('journal-done'),
-                    onPressed: onClose,
-                    child: const Text('Close'),
-                  ),
-                OutlinedButton.icon(
-                  key: const ValueKey('journal-chain-back'),
-                  onPressed: at > 0 ? onBack : null,
-                  icon: const Icon(Icons.arrow_back, size: 17),
-                  label: const Text('Back'),
-                ),
-                OutlinedButton.icon(
-                  key: const ValueKey('journal-chain-forward'),
-                  onPressed: at < chain.length - 1 ? onForward : null,
-                  icon: const Icon(Icons.arrow_forward, size: 17),
-                  label: const Text('Forward'),
-                ),
-                OutlinedButton.icon(
-                  key: const ValueKey('journal-chain-edit'),
-                  onPressed:
-                      shown == null ? null : () => onEdit(shown.ref),
-                  // It opens the entry window. A posted journal is voided
-                  // or reversed as a whole, never edited line by line, so
-                  // the button does not promise an edit.
-                  icon: const Icon(Icons.open_in_new, size: 17),
-                  label: const Text('Open this voucher'),
-                ),
-                FilledButton.icon(
-                  key: const ValueKey('journal-add-another'),
-                  onPressed: onAddAnother,
-                  style: FilledButton.styleFrom(
-                      backgroundColor: cc.ink800,
-                      foregroundColor: cc.onAccent),
-                  icon: const Icon(Icons.add, size: 17),
-                  label: const Text('Add another voucher'),
-                ),
-              ],
-            ),
-          ]),
-        ),
-      ),
-    );
-  }
-}
+/// What the parts of the posted card are called in the journal.
+const PostedKeys _journalKeys = (
+  card: ValueKey('journal-posted-card'),
+  waits: ValueKey('journal-waits'),
+  back: ValueKey('journal-chain-back'),
+  forward: ValueKey('journal-chain-forward'),
+  view: ValueKey('journal-chain-edit'),
+  another: ValueKey('journal-add-another'),
+  close: ValueKey('journal-done'),
+);

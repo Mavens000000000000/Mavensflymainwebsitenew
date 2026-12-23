@@ -41,7 +41,11 @@ import '../../data/invoice_money_move.dart';
 import '../../data/invoice_payment.dart'
     show invoiceNumberFromReceipt, receiptDeleteWords;
 import '../../data/finance_providers.dart'
-    show docSettingsProvider, finTxnsProvider, partiesProvider;
+    show
+        docSettingsProvider,
+        finTxnsProvider,
+        kAccountsReceivableId,
+        partiesProvider;
 import '../../data/models/cms_models.dart';
 import '../../data/models/finance_models.dart' show FinTxn, VoucherType;
 import '../../data/models/permissions.dart'
@@ -66,6 +70,9 @@ import 'quotation/new_agent_dialog.dart';
 import 'quotation/quotation_detail.dart';
 import 'receive_payment_dialog.dart';
 import 'combined_receipt_dialog.dart';
+import 'posted_card.dart'
+    show PostedEntry, PostedKind, PostedPlace, postedPayment;
+import 'widgets/unsaved_work.dart' show TypedWindow;
 import 'excess_allocation_dialog.dart';
 import '../../data/invoice_allocation.dart';
 import 'traveller_lists.dart';
@@ -620,10 +627,7 @@ class _AdminInvoicesSectionState
                   initialAscending: false,
                   stickyHeader: true,
                   exportName: 'mavensfly-invoices',
-                  onOpen: (d) => showDialog<void>(
-                    context: context,
-                    builder: (_) => _InvoiceDetailDialog(docId: d.id),
-                  ),
+                  onOpen: (d) => showInvoiceWindow(context, d.id),
                   // The invoice as it stands now, not as it stood when its
                   // row was clicked: money applied or taken off in the
                   // window that opens from here shows at once, on the
@@ -993,10 +997,7 @@ class _AdminInvoicesSectionState
                     '${r.createdAt == null ? '' : _fmt.format(r.createdAt!)}'
                     '${(r.paymentMethod ?? '').isEmpty ? '' : ' · ${r.paymentMethod}'}',
                 amountPkr: r.totalPkr,
-                onTap: () => showDialog<void>(
-                  context: context,
-                  builder: (_) => _InvoiceDetailDialog(docId: r.id),
-                ),
+                onTap: () => showInvoiceWindow(context, r.id),
               ),
             for (final a in applied)
               _peekMoney(
@@ -1423,6 +1424,61 @@ InvoiceDoc _paperOf(WidgetRef ref, InvoiceDoc doc, Iterable<InvoiceDoc> all) =>
                 if (t.voided && t.voucher == VoucherType.receipt) t.refNo,
           });
 
+/// Whether [me] sends an invoice or a receipt to its customer.
+bool maySendPapers(StaffMember? me) =>
+    staffCan(me, 'invoices.print') ||
+    staffCan(me, 'invoices.create') ||
+    staffCan(me, 'invoices.edit');
+
+/// Sends [paper] on WhatsApp to its customer, with the words for it. [of] is
+/// the document it is the paper of, when that is another.
+Future<void> sendPaperOnWhatsapp(BuildContext context, InvoiceDoc paper,
+    {InvoiceDoc? of,
+    Map<String, dynamic>? bankDetails,
+    Map<String, dynamic>? docSettings}) {
+  final doc = of ?? paper;
+  final isReceipt = doc.kind == 'receipt';
+  return sendOnWhatsapp(
+    context,
+    phone: doc.phone,
+    label: '${isReceipt ? 'Receipt' : 'Invoice'} ${doc.number}',
+    message: 'Assalam o Alaikum ${doc.customerName},\n'
+        '${isReceipt ? 'Your receipt' : 'Your invoice'} '
+        '${doc.number} for ${formatPkr(paper.totalPkr)} is attached.'
+        '${!isReceipt && doc.balancePkr > 0 ? ' Balance due: ${formatPkr(doc.balancePkr)}.' : ''}'
+        '\nThank you, MavensFLY.',
+    filename: '${doc.number}.pdf',
+    buildPdf: () => buildInvoicePdfBytes(paper,
+        bankDetails: bankDetails, docSettings: docSettings),
+  );
+}
+
+/// The same by e-mail: the window for it opens, filled in.
+Future<void> sendPaperByEmail(BuildContext context, InvoiceDoc paper,
+    {InvoiceDoc? of,
+    Map<String, dynamic>? bankDetails,
+    Map<String, dynamic>? docSettings}) {
+  final doc = of ?? paper;
+  final isReceipt = doc.kind == 'receipt';
+  return showSendDocumentEmail(
+    context,
+    kind: isReceipt ? DocEmailKind.receipt : DocEmailKind.invoice,
+    number: doc.number,
+    to: doc.email,
+    customerName: doc.customerName,
+    amountText: formatPkr(paper.totalPkr),
+    dueText: !isReceipt && doc.balancePkr > 0 ? formatPkr(doc.balancePkr) : '',
+    fileTitle: invoicePdfTitle(paper),
+    buildPdf: () => buildInvoicePdfBytes(paper,
+        bankDetails: bankDetails, docSettings: docSettings),
+  );
+}
+
+/// Opens the full view of the document with the id [docId].
+Future<void> showInvoiceWindow(BuildContext context, String docId) =>
+    showDialog<void>(
+        context: context, builder: (_) => _InvoiceDetailDialog(docId: docId));
+
 /// Full document view — opens on click, with every action in one place.
 class _InvoiceDetailDialog extends ConsumerStatefulWidget {
   const _InvoiceDetailDialog({required this.docId});
@@ -1660,27 +1716,13 @@ class _InvoiceDetailDialogState
         ),
         // Send the same PDF by email. An invoice or a receipt; a
         // cancelled document is not sent to a customer.
-        if (doc.status != 'cancelled' &&
-            (staffCan(me, 'invoices.print') ||
-                staffCan(me, 'invoices.create') ||
-                staffCan(me, 'invoices.edit')))
+        if (doc.status != 'cancelled' && maySendPapers(me))
           IconButton(
             key: const ValueKey('invoice-send-whatsapp'),
             tooltip: 'Send on WhatsApp',
             icon: const Icon(Icons.chat_outlined),
-            onPressed: () => sendOnWhatsapp(
-              context,
-              phone: doc.phone,
-              label: '${isReceipt ? 'Receipt' : 'Invoice'} ${doc.number}',
-              message: 'Assalam o Alaikum ${doc.customerName},\n'
-                  '${isReceipt ? 'Your receipt' : 'Your invoice'} '
-                  '${doc.number} for ${formatPkr(paper.totalPkr)} is attached.'
-                  '${!isReceipt && doc.balancePkr > 0 ? ' Balance due: ${formatPkr(doc.balancePkr)}.' : ''}'
-                  '\nThank you, MavensFLY.',
-              filename: '${doc.number}.pdf',
-              buildPdf: () => buildInvoicePdfBytes(paper,
-                  bankDetails: bank, docSettings: settings),
-            ),
+            onPressed: () => sendPaperOnWhatsapp(context, paper,
+                of: doc, bankDetails: bank, docSettings: settings),
           ),
         IconButton(
           key: const ValueKey('invoice-history'),
@@ -1689,28 +1731,13 @@ class _InvoiceDetailDialogState
           onPressed: () => showRecordHistory(context,
               recordId: doc.id, number: doc.number),
         ),
-        if (doc.status != 'cancelled' &&
-            (staffCan(me, 'invoices.print') ||
-                staffCan(me, 'invoices.create') ||
-                staffCan(me, 'invoices.edit')))
+        if (doc.status != 'cancelled' && maySendPapers(me))
           IconButton(
             key: const ValueKey('invoice-send-email'),
             tooltip: 'Send by email',
             icon: const Icon(Icons.outgoing_mail),
-            onPressed: () => showSendDocumentEmail(
-              context,
-              kind: isReceipt ? DocEmailKind.receipt : DocEmailKind.invoice,
-              number: doc.number,
-              to: doc.email,
-              customerName: doc.customerName,
-              amountText: formatPkr(paper.totalPkr),
-              dueText: !isReceipt && doc.balancePkr > 0
-                  ? formatPkr(doc.balancePkr)
-                  : '',
-              fileTitle: invoicePdfTitle(paper),
-              buildPdf: () => buildInvoicePdfBytes(paper,
-                  bankDetails: bank, docSettings: settings),
-            ),
+            onPressed: () => sendPaperByEmail(context, paper,
+                of: doc, bankDetails: bank, docSettings: settings),
           ),
         // A courteous reminder for an invoice with a balance still due.
         if (!isReceipt &&
@@ -1842,8 +1869,12 @@ class _InvoiceDetailDialogState
             icon: const Icon(Icons.currency_exchange, size: 16),
             label: Text('Receive payment (${doc.currency})'),
             onPressed: () async {
-              final posted = await showForeignPayment(context, doc);
-              if (posted && context.mounted) Navigator.pop(context);
+              final place = PostedPlace.of(context);
+              await showForeignPayment(context, doc, onPosted: (posted) {
+                // The figures here are from before it.
+                if (context.mounted) Navigator.pop(context);
+                unawaited(place.show(posted));
+              });
             },
           ),
         if (!isReceipt &&
@@ -1866,65 +1897,31 @@ class _InvoiceDetailDialogState
                     if (_busy) return;
                     setState(() => _recordingPayment = true);
                     try {
-                      final messenger = ScaffoldMessenger.of(context);
-                      // The form posts the receipt itself and comes back
-                      // only once it is posted: refused or failed, it
-                      // stays open with everything typed and says why.
-                      InvoiceDoc? posted;
-                      final payment = await _askPayment(context, doc,
-                          post: (p, invoice) async {
-                        posted = await repo.recordInvoicePayment(
-                          invoice,
-                          amountPkr: p.amountPkr,
-                          currency: p.currency,
-                          fxRate: p.fxRate,
-                          amountFx: p.amountFx,
-                          method: p.method,
-                          paidAt: p.paidAt,
-                          reference: p.reference,
-                          accountId: p.accountId,
-                          payerName: p.payerName,
-                          remarks: p.remarks,
-                        );
-                      });
-                      final receipt = posted;
-                      if (payment == null) return;
-                      if (receipt == null) {
-                        // Posted by the window for a whole payment, which
-                        // said so. The figures here are from before it.
-                        if (context.mounted) Navigator.pop(context);
-                        return;
-                      }
-                      if (payment.attachments.isNotEmpty && context.mounted) {
-                        final said = await attachReceiptFiles(
-                            context,
-                            ProviderScope.containerOf(context)
-                                .read(documentVaultProvider),
-                            payment.attachments,
-                            receipt,
-                            doc);
-                        messenger.showSnackBar(SnackBar(
-                            duration: const Duration(seconds: 8),
-                            content: Text('Receipt ${receipt.number}: $said')));
-                      }
+                      final place = PostedPlace.of(context);
+                      final posted = await _takePaymentOn(
+                          context, ProviderScope.containerOf(context), doc);
+                      if (posted == null) return;
+                      var (:entry, :receipt) = posted;
                       // The money is posted at this point. The
                       // receipt PDF is attempted BEFORE the dialog
                       // closes, and a render failure is reported by
-                      // name — the same contract as Mark paid.
-                      try {
-                        await printInvoicePdf(receipt,
-                            bankDetails: bank, docSettings: settings);
-                      } catch (e) {
-                        messenger.showSnackBar(failureBar(
-                            'Payment recorded and receipt '
-                            '${receipt.number} is posted, but its '
-                            'PDF could not be prepared — reprint '
-                            'it from the list. ($e)',
-                            duration: const Duration(seconds: 10)));
+                      // name — the same contract as Mark paid. A whole
+                      // payment's paper is made from its card.
+                      if (receipt != null) {
+                        try {
+                          await printInvoicePdf(receipt,
+                              bankDetails: bank, docSettings: settings);
+                        } catch (e) {
+                          entry = entry.warning(
+                              'Payment recorded and receipt '
+                              '${receipt.number} is posted, but its '
+                              'PDF could not be prepared — reprint '
+                              'it from the list. ($e)');
+                        }
                       }
-                      if (context.mounted) {
-                        Navigator.pop(context);
-                      }
+                      // The figures here are from before it.
+                      if (context.mounted) Navigator.pop(context);
+                      unawaited(place.show(entry));
                     } finally {
                       if (mounted) {
                         setState(() => _recordingPayment = false);
@@ -2142,11 +2139,6 @@ class _InvoiceDetailDialogState
       ]),
     );
   }
-
-
-  Future<InvoicePayment?> _askPayment(BuildContext context, InvoiceDoc doc,
-          {PostInvoicePayment? post}) =>
-      askInvoicePayment(context, doc, post: post);
 }
 
 /// `a`, `a and b`, `a, b and c`.
@@ -2241,44 +2233,74 @@ Future<String> attachReceiptFiles(BuildContext context, DocumentVaultApi api,
         partyName: invoice.customerName,
         paymentId: receipt.number);
 
-/// Receives one payment against [doc]: asks the amount, posts the
-/// receipt through the one receipt path while the form is still open,
-/// and says what happened. A posting that is refused or fails is said in
-/// the form, which keeps everything typed (receive_payment_dialog.dart).
-Future<void> receivePaymentOn(
-    BuildContext context, WidgetRef ref, InvoiceDoc doc) async {
-  final messenger = ScaffoldMessenger.of(context);
+/// Receives one payment against [doc]: asks the amount and posts the
+/// receipt through the one receipt path while the form is still open. A
+/// posting that is refused or fails is said in the form, which keeps
+/// everything typed (receive_payment_dialog.dart).
+///
+/// Answers what was posted, for its card, and its receipt; the receipt is
+/// null when the window for a whole payment took it. Null when nothing was
+/// posted.
+Future<({PostedEntry entry, InvoiceDoc? receipt})?> _takePaymentOn(
+    BuildContext context, ProviderContainer books, InvoiceDoc doc) async {
   InvoiceDoc? posted;
+  PostedEntry? whole;
+  final repo = books.read(adminRepoProvider);
   final payment =
       await askInvoicePayment(context, doc, post: (p, invoice) async {
-    posted = await ref.read(adminRepoProvider).recordInvoicePayment(
-          invoice,
-          amountPkr: p.amountPkr,
-          currency: p.currency,
-          fxRate: p.fxRate,
-          amountFx: p.amountFx,
-          method: p.method,
-          paidAt: p.paidAt,
-          reference: p.reference,
-          accountId: p.accountId,
-          payerName: p.payerName,
-          remarks: p.remarks,
-        );
-  });
+    posted = await repo.recordInvoicePayment(
+      invoice,
+      amountPkr: p.amountPkr,
+      currency: p.currency,
+      fxRate: p.fxRate,
+      amountFx: p.amountFx,
+      method: p.method,
+      paidAt: p.paidAt,
+      reference: p.reference,
+      accountId: p.accountId,
+      payerName: p.payerName,
+      remarks: p.remarks,
+    );
+  }, onWholePayment: (entry) => whole = entry);
+  if (payment == null) return null;
   final receipt = posted;
-  if (payment == null || receipt == null) return;
+  if (receipt == null) {
+    final entry = whole;
+    return entry == null ? null : (entry: entry, receipt: null);
+  }
   // The payment is posted. Its receipt file is a separate matter: a
   // file that cannot be sent leaves the payment exactly as it is.
-  final files = context.mounted
-      ? await attachReceiptFiles(context, ref.read(documentVaultProvider),
+  final files = payment.attachments.isNotEmpty && context.mounted
+      ? await attachReceiptFiles(context, books.read(documentVaultProvider),
           payment.attachments, receipt, doc)
       : '';
-  messenger.showSnackBar(SnackBar(
-      duration: Duration(seconds: files.isEmpty ? 4 : 8),
-      content: Text('${payment.currency == 'PKR' ? '' : '${payment.currency} ${payment.amountFx} at ${payment.fxRate} = '}${formatPkr(payment.amountPkr)} received on '
-          '${doc.number} into ${payment.accountName}. Receipt '
-          '${receipt.number}.${files.isEmpty ? '' : ' $files'}')));
+  final perms = books.read(finPermsProvider);
+  return (
+    entry: postedPayment(
+      [receipt],
+      number: receipt.number,
+      by: perms.email,
+      approved: perms.can('approve'),
+      accountId: payment.accountId,
+      accountName: payment.accountName,
+      from: (id: doc.agentId, name: doc.customerName),
+    ).saying(files),
+    receipt: receipt,
+  );
 }
+
+/// [_takePaymentOn] from a page: what was posted is said on a card there,
+/// which this waits for.
+Future<void> receivePaymentOn(
+    BuildContext context, WidgetRef ref, InvoiceDoc doc) async {
+  final place = PostedPlace.of(context);
+  final posted =
+      await _takePaymentOn(context, ProviderScope.containerOf(context), doc);
+  if (posted != null) await place.show(posted.entry);
+}
+
+/// What to post after an invoice: what the button for it says, and its window.
+typedef NextToPost = ({String label, void Function(BuildContext context) open});
 
 /// Invoice editor — also used by the Leads screen (prefilled) and
 /// by quotation -> invoice conversion (H3, 2026-12-07: full lines +
@@ -2290,6 +2312,11 @@ Future<void> receivePaymentOn(
 /// READS providers (staff self, repo), and the quotation screens
 /// that now open it are plain StatefulWidgets with no WidgetRef of
 /// their own — they pass `ProviderScope.containerOf(context)`.
+///
+/// A new invoice ends in its card, a correction in a message. [onSaved] runs
+/// once it is saved, and what it answers went wrong beside it: the card says
+/// so. [next] is the next one to post after this, asked for then; without it
+/// the card offers another new invoice.
 Future<void> showInvoiceEditor(
     BuildContext context, ProviderContainer container,
     {InvoiceDoc? existing,
@@ -2309,7 +2336,9 @@ Future<void> showInvoiceEditor(
     String quotationNumber = '',
     String bookingNumber = '',
     String prefillCurrency = 'PKR',
-    Future<void> Function(InvoiceDoc saved)? onSaved}) async {
+    Future<String?> Function(InvoiceDoc saved)? onSaved,
+    NextToPost? Function()? next}) async {
+  final place = PostedPlace.of(context);
   final me = container.read(staffSelfProvider).value;
   var isB2b = (existing?.partyType ?? partyType) == 'b2b';
   // The agent accounts, from the server: the accounts themselves are
@@ -3119,15 +3148,42 @@ Future<void> showInvoiceEditor(
         );
       });
 
+  /// What is written in the boxes and chosen beside them. Closing a form that
+  /// is as it opened loses nothing.
+  String written() => [
+        for (final c in [
+          name, agency, phone, email, category, discount, discountPct, //
+          margin, tax, paid, notes, terms, fxRateBox, fxReason,
+        ])
+          c.text,
+        for (final (title, qty, price) in items) ...[
+          title.text,
+          qty.text,
+          price.text,
+        ],
+        agentId,
+        dept,
+        currency,
+        '$invoiceDate',
+      ].join('\n');
+  final asOpened = written();
+
   // Ctrl+Enter presses Save from anywhere in the editor.
   VoidCallback? saveNow;
-  return showDialog(
+  // What was posted, once the editor has closed.
+  PostedEntry? card;
+  await showDialog<void>(
     context: context,
     barrierDismissible: false,
     builder: (context) => StatefulBuilder(
       builder: (context, setLocal) {
         repaint = setLocal;
-        return CallbackShortcuts(
+        return TypedWindow(
+        typed: () => written() != asOpened,
+        busy: saving,
+        what: 'invoice',
+        saves: true,
+        child: CallbackShortcuts(
         bindings: {
           const SingleActivator(LogicalKeyboardKey.enter, control: true):
               () => saveNow?.call(),
@@ -3158,7 +3214,7 @@ Future<void> showInvoiceEditor(
                   ? 'The number is given when you save'
                   : existing.customerName,
           pill: isB2b ? 'B2B · TRAVEL AGENT' : 'B2C · CUSTOMER',
-          onClose: saving ? null : () => Navigator.pop(context),
+          onClose: saving ? null : () => Navigator.maybePop(context),
         ),
         content: SizedBox(
           width: phoneEditor(context)
@@ -4038,7 +4094,7 @@ Future<void> showInvoiceEditor(
         actions: [
           TextButton(
               onPressed:
-                  saving ? null : () => Navigator.pop(context),
+                  saving ? null : () => Navigator.maybePop(context),
               child: const Text('Cancel')),
           // Owner, 22 Dec: opened from a ledger or statement, the
           // editor alone showed the old plain rows; the current
@@ -4630,6 +4686,19 @@ Future<void> showInvoiceEditor(
                         opened: existing);
                 savedId = saved.id;
                 stored = true;
+                // What went with it, or did not: on the card of a new
+                // invoice, in a message of its own for a correction.
+                final says = <String>[], warns = <String>[];
+                void tell(String words, {bool failed = false}) {
+                  if (existing == null) {
+                    (failed ? warns : says).add(words);
+                  } else if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(failed
+                        ? failureBar(words,
+                            duration: const Duration(seconds: 10))
+                        : successBar(words));
+                  }
+                }
                 // Travellers chosen from the register post to the
                 // agent/customer account now: status and link only,
                 // no money. A failure is said out loud; the invoice
@@ -4649,12 +4718,8 @@ Future<void> showInvoiceEditor(
                         );
                     pickedTravellers.clear();
                   } catch (e) {
-                    if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(failureBar(
-                          'Invoice saved, but the travellers did not post '
-                          'to the account: $e',
-                          duration: const Duration(seconds: 10)));
-                    }
+                    tell('Invoice saved, but the travellers did not post '
+                        'to the account: $e', failed: true);
                   }
                 }
                 // Vendor costs entered with the service lines post
@@ -4682,18 +4747,13 @@ Future<void> showInvoiceEditor(
                       approved: perms.can('approve'),
                     );
                     lineCosts.clear();
-                    if (posted.isNotEmpty && context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(successBar(
-                          'Vendor bill ${posted.join(', ')} posted to the '
-                          'vendor ledger.'));
+                    if (posted.isNotEmpty) {
+                      tell('Vendor bill ${posted.join(', ')} posted to the '
+                          'vendor ledger.');
                     }
                   } catch (e) {
-                    if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(failureBar(
-                          'Invoice saved, but the vendor cost did not post: '
-                          '$e Post it from Costs and vendors.',
-                          duration: const Duration(seconds: 10)));
-                    }
+                    tell('Invoice saved, but the vendor cost did not post: '
+                        '$e Post it from Costs and vendors.', failed: true);
                   }
                 }
                 // The voucher's hotel, transport and flights go on the
@@ -4702,14 +4762,56 @@ Future<void> showInvoiceEditor(
                     (doc.travel.isNotEmpty ||
                         (existing?.travel.isNotEmpty ?? false))) {
                   final why = await syncInvoiceTravel(saved.id);
-                  if (why != null && context.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(failureBar(
-                        'Invoice saved, but the travel details did not reach '
-                        'the voucher: $why'));
+                  if (why != null) {
+                    tell('Invoice saved, but the travel details did not reach '
+                        'the voucher: $why', failed: true);
                   }
                 }
-                if (onSaved != null) await onSaved(doc);
+                final beside = await onSaved?.call(doc) ?? '';
+                if (beside.isNotEmpty) tell(beside, failed: true);
                 if (!context.mounted) return;
+                if (existing == null) {
+                  final after = next?.call();
+                  final perms = container.read(finPermsProvider);
+                  card = PostedEntry(
+                    kind: PostedKind.invoice,
+                    number: docNumber,
+                    by: perms.email,
+                    posted: saved.ledgerPosted,
+                    invoice: doc,
+                    rows: [
+                      if (saved.ledgerPosted)
+                        FinTxn(
+                            voucher: VoucherType.sale,
+                            date: invoiceDate,
+                            debitAccountId: kAccountsReceivableId,
+                            creditAccountId: '',
+                            amountPkr: doc.totalPkr,
+                            partyId: doc.agentId,
+                            refNo: docNumber,
+                            approved: perms.can('approve')),
+                    ],
+                    says: [
+                      ...says,
+                      if (offlineNumber)
+                        'The server did not answer, so this invoice has a '
+                            'time-stamped number instead of the running '
+                            'daily number.',
+                    ],
+                    warns: [
+                      if (saved.reason.isNotEmpty) saved.reason,
+                      ...warns,
+                    ],
+                    again: next != null
+                        ? after?.open
+                        : (context) => showInvoiceEditor(
+                            context, ProviderScope.containerOf(context),
+                            partyType: partyType),
+                    another: after?.label ?? '',
+                  );
+                  Navigator.pop(context);
+                  return;
+                }
                 Navigator.pop(context);
                 // Posted, with something about its advance to be read.
                 final note = saved.ledgerPosted && saved.reason.isNotEmpty;
@@ -4720,12 +4822,8 @@ Future<void> showInvoiceEditor(
                   '${saved.ledgerPosted ? 'Invoice $docNumber saved and posted to the '
                           'ledger.${note ? ' ${saved.reason}' : ''}' : 'Invoice $docNumber SAVED, but NOT posted to '
                           'the ledger. ${saved.reason}'}'
-                      '${received == null ? '' : ' ${received.done(answer!)}'}'
-                      '${offlineNumber ? ' The server did not answer, so '
-                          'this invoice has a time-stamped number instead '
-                          'of the running daily number.' : ''}',
-                  duration:
-                      Duration(seconds: plain && !offlineNumber ? 3 : 10),
+                      '${received == null ? '' : ' ${received.done(answer!)}'}',
+                  duration: Duration(seconds: plain ? 3 : 10),
                 ));
               } catch (e) {
                 // The document itself did not save. Re-arm the button —
@@ -4775,10 +4873,12 @@ Future<void> showInvoiceEditor(
         ],
       ),
       ),
+      ),
       );
       },
     ),
   );
+  if (card case final posted?) await place.show(posted);
 }
 
 

@@ -80,7 +80,7 @@ Future<void> showFileReady({
   }
   // The job's "Preparing…" message has nothing left to say: the sheet
   // speaks now, and no "Download started" message comes to replace it.
-  rootMessengerKey.currentState?.hideCurrentSnackBar();
+  frontMessenger?.hideCurrentSnackBar();
   final look = fileReadyTheme;
   await showDialog<void>(
     context: context,

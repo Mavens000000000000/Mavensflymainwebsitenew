@@ -20,7 +20,7 @@ import '../../data/models/cms_models.dart';
 import '../../data/models/permissions.dart';
 import '../../data/models/pilgrims.dart';
 import '../../data/admin_api.dart' show syncPostingInvoice;
-import 'admin_invoices.dart' show showInvoiceEditor;
+import 'admin_invoices.dart' show NextToPost, showInvoiceEditor;
 import 'admin_providers.dart';
 import 'booking_providers.dart';
 import 'booking_repo.dart';
@@ -833,10 +833,13 @@ Future<void> showBulkInvoiceRefresh(BuildContext context, WidgetRef ref) async {
 }
 
 /// One step from a booking to its invoice: the editor opens with the
-/// agent or customer, every service and its price already filled.
+/// agent or customer, every service and its price already filled. [onSaved]
+/// writes the invoice on the booking and answers what went wrong with that;
+/// [next] is the booking to post after this one, if one waits.
 Future<void> raiseBookingInvoice(BuildContext context,
     ProviderContainer container, ConfirmedBooking b,
-    {required Future<void> Function(InvoiceDoc saved) onSaved}) {
+    {required Future<String?> Function(InvoiceDoc saved) onSaved,
+    NextToPost? Function()? next}) {
   final lines = bookingInvoiceLines(b);
   // Sold in one foreign currency throughout: the invoice is issued in it.
   final live = [
@@ -857,13 +860,14 @@ Future<void> raiseBookingInvoice(BuildContext context,
       prefillDept: b.dept,
       prefillNotes: 'Booking ${b.number}',
       prefillItems: lines.isEmpty ? null : lines,
-      onSaved: onSaved);
+      onSaved: onSaved,
+      next: next ?? () => null);
 }
 
-/// Links a just-saved invoice to its booking and says what happened.
-Future<void> linkInvoiceToBooking(BuildContext context, WidgetRef ref,
-    ConfirmedBooking b, String number) async {
-  final messenger = ScaffoldMessenger.of(context);
+/// Links a just-saved invoice to its booking. Answers what went wrong, in
+/// words; null when it is linked.
+Future<String?> linkInvoiceToBooking(
+    WidgetRef ref, ConfirmedBooking b, String number) async {
   final me = ref.read(staffSelfProvider).value;
   try {
     await BookingRepo(FirebaseFirestore.instance, me?.email ?? '',
@@ -873,17 +877,12 @@ Future<void> linkInvoiceToBooking(BuildContext context, WidgetRef ref,
             withInvoiceLinked(fresh, number, replacing: b.invoiceNumber),
         what: 'Invoice raised',
         detail: 'Invoice $number');
+    return null;
   } on BookingSaveRefused catch (e) {
-    messenger.showSnackBar(SnackBar(
-        backgroundColor: cc.error,
-        duration: const Duration(seconds: 12),
-        content: Text(e.message)));
+    return e.message;
   } catch (_) {
-    messenger.showSnackBar(SnackBar(
-        backgroundColor: cc.error,
-        duration: const Duration(seconds: 12),
-        content: Text('Invoice $number is saved, but the booking was not '
-            'linked to it. Tell Accounts the booking number.')));
+    return 'Invoice $number is saved, but the booking was not linked to it. '
+        'Tell Accounts the booking number.';
   }
 }
 
@@ -911,7 +910,7 @@ Future<void> billTravellers(
   final repo = BookingRepo(FirebaseFirestore.instance, me?.email ?? '',
         me?.department.id ?? '');
   final replacing = invoice == null ? b.invoiceNumber : '';
-  Future<void> onSaved(InvoiceDoc saved) async {
+  Future<String?> onSaved(InvoiceDoc saved) async {
     final n = pick.lines.length;
     final what = '$n traveller${n == 1 ? '' : 's'} billed on invoice '
         '${saved.number}';
@@ -922,18 +921,16 @@ Future<void> billTravellers(
               withInvoiceLinked(fresh, saved.number, replacing: replacing),
           what: 'Travellers billed by name',
           detail: '$n for ${pick.source.label} on invoice ${saved.number}');
-      messenger.showSnackBar(SnackBar(content: Text('$what.')));
+      // A new invoice says it on its own card.
+      if (invoice != null) {
+        messenger.showSnackBar(SnackBar(content: Text('$what.')));
+      }
+      return null;
     } on BookingSaveRefused catch (e) {
-      messenger.showSnackBar(SnackBar(
-          backgroundColor: cc.error,
-          duration: const Duration(seconds: 12),
-          content: Text(e.message)));
+      return e.message;
     } catch (_) {
-      messenger.showSnackBar(SnackBar(
-          backgroundColor: cc.error,
-          duration: const Duration(seconds: 12),
-          content: Text('$what, but the booking was not linked to it. '
-              'Press "Add to invoice" again to link it.')));
+      return '$what, but the booking was not linked to it. '
+          'Press "Add to invoice" again to link it.';
     }
   }
 

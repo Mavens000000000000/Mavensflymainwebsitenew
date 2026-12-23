@@ -226,7 +226,7 @@ void main() {
             if (reason.evaluate().isNotEmpty) {
               debugPrint(
                 'SECOND PRESS SAID: ${t.widget<Text>(reason).data}; '
-                'bar: ${bar(t)}; fault: ${t.takeException()}',
+                'card: ${posted(t)}; fault: ${t.takeException()}',
               );
             }
             expect(key('receive-amount'), findsNothing);

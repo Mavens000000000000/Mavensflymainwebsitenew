@@ -15,7 +15,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/design/console_palette.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
-import '../../core/utils/app_messenger.dart';
 import '../../core/utils/format.dart';
 import '../../data/models/booking_crm.dart';
 import '../../data/models/booking_spec.dart';
@@ -39,8 +38,9 @@ List<ConfirmedBooking> bookingsWaitingToPost(List<ConfirmedBooking> all) =>
 
 /// Writes the invoice number onto the booking, and nothing else: that
 /// is all Accounts may change about a sale (firestore.rules). The
-/// booking leaves the waiting list as soon as this lands.
-Future<void> recordBookingInvoice(FirebaseFirestore db, String bookingNumber,
+/// booking leaves the waiting list as soon as this lands. Answers what went
+/// wrong, in words; null when it is on the booking.
+Future<String?> recordBookingInvoice(FirebaseFirestore db, String bookingNumber,
     String invoiceNumber, String by) async {
   final ref = db.collection('confirmedBookings').doc(bookingNumber);
   try {
@@ -53,12 +53,39 @@ Future<void> recordBookingInvoice(FirebaseFirestore db, String bookingNumber,
           bookingTimelineEvent('Invoice raised', by,
               detail: 'Invoice $invoiceNumber'));
     await batch.commit();
-    showRootSnack('Invoice $invoiceNumber posted for booking $bookingNumber.');
+    return null;
   } catch (_) {
-    showRootSnack('Invoice $invoiceNumber is saved, but booking '
-        '$bookingNumber still shows as waiting. Press Post again later; '
-        'do not make a second invoice.');
+    return 'Invoice $invoiceNumber is saved, but booking $bookingNumber still '
+        'shows as waiting. Press Post again later; do not make a second '
+        'invoice.';
   }
+}
+
+/// Opens the invoice of a booking that waits, filled in from it. Its card
+/// offers the next booking that waits.
+void _postBooking(BuildContext context, ConfirmedBooking b) {
+  final books = ProviderScope.containerOf(context);
+  raiseBookingInvoice(
+    context,
+    books,
+    b,
+    onSaved: (saved) => recordBookingInvoice(
+        FirebaseFirestore.instance,
+        b.number,
+        saved.number,
+        books.read(staffSelfProvider).value?.email ?? ''),
+    next: () {
+      final waits = bookingsWaitingToPost(books.read(myBookingsProvider))
+          .where((other) => other.number != b.number)
+          .firstOrNull;
+      return waits == null
+          ? null
+          : (
+              label: 'Post the next booking',
+              open: (context) => _postBooking(context, waits),
+            );
+    },
+  );
 }
 
 class WaitingBookingsPanel extends ConsumerStatefulWidget {
@@ -109,16 +136,7 @@ class _WaitingState extends ConsumerState<WaitingBookingsPanel> {
   String _services(ConfirmedBooking b) =>
       b.components.map((c) => bookingSpecFor(c.kind).label).join(', ');
 
-  void _post(ConfirmedBooking b) => raiseBookingInvoice(
-        context,
-        ProviderScope.containerOf(context),
-        b,
-        onSaved: (saved) => recordBookingInvoice(
-            FirebaseFirestore.instance,
-            b.number,
-            saved.number,
-            ref.read(staffSelfProvider).value?.email ?? ''),
-      );
+  void _post(ConfirmedBooking b) => _postBooking(context, b);
 
   Widget _postButton(ConfirmedBooking b) => FilledButton(
         key: ValueKey('waiting-post-${b.number}'),
@@ -158,7 +176,11 @@ class _WaitingState extends ConsumerState<WaitingBookingsPanel> {
     if (_claimFocus && rows.isNotEmpty) {
       _claimFocus = false;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted || (ModalRoute.of(context)?.isCurrent ?? true) == false) {
+        if (!mounted) return;
+        if (!(ModalRoute.of(context)?.isCurrent ?? true)) {
+          // The invoice or its card still stands over the list: it takes the
+          // keyboard once they are closed.
+          _claimFocus = true;
           return;
         }
         _nodes[rows.first.number]?.requestFocus();
