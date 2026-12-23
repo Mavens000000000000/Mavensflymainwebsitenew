@@ -41,6 +41,7 @@ import 'package:intl/intl.dart' show DateFormat;
 
 import '../core/utils/format.dart' show money, money2;
 import 'doc_numbers.dart' show docNumber;
+import 'invoice_payment.dart' show invoiceNumberFromReceipt;
 import 'models/cms_models.dart' show InvoiceDoc;
 import 'models/finance_models.dart';
 
@@ -173,6 +174,7 @@ class LedgerEntry {
     this.invoiceClaim,
     this.invoice,
     this.invoiceResolved = true,
+    this.invoiceDoubled = false,
     this.receiptDoc,
     this.sharedNumber = false,
   });
@@ -201,8 +203,16 @@ class LedgerEntry {
   /// reads it first and rebuilds with [withInvoice].
   final bool invoiceResolved;
 
-  /// The pressed receipt line's receipt document (`kind == 'receipt'`,
-  /// number == the line's refNo) when it is known.
+  /// Two invoice documents carry the claimed number and no line names one
+  /// by id (old shared numbers): the claim is resolved, no invoice is
+  /// taken, and a void that must move Paid refuses
+  /// ([EntryWords.twoInvoices]); Edit says [EntryWords.twoInvoicesEdit].
+  final bool invoiceDoubled;
+
+  /// The entry's receipt line's receipt document (`kind == 'receipt'`,
+  /// number == the line's refNo) when it is known: the pressed line's for
+  /// a combined receipt, the one receipt line's for a receipt with its
+  /// exchange line.
   final InvoiceDoc? receiptDoc;
 
   /// R-1 rule 3 found more than one candidate under the number (old shared
@@ -257,6 +267,14 @@ class LedgerEntry {
 
   /// Some line is ticked in Bank Reconciliation (a sentence in the confirm).
   bool get reconciledLine => lines.any((t) => t.reconciled);
+
+  /// The receipt lines of the entry: the shares of a combined receipt, the
+  /// one receipt of a receipt with its exchange line, an instalment, an
+  /// advance, a hand receipt voucher.
+  List<FinTxn> get receiptLines => [
+    for (final t in lines)
+      if (t.voucher == VoucherType.receipt) t,
+  ];
 }
 
 /// Whether the system took [t] off (R-1): void with a non-empty
@@ -297,24 +315,286 @@ bool takenOff(FinTxn t) => t.voided && t.voidReason.isNotEmpty;
 /// [entryInvoiceOf]; [LedgerEntry.invoice] and [LedgerEntry.receiptDoc] from
 /// [docs] when they are there, with [LedgerEntry.invoiceResolved] false when
 /// a claimed invoice is not (G3: a list that has not loaded counts as "not
-/// in the list"). Lines are sorted date, then `createdAt`, then id.
+/// in the list"). Lines are sorted date, then `createdAt`, then the main
+/// line before the journal lines posted with it (the sale before its tax,
+/// the receipt before its exchange line, the shares before their `-FX`),
+/// then id.
 ///
-/// Data builder (P1): body, test/ledger_entry_test.dart with the fixture's
-/// grouping cases, then `_entryRows` (admin_finance.dart) and the statement
-/// legs (finance_statement.dart) call it.
+/// Rule 2's second belt (decided 23 Dec, Data builder): the journal rows
+/// found under one number must share one account, the clearing account
+/// every row of a journal is written against. Two one-row journals that
+/// drew one old `MF-VCH-…` number in the same ten minutes and touch
+/// different accounts therefore stay apart (the pressed row alone,
+/// [LedgerEntry.sharedNumber]); two that happen to touch one account in
+/// common cannot be told apart by any field and the window is the only
+/// guard, as the design accepted. A `-TAX`, `FXD-` or `-FX` journal row is
+/// never grouped by rule 2: those shapes belong to rules 1, 3 and 4.
 LedgerEntry ledgerEntryOf(FinTxn t, List<FinTxn> all, List<InvoiceDoc> docs) {
-  throw UnimplementedError(
-    'ledgerEntryOf: Release 3 P1 (Data builder) — rules 1 to 6 above',
+  final receiptDocs = <String, InvoiceDoc>{
+    for (final d in docs)
+      if (d.kind == 'receipt' && d.number.isNotEmpty) d.number: d,
+  };
+  var kind = EntryKind.single;
+  var ref = t.refNo;
+  var lines = <FinTxn>[t];
+  var shared = false;
+
+  void alone() {
+    kind = EntryKind.single;
+    ref = t.refNo;
+    lines = [t];
+    shared = true;
+  }
+
+  if (t.payGroup.isNotEmpty) {
+    // 1. A vendor payment: the shares and their exchange lines.
+    kind = EntryKind.vendorPayment;
+    ref = t.payGroup;
+    lines = [
+      for (final x in all)
+        if (x.payGroup == t.payGroup) x,
+    ];
+  } else if (t.voucher == VoucherType.journal && _isTaxRef(t.refNo)) {
+    // 3, from the tax line.
+    final base = entryBaseRef(t.refNo);
+    final sales = [
+      for (final x in all)
+        if (x.voucher == VoucherType.sale && x.refNo == base && _agrees(x, t))
+          x,
+    ];
+    final taxes = [
+      for (final x in all)
+        if (x.voucher == VoucherType.journal &&
+            x.refNo == t.refNo &&
+            _agrees(x, t))
+          x,
+    ];
+    if (sales.length > 1 || taxes.length > 1) {
+      alone();
+    } else if (sales.length == 1) {
+      kind = EntryKind.saleWithTax;
+      ref = base;
+      lines = [sales.single, t];
+    }
+  } else if (t.voucher == VoucherType.sale) {
+    // 3, from the sale.
+    final sales = [
+      for (final x in all)
+        if (x.voucher == VoucherType.sale && x.refNo == t.refNo && _agrees(x, t))
+          x,
+    ];
+    final taxes = [
+      for (final x in all)
+        if (x.voucher == VoucherType.journal &&
+            x.refNo == '${t.refNo}-TAX' &&
+            _agrees(x, t))
+          x,
+    ];
+    if (sales.length > 1 || taxes.length > 1) {
+      alone();
+    } else if (taxes.length == 1) {
+      kind = EntryKind.saleWithTax;
+      lines = [t, taxes.single];
+    }
+  } else if (t.voucher == VoucherType.journal &&
+      t.refNo.startsWith(kExchangeLinePrefix)) {
+    // 4, from the exchange line.
+    final number = t.refNo.substring(kExchangeLinePrefix.length);
+    final receipts = [
+      for (final x in all)
+        if (x.voucher == VoucherType.receipt &&
+            x.refNo == number &&
+            _agreesOnInvoice(x, t))
+          x,
+    ];
+    if (receipts.length > 1) {
+      alone();
+    } else if (receipts.length == 1) {
+      kind = EntryKind.receiptWithExchange;
+      ref = number;
+      lines = [receipts.single, t];
+    }
+  } else if (t.voucher == VoucherType.receipt) {
+    // 4, from the receipt; else 5.
+    final fxd = [
+      for (final x in all)
+        if (x.voucher == VoucherType.journal &&
+            x.payGroup.isEmpty &&
+            x.refNo == '$kExchangeLinePrefix${t.refNo}' &&
+            _agreesOnInvoice(x, t))
+          x,
+    ];
+    final group = _combinedGroupOf(t, receiptDocs);
+    if (fxd.isNotEmpty) {
+      kind = EntryKind.receiptWithExchange;
+      lines = [t, ...fxd];
+    } else if (group.isNotEmpty) {
+      kind = EntryKind.combinedReceipt;
+      ref = group;
+      lines = [
+        for (final x in all)
+          if (x.voucher == VoucherType.receipt &&
+              _combinedGroupOf(x, receiptDocs) == group)
+            x,
+      ];
+    }
+  } else if (t.voucher == VoucherType.journal) {
+    // 2. A journal: every journal row of the number within the window.
+    final group = [
+      for (final x in all)
+        if (x.voucher == VoucherType.journal &&
+            x.refNo == t.refNo &&
+            x.payGroup.isEmpty &&
+            !_isTaxRef(x.refNo) &&
+            !x.refNo.startsWith(kExchangeLinePrefix) &&
+            _withinWindow(x.createdAt, t.createdAt))
+          x,
+    ];
+    if (group.length > 1) {
+      if (_sharedAccount(group) == null) {
+        alone();
+      } else {
+        kind = EntryKind.journalVoucher;
+        lines = group;
+      }
+    }
+  }
+
+  if (!lines.any((x) => x.id == t.id)) {
+    kind = EntryKind.single;
+    ref = t.refNo;
+    lines = [t];
+  }
+  lines = _sortedLines(lines);
+
+  // The receipt document and the claim.
+  final receiptLine = kind == EntryKind.combinedReceipt
+      ? (t.voucher == VoucherType.receipt ? t : null)
+      : lines.where((x) => x.voucher == VoucherType.receipt).singleOrNull;
+  final receiptDoc =
+      receiptLine == null ? null : receiptDocs[receiptLine.refNo];
+  final claim = entryInvoiceOf(
+    kind == EntryKind.combinedReceipt ? [t] : lines,
+    receiptDoc: receiptDoc,
   );
+  final found = _invoiceInDocs(claim, docs);
+  return LedgerEntry(
+    kind: kind,
+    ref: ref,
+    pressed: t,
+    lines: lines,
+    invoiceClaim: claim,
+    invoice: found.invoice,
+    invoiceResolved: found.resolved,
+    invoiceDoubled: found.doubled,
+    receiptDoc: receiptDoc,
+    sharedNumber: shared,
+  );
+}
+
+bool _isTaxRef(String refNo) => refNo.endsWith('-TAX');
+
+/// Rule 3's agreement: `invoiceId` when both rows have one, and `partyId`.
+bool _agrees(FinTxn a, FinTxn b) =>
+    _agreesOnInvoice(a, b) && (a.partyId ?? '') == (b.partyId ?? '');
+
+bool _agreesOnInvoice(FinTxn a, FinTxn b) {
+  final ia = a.invoiceId ?? '';
+  final ib = b.invoiceId ?? '';
+  return ia.isEmpty || ib.isEmpty || ia == ib;
+}
+
+/// Rule 2's guard: within [kJournalEntryWindow] when both rows carry a
+/// `createdAt`; rows without one cannot be told apart by it.
+bool _withinWindow(DateTime? a, DateTime? b) =>
+    a == null || b == null || a.difference(b).abs() <= kJournalEntryWindow;
+
+/// Rule 5: the combined receipt's group a receipt line belongs to, from
+/// its receipt document or the mark in its description; '' when none.
+String _combinedGroupOf(FinTxn t, Map<String, InvoiceDoc> receiptDocs) {
+  final doc = receiptDocs[t.refNo];
+  if (doc != null && doc.receiptGroup.isNotEmpty) return doc.receiptGroup;
+  final at = t.description.indexOf(kCombinedReceiptMark);
+  if (at < 0) return '';
+  final rest = t.description.substring(at + kCombinedReceiptMark.length);
+  final m = RegExp(r'^[A-Za-z0-9-]+').firstMatch(rest);
+  return m == null ? '' : '$kCombinedReceiptPrefix${m[0]}';
+}
+
+/// The main line of an entry comes before the journal lines posted with
+/// it: the sale before `-TAX`, the receipt before `FXD-`, the payment
+/// shares before `-FX`.
+int _lineRank(FinTxn t) => t.voucher == VoucherType.journal ? 1 : 0;
+
+List<FinTxn> _sortedLines(List<FinTxn> lines) => [...lines]..sort((a, b) {
+  final byDate = a.date.compareTo(b.date);
+  if (byDate != 0) return byDate;
+  final ca = a.createdAt;
+  final cb = b.createdAt;
+  if (ca != null && cb != null) {
+    final byCreated = ca.compareTo(cb);
+    if (byCreated != 0) return byCreated;
+  } else if (ca != null || cb != null) {
+    return ca == null ? 1 : -1;
+  }
+  final byRank = _lineRank(a).compareTo(_lineRank(b));
+  if (byRank != 0) return byRank;
+  return a.id.compareTo(b.id);
+});
+
+/// Whether a reference has the shape of an invoice number: it carries the
+/// `INV` segment (`MF-INV-261202-0001`, `MF-INV-B2B-…`). A voucher number
+/// (`MF-VCH-…`), a journal number, a receipt number (`RCP`) or a combined
+/// receipt (`MF-CRV-…`) does not.
+bool looksLikeInvoiceNumber(String s) =>
+    RegExp(r'(^|-)INV(-|$)').hasMatch(s);
+
+/// Whether a reference is a receipt number of the RCP›INV shape.
+bool looksLikeReceiptNumber(String s) =>
+    RegExp(r'(^|-)RCP(-|$)').hasMatch(s);
+
+/// R-2 step two over the documents a screen has loaded: the claimed
+/// invoice by id, else the invoice documents (not receipts) numbered as
+/// the claim says. Not found is NOT "no invoice": the list is windowed
+/// ([LedgerEntry.invoiceResolved] false), and the action reads directly.
+({InvoiceDoc? invoice, bool resolved, bool doubled}) _invoiceInDocs(
+  InvoiceClaim? claim,
+  List<InvoiceDoc> docs,
+) {
+  if (claim == null) return (invoice: null, resolved: true, doubled: false);
+  if (claim.invoiceId.isNotEmpty) {
+    for (final d in docs) {
+      if (d.id == claim.invoiceId) {
+        return (invoice: d, resolved: true, doubled: false);
+      }
+    }
+    return (invoice: null, resolved: false, doubled: false);
+  }
+  if (claim.number.isEmpty) {
+    return (invoice: null, resolved: false, doubled: false);
+  }
+  final numbered = [
+    for (final d in docs)
+      if (d.kind != 'receipt' && d.number == claim.number) d,
+  ];
+  if (numbered.length == 1) {
+    return (invoice: numbered.single, resolved: true, doubled: false);
+  }
+  if (numbered.length > 1) {
+    return (invoice: null, resolved: true, doubled: true);
+  }
+  return (invoice: null, resolved: false, doubled: false);
 }
 
 /// The entry once its claimed invoice was read directly (C-2 step 2):
 /// [read] is the invoice found, or null when none exists any more; the
-/// receipt document read with it goes in [receiptDoc].
+/// receipt document read with it goes in [receiptDoc]; [doubled] when two
+/// invoice documents carry the number.
 LedgerEntry withInvoice(
   LedgerEntry e,
   InvoiceDoc? read, {
   InvoiceDoc? receiptDoc,
+  bool doubled = false,
 }) => LedgerEntry(
   kind: e.kind,
   ref: e.ref,
@@ -323,6 +603,7 @@ LedgerEntry withInvoice(
   invoiceClaim: e.invoiceClaim,
   invoice: read,
   invoiceResolved: true,
+  invoiceDoubled: doubled,
   receiptDoc: receiptDoc ?? e.receiptDoc,
   sharedNumber: e.sharedNumber,
 );
@@ -352,12 +633,73 @@ String entryBaseRef(String refNo) {
 /// mentions an invoice. [offInvoice] money is on no invoice, whatever its
 /// number looks like.
 ///
-/// Data builder (P3): body and the `invoiceNumberFromReceipt` widening in
-/// invoice_payment.dart (one place); test cases in ledger_entry_test.
+/// The claim names the receipt document ([InvoiceClaim.receiptNumber]) when
+/// a line is a receipt under a receipt number, so the direct read can
+/// fetch `invoices/<number>` and its `relatedNumber` when the list did not
+/// have it.
 InvoiceClaim? entryInvoiceOf(List<FinTxn> lines, {InvoiceDoc? receiptDoc}) {
-  throw UnimplementedError(
-    'entryInvoiceOf: Release 3 P3 (Data builder) — R-2 claim order',
-  );
+  final receipt = lines
+      .where((t) => t.voucher == VoucherType.receipt)
+      .firstOrNull;
+  // Money on account is on no invoice, whatever its number looks like.
+  if (receipt != null && receipt.offInvoice.isNotEmpty) return null;
+  final receiptNumber = receipt != null &&
+          !receipt.refNo.endsWith('-ADV') &&
+          looksLikeReceiptNumber(receipt.refNo)
+      ? receipt.refNo
+      : '';
+  String? byBase() {
+    for (final t in lines) {
+      final base = entryBaseRef(t.refNo);
+      if (looksLikeInvoiceNumber(base)) return base;
+    }
+    return null;
+  }
+
+  String? byDocument() {
+    final related = receiptDoc?.relatedNumber ?? '';
+    return related.isEmpty ? null : related;
+  }
+
+  String? byGuess() => receipt != null && looksLikeReceiptNumber(receipt.refNo)
+      ? invoiceNumberFromReceipt(receipt.refNo)
+      : null;
+
+  for (final t in lines) {
+    final id = t.invoiceId ?? '';
+    if (id.isEmpty) continue;
+    return InvoiceClaim(
+      basis: ClaimBasis.invoiceId,
+      invoiceId: id,
+      number: byBase() ?? byDocument() ?? byGuess() ?? '',
+      receiptNumber: receiptNumber,
+    );
+  }
+  final base = byBase();
+  if (base != null) {
+    return InvoiceClaim(
+      basis: ClaimBasis.baseNumber,
+      number: base,
+      receiptNumber: receiptNumber,
+    );
+  }
+  final related = byDocument();
+  if (related != null) {
+    return InvoiceClaim(
+      basis: ClaimBasis.receiptDocument,
+      number: related,
+      receiptNumber: receiptNumber,
+    );
+  }
+  final guess = byGuess();
+  if (guess != null) {
+    return InvoiceClaim(
+      basis: ClaimBasis.receiptNumberGuess,
+      number: guess,
+      receiptNumber: receiptNumber,
+    );
+  }
+  return null;
 }
 
 // ── Plans (R-3, R-4, R-5, L-1) ──────────────────────────────────────────

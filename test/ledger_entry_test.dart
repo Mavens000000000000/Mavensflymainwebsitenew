@@ -16,6 +16,8 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mavensfly/data/invoice_payment.dart'
+    show invoiceNumberFromReceipt;
 import 'package:mavensfly/data/ledger_entry.dart';
 import 'package:mavensfly/data/ledger_entry_writer.dart';
 import 'package:mavensfly/data/models/cms_models.dart';
@@ -218,6 +220,65 @@ void main() {
         );
       }
     });
+    test('ledgerEntryOf finds the expected entry on every case (P1): kind, '
+        'the lines in order, the shared number and the claim', () {
+      expect(entries, hasLength(greaterThanOrEqualTo(20)));
+      for (final c in entries) {
+        final rows = [
+          for (final r in (c['rows'] as List).cast<Map<String, dynamic>>())
+            FinTxn.fromMap(r['id'] as String, r),
+        ];
+        final docs = [
+          for (final d in (c['docs'] as List? ?? const []).cast<Map>())
+            InvoiceDoc.fromMap(d['id'] as String, d.cast<String, dynamic>()),
+        ];
+        final pressed = rows.firstWhere((t) => t.id == c['pressed']);
+        final want = c['expect'] as Map<String, dynamic>;
+        final e = ledgerEntryOf(pressed, rows, docs);
+        expect(e.kind.name, want['kind'], reason: '${c['name']}: kind');
+        expect(
+          e.lines.map((t) => t.id).toList(),
+          (want['lines'] as List).cast<String>(),
+          reason: '${c['name']}: lines, in order',
+        );
+        expect(e.pressed.id, pressed.id, reason: c['name'] as String);
+        expect(
+          e.sharedNumber,
+          want['sharedNumber'],
+          reason: '${c['name']}: sharedNumber',
+        );
+        expect(
+          e.takenOffLines.map((t) => t.id).toList(),
+          (want['takenOff'] as List).cast<String>(),
+          reason: '${c['name']}: taken off',
+        );
+        final claim = want['claim'] as Map?;
+        if (claim == null) {
+          expect(e.invoiceClaim, isNull, reason: '${c['name']}: no claim');
+          expect(e.invoiceResolved, isTrue, reason: c['name'] as String);
+        } else {
+          expect(e.invoiceClaim, isNotNull, reason: '${c['name']}: a claim');
+          expect(
+            (e.invoiceClaim!.invoiceId, e.invoiceClaim!.number),
+            (claim['invoiceId'], claim['number']),
+            reason: '${c['name']}: the claim',
+          );
+          // Found in the given documents, or not resolved: never "no
+          // invoice" from a list that may not hold it (G3).
+          final inDocs = docs.any(
+            (d) =>
+                d.id == e.invoiceClaim!.invoiceId ||
+                (d.kind != 'receipt' && d.number == e.invoiceClaim!.number),
+          );
+          expect(
+            e.invoiceResolved,
+            inDocs,
+            reason: '${c['name']}: resolved only from the documents given',
+          );
+          expect(e.invoice != null, inDocs, reason: c['name'] as String);
+        }
+      }
+    });
     test('paidAfterVoid follows L-1 on every case (P8)', () {
       final cases = (shared['paidAfterVoid'] as List)
           .cast<Map<String, dynamic>>();
@@ -235,6 +296,368 @@ void main() {
           reason: c['name'] as String,
         );
       }
+    });
+  });
+
+  group('ledgerEntryOf beyond the fixture (R-1)', () {
+    FinTxn row(
+      String id,
+      VoucherType voucher,
+      String refNo, {
+      String dr = 'rent',
+      String cr = 'jclear',
+      String? party,
+      String? invoiceId,
+      String payGroup = '',
+      DateTime? createdAt,
+      num amountPkr = 1000,
+      bool voided = false,
+      String voidReason = '',
+      String description = '',
+      String offInvoice = '',
+    }) => FinTxn(
+      id: id,
+      voucher: voucher,
+      date: DateTime.utc(2026, 12, 15, 5),
+      createdAt: createdAt ?? DateTime.utc(2026, 12, 15, 5),
+      debitAccountId: dr,
+      creditAccountId: cr,
+      amountPkr: amountPkr,
+      refNo: refNo,
+      partyId: party,
+      invoiceId: invoiceId,
+      payGroup: payGroup,
+      voided: voided,
+      voidReason: voidReason,
+      description: description,
+      offInvoice: offInvoice,
+    );
+
+    test('a pressed line without a party (the bank side of a JV) finds the '
+        'whole entry, and the entry is the same from every line', () {
+      final a = row('a', VoucherType.journal, 'JV-1', party: 'agent-1');
+      final b = row('b', VoucherType.journal, 'JV-1', dr: 'jclear', cr: 'bank');
+      final c = row('c', VoucherType.journal, 'JV-1', dr: 'jclear', cr: 'cash');
+      for (final pressed in [a, b, c]) {
+        final e = ledgerEntryOf(pressed, [c, b, a], const []);
+        expect(e.kind, EntryKind.journalVoucher, reason: pressed.id);
+        expect(e.lines.map((t) => t.id), ['a', 'b', 'c'], reason: pressed.id);
+        expect(e.pressed.id, pressed.id);
+        expect(e.ref, 'JV-1');
+      }
+    });
+    test('journal rows of one number more than ten minutes apart are two '
+        'entries; nine minutes apart they are one', () {
+      final t0 = DateTime.utc(2026, 8, 15, 4);
+      final a = row('a', VoucherType.journal, 'JV-260815-1234', createdAt: t0);
+      final b = row(
+        'b',
+        VoucherType.journal,
+        'JV-260815-1234',
+        dr: 'jclear',
+        cr: 'cash',
+        createdAt: t0.add(const Duration(minutes: 9)),
+      );
+      // The window is around the PRESSED row: 20 minutes after the first
+      // row, this one is 11 minutes from the second too.
+      final far = row(
+        'far',
+        VoucherType.journal,
+        'JV-260815-1234',
+        dr: 'jclear',
+        cr: 'bank',
+        createdAt: t0.add(const Duration(minutes: 20)),
+      );
+      final e = ledgerEntryOf(a, [a, b, far], const []);
+      expect(e.lines.map((t) => t.id), ['a', 'b']);
+      final alone = ledgerEntryOf(far, [a, b, far], const []);
+      expect(alone.kind, EntryKind.single);
+      expect(alone.lines.map((t) => t.id), ['far']);
+      expect(alone.sharedNumber, isFalse,
+          reason: 'the window kept them apart; nothing is shared');
+    });
+    test('a row without createdAt is grouped by the number alone', () {
+      final a = row('a', VoucherType.journal, 'JV-2');
+      final old = FinTxn(
+        id: 'old',
+        voucher: VoucherType.journal,
+        date: DateTime.utc(2026, 12, 15, 5),
+        debitAccountId: 'jclear',
+        creditAccountId: 'bank',
+        amountPkr: 1000,
+        refNo: 'JV-2',
+      );
+      expect(old.createdAt, isNull);
+      expect(ledgerEntryOf(a, [a, old], const []).lines.map((t) => t.id), [
+        'a',
+        'old',
+      ]);
+    });
+    test('a -TAX, FXD- or -FX journal row is never grouped as a journal', () {
+      final tax1 = row('t1', VoucherType.journal, 'MF-INV-1-TAX', party: 'c');
+      final tax2 = row('t2', VoucherType.journal, 'MF-INV-1-TAX', party: 'c');
+      // Two tax rows and no sale: the pressed one alone, the number shared.
+      final e = ledgerEntryOf(tax1, [tax1, tax2], const []);
+      expect(e.lines.map((t) => t.id), ['t1']);
+      expect(e.sharedNumber, isTrue);
+      final fxd = row('f', VoucherType.journal, 'FXD-MF-RCP-1-P5', party: 'c');
+      final other = row('g', VoucherType.journal, 'FXD-MF-RCP-1-P5', party: 'c');
+      final f = ledgerEntryOf(fxd, [fxd, other], const []);
+      expect(f.kind, EntryKind.single);
+      expect(f.lines.map((t) => t.id), ['f']);
+    });
+    test('a payment group of one share is still a vendor payment', () {
+      final share = row(
+        's',
+        VoucherType.payment,
+        'MF-VPV-1-1',
+        dr: 'ap',
+        cr: 'bank',
+        payGroup: 'MF-VPV-1',
+      );
+      final e = ledgerEntryOf(share, [share], const []);
+      expect(e.kind, EntryKind.vendorPayment);
+      expect(e.ref, 'MF-VPV-1');
+      expect(e.invoiceClaim, isNull);
+    });
+    test('a receipt with its exchange line, pressed on the receipt', () {
+      final rcp = row(
+        'r',
+        VoucherType.receipt,
+        'MF-RCP-261218-1002-F1',
+        dr: 'bank',
+        cr: 'ar',
+        invoiceId: 'inv-1002',
+        description: 'AUTO · Riyal receipt',
+      );
+      final fxd = row(
+        'f',
+        VoucherType.journal,
+        'FXD-MF-RCP-261218-1002-F1',
+        dr: 'bank',
+        cr: 'fx_gain',
+        invoiceId: 'inv-1002',
+      );
+      final stranger = row(
+        'x',
+        VoucherType.journal,
+        'FXD-MF-RCP-261218-1002-F1',
+        dr: 'bank',
+        cr: 'fx_gain',
+        invoiceId: 'inv-other',
+      );
+      final e = ledgerEntryOf(rcp, [stranger, fxd, rcp], const []);
+      expect(e.kind, EntryKind.receiptWithExchange);
+      expect(e.lines.map((t) => t.id), ['r', 'f']);
+      expect(e.ref, 'MF-RCP-261218-1002-F1');
+      expect(e.invoiceClaim?.number, 'MF-INV-261218-1002');
+      expect(e.invoiceResolved, isFalse, reason: 'no documents given');
+    });
+    test('a combined receipt found by the description mark when its '
+        'documents are not loaded, and the claim is the pressed share\'s',
+        () {
+      FinTxn share(String id, String inv, String invoiceId) => row(
+        id,
+        VoucherType.receipt,
+        'MF-RCP-$inv-P1000',
+        dr: 'bank',
+        cr: 'ar',
+        party: 'agent-1',
+        invoiceId: invoiceId,
+        description:
+            'AUTO · Payment on MF-INV-$inv · Receipt MF-CRV-261222-000001',
+      );
+      final s1 = share('s1', '261222-0003', 'inv-3');
+      final s2 = share('s2', '261222-0004', 'inv-4');
+      final s3 = share('s3', '261222-0005', 'inv-5');
+      final loner = row(
+        'l',
+        VoucherType.receipt,
+        'MF-RCP-261222-0009-P1000',
+        dr: 'bank',
+        cr: 'ar',
+        party: 'agent-1',
+        invoiceId: 'inv-9',
+        description: 'AUTO · Payment on MF-INV-261222-0009',
+      );
+      final e = ledgerEntryOf(s3, [loner, s1, s2, s3], const []);
+      expect(e.kind, EntryKind.combinedReceipt);
+      expect(e.ref, 'MF-CRV-261222-000001');
+      expect(e.lines.map((t) => t.id), ['s1', 's2', 's3']);
+      expect(e.invoiceClaim?.invoiceId, 'inv-5');
+      expect(e.receiptLines, hasLength(3));
+    });
+    test('the invoice is found in the loaded documents by id, else by '
+        'number; two under one number are doubled; none is unresolved', () {
+      final sale = row(
+        's',
+        VoucherType.sale,
+        'MF-INV-261202-0001',
+        dr: 'ar',
+        cr: 'sales',
+        party: 'c1',
+      );
+      final byNumber = ledgerEntryOf(sale, [sale], [
+        inv('MF-INV-261202-0001', id: 'inv-1'),
+      ]);
+      expect(byNumber.invoice?.id, 'inv-1');
+      expect(byNumber.invoiceResolved, isTrue);
+      final doubled = ledgerEntryOf(sale, [sale], [
+        inv('MF-INV-261202-0001', id: 'inv-1a'),
+        inv('MF-INV-261202-0001', id: 'inv-1b'),
+      ]);
+      expect(doubled.invoice, isNull);
+      expect(doubled.invoiceDoubled, isTrue);
+      expect(doubled.invoiceResolved, isTrue);
+      final withId = row(
+        's',
+        VoucherType.sale,
+        'MF-INV-261202-0001',
+        dr: 'ar',
+        cr: 'sales',
+        party: 'c1',
+        invoiceId: 'inv-1b',
+      );
+      final byId = ledgerEntryOf(withId, [withId], [
+        inv('MF-INV-261202-0001', id: 'inv-1a'),
+        inv('MF-INV-261202-0001', id: 'inv-1b'),
+      ]);
+      expect(byId.invoice?.id, 'inv-1b', reason: 'the id decides');
+      final unresolved = ledgerEntryOf(withId, [withId], [
+        inv('MF-INV-261202-0001', id: 'inv-1a'),
+      ]);
+      expect(unresolved.invoiceResolved, isFalse,
+          reason: 'another document with the number is not this invoice');
+      expect(unresolved.claimsUnreadInvoice, isTrue);
+      final none = ledgerEntryOf(sale, [sale], const []);
+      expect(none.invoiceResolved, isFalse);
+      expect(none.claimsUnreadInvoice, isTrue);
+    });
+  });
+
+  group('entryInvoiceOf (R-2, P3)', () {
+    FinTxn line(
+      VoucherType voucher,
+      String refNo, {
+      String? invoiceId,
+      String offInvoice = '',
+      String description = '',
+    }) => FinTxn(
+      id: 'x',
+      voucher: voucher,
+      date: DateTime(2026, 12, 15),
+      debitAccountId: 'bank',
+      creditAccountId: 'ar',
+      amountPkr: 1000,
+      refNo: refNo,
+      invoiceId: invoiceId,
+      offInvoice: offInvoice,
+      description: description,
+    );
+    test('by invoiceId first, with the number the rows name', () {
+      final c = entryInvoiceOf([
+        line(VoucherType.sale, 'MF-INV-261202-0001', invoiceId: 'inv-1'),
+        line(VoucherType.journal, 'MF-INV-261202-0001-TAX', invoiceId: 'inv-1'),
+      ]);
+      expect(c?.basis, ClaimBasis.invoiceId);
+      expect((c?.invoiceId, c?.number), ('inv-1', 'MF-INV-261202-0001'));
+      expect(c?.receiptNumber, '');
+    });
+    test('by the base number: -TAX, -ADV, -REFUND and -COST- stripped', () {
+      for (final (ref, voucher) in [
+        ('MF-INV-261202-0001-TAX', VoucherType.journal),
+        ('MF-INV-261202-0001-ADV', VoucherType.receipt),
+        ('MF-INV-261202-0001-REFUND', VoucherType.payment),
+        ('MF-INV-261202-0001-COST-2', VoucherType.bill),
+        ('MF-INV-261202-0001-COST-2-REV', VoucherType.journal),
+        ('MF-INV-B2B-261202-0001', VoucherType.sale),
+      ]) {
+        final c = entryInvoiceOf([line(voucher, ref)]);
+        expect(c?.basis, ClaimBasis.baseNumber, reason: ref);
+        expect(c?.number, entryBaseRef(ref), reason: ref);
+        expect(c?.invoiceId, '', reason: ref);
+      }
+      expect(entryInvoiceOf([line(VoucherType.receipt, 'MF-INV-1-ADV')])
+          ?.receiptNumber, '', reason: 'an advance has no receipt document');
+    });
+    test("a receipt's document names the invoice in relatedNumber", () {
+      const receipt = 'MF-RCP-261201-0002-P40000';
+      final c = entryInvoiceOf(
+        [line(VoucherType.receipt, receipt)],
+        receiptDoc: inv(
+          receipt,
+          id: receipt,
+          kind: 'receipt',
+          relatedNumber: 'MF-INV-261201-0009',
+        ),
+      );
+      expect(c?.basis, ClaimBasis.receiptDocument);
+      expect(c?.number, 'MF-INV-261201-0009');
+      expect(c?.receiptNumber, receipt);
+    });
+    test('the RCP to INV guess, widened to the -F<n> settle numbers', () {
+      for (final (receipt, invoice) in [
+        ('MF-RCP-261201-0002-P40000', 'MF-INV-261201-0002'),
+        ('MF-RCP-261201-0002-P40000-2', 'MF-INV-261201-0002'),
+        ('MF-RCP-261201-0002-P40000.5-13', 'MF-INV-261201-0002'),
+        ('MF-RCP-261218-1002-F1', 'MF-INV-261218-1002'),
+        ('MF-RCP-261218-1002-F12', 'MF-INV-261218-1002'),
+        ('MF-RCP-261218-1002', 'MF-INV-261218-1002'),
+        ('MF-RCP-B2B-261219-0001-P5-2', 'MF-INV-B2B-261219-0001'),
+      ]) {
+        expect(invoiceNumberFromReceipt(receipt), invoice, reason: receipt);
+        final c = entryInvoiceOf([line(VoucherType.receipt, receipt)]);
+        expect(c?.basis, ClaimBasis.receiptNumberGuess, reason: receipt);
+        expect(c?.number, invoice, reason: receipt);
+        expect(c?.receiptNumber, receipt, reason: receipt);
+      }
+    });
+    test('a hand receipt that mentions an invoice claims nothing; a '
+        'journal, a payment group and a statement exchange line too', () {
+      expect(
+        entryInvoiceOf([
+          line(
+            VoucherType.receipt,
+            'MF-VCH-261220-000077',
+            description: 'Deposit for MF-INV-261219-0001',
+          ),
+        ]),
+        isNull,
+      );
+      expect(entryInvoiceOf([line(VoucherType.journal, 'JV-261215-000001')]),
+          isNull);
+      expect(
+        entryInvoiceOf([line(VoucherType.payment, 'MF-VPV-261220-000005-1')]),
+        isNull,
+      );
+      expect(
+        entryInvoiceOf([
+          line(VoucherType.journal, 'FXD-Sample-Agency-2026-11-2026-12'),
+        ]),
+        isNull,
+      );
+    });
+    test('money on account (offInvoice) claims nothing, whatever its number',
+        () {
+      expect(
+        entryInvoiceOf([
+          line(
+            VoucherType.receipt,
+            'MF-RCP-261210-0005-ACC',
+            offInvoice: 'MF-INV-261210-0005',
+          ),
+        ]),
+        isNull,
+      );
+    });
+    test('the number shapes', () {
+      expect(looksLikeInvoiceNumber('MF-INV-261202-0001'), isTrue);
+      expect(looksLikeInvoiceNumber('MF-INV-B2B-261219-0001'), isTrue);
+      expect(looksLikeInvoiceNumber('MF-VCH-261220-000077'), isFalse);
+      expect(looksLikeInvoiceNumber('MF-CRV-261222-000001'), isFalse);
+      expect(looksLikeInvoiceNumber('JV-261215-000001'), isFalse);
+      expect(looksLikeReceiptNumber('MF-RCP-261201-0002-P40000'), isTrue);
+      expect(looksLikeReceiptNumber('MF-VCH-261220-000077'), isFalse);
     });
   });
 

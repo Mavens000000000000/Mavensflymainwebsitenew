@@ -55,10 +55,12 @@ String instalmentRefPrefix(String invoiceNumber) =>
 
 /// The invoice a receipt was issued against, read from the receipt's own
 /// number: `MF-RCP-260821-000001-P65000-2` was received on
-/// `MF-INV-260821-000001`.
+/// `MF-INV-260821-000001`, and so was the riyal settle receipt
+/// `MF-RCP-260821-000001-F1` (functions/fx-ledger.js numbers them `-F<n>`;
+/// Release 3 reads them back here too, the one place for the guess).
 String invoiceNumberFromReceipt(String receiptNumber) => receiptNumber
     .replaceFirst('RCP', 'INV')
-    .replaceAll(RegExp(r'-P[\d.]+(-\d+)?$'), '');
+    .replaceAll(RegExp(r'-[PF][\d.]+(-\d+)?$'), '');
 
 /// Why a payment amount cannot be recorded, in the operator's words —
 /// or null when it can. The same three refusals the Mark-paid path
