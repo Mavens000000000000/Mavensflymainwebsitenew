@@ -424,9 +424,19 @@ function planInvoiceStays({ booking, invoice, number, doc = "", mode = "live",
   const byId = new Map(comps.map((c) => [c.id, c]));
   const comp = (id) => byId.get(id);
   const busy = new Map();
-  /** "desk", "bill" or "": looked at once, before anything is changed. */
+  /**
+   * "desk", "bill" or "": looked at once, before anything is changed. A
+   * stay the sync itself cancelled is judged by the status it had: its
+   * cancel is no work of the desk's, so a line that brings it back is
+   * followed whole, hotel and room type too.
+   */
   const work = (id) => {
-    if (!busy.has(id)) busy.set(id, workedOn(b, comp(id), links[id], billed));
+    if (!busy.has(id)) {
+      const c = comp(id); const l = links[id];
+      const as = isMap(l) && l.by === "sync" && c.status === "cancelled"
+        ? { ...c, status: l.prev || "draft" } : c;
+      busy.set(id, workedOn(b, as, l, billed));
+    }
     return busy.get(id);
   };
   const seen = (id) => (links[id] || {}).seen || {};

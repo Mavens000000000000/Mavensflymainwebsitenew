@@ -275,6 +275,24 @@ test('a hotel line taken off: its stay is cancelled and readable; put back: it i
     `Hotel stay cancelled: taken off invoice ${N}`, `Hotel stay is back on invoice ${N}`]);
 });
 
+test('a stay the sync cancelled, taken for a line sold anew on its days: the line is followed whole', async (t) => {
+  const { save, stay, stays, link, history } = await open(t);
+  await save(invoice(N, [hotelLine({ guests: ['Test Traveller One'], hcn: 'H-1' })]));
+  await save(invoice(N, []));
+  assert.deepEqual([stay('inv1').status, link('inv1').gone, link('inv1').by], ['cancelled', 'removed', 'sync']);
+  // Another hotel, alone on the same days: the only line meets the only stay.
+  await save(invoice(N, [hotelLine({ guests: ['Test Traveller Two'], hcn: 'H-2',
+    hotel: 'Sample Plaza', room: 'Triple' })]));
+  assert.deepEqual(stays().map((c) => c.id), ['inv1'], 'the cancelled stay is the line\'s, no second record');
+  assert.equal(stay('inv1').status, 'draft', 'it is back');
+  assert.deepEqual(told(stay('inv1')), { hotel: 'Sample Plaza', city: 'Makkah', room: 'Triple',
+    rooms: '1', in: '2027-01-10', out: '2027-01-15', guests: 'Test Traveller Two', hcn: 'H-2' },
+  'nobody worked on the stay, so the hotel and the room type follow like the names');
+  assert.equal(link('inv1').says, undefined, 'nothing is only said');
+  assert.deepEqual(history().slice(1).map((e) => e.what), [
+    `Hotel stay cancelled: taken off invoice ${N}`, `Hotel stay is back on invoice ${N}`]);
+});
+
 test('a cancelled invoice: its stays are cancelled, the booking and its other services are not', async (t) => {
   const { save, stay, stays, link, booking, history } = await open(t);
   const doc = invoice(N, [hotelLine(), visaLine()]);
