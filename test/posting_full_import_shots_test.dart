@@ -288,7 +288,11 @@ void main() {
       await s.shot('63-one-more$night');
       await s.reveal('full-import-row-Hotel-4');
       await s.shot('64-one-more-row$night');
-      // Posted without the answer: the row waits, and it says how to go on.
+      // One of the three; then back, to be posted without an answer: the row
+      // waits, and the page says how to go on.
+      await s.tap('full-import-same-Hotel-4-st9b');
+      await s.shot('66-that-one$night');
+      await s.tap('full-import-unsay-Hotel-4');
       await s.tap('full-import-post');
       await s.tap('full-import-yes');
       await s.full('65-result-waits$night');

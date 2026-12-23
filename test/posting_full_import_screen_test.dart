@@ -487,6 +487,9 @@ void main() {
       ]);
       expect(_label(t, p.key('full-import-same-Hotel-3')), 'The same one');
       expect(p.words, isNot(contains('would get')));
+      expect(p.words, contains('10 Jan 2027), posted on\n'
+          'MF-INV-20261222-0003. The same one, or a new one?'),
+          reason: 'the number stands in one piece, however narrow it is');
       await p.tap('full-import-same-Hotel-3');
       expect(p.words, contains('The same as row 4 of hotel-dec.xlsx.'));
       expect(p.words, contains('Already imported and posted'));
@@ -523,6 +526,8 @@ void main() {
       expect(p.server.body['answers'], {
         'Hotel': {'3': 'st9'},
       });
+      // Which one it was, too: both came in on one day, from one desk.
+      expect(p.words, contains('The same as row 9 of hotel-dec.xlsx.'));
       expect(p.words, contains('Completes a row imported'));
 
       p.server.twins['Guest Two'] = [
@@ -681,10 +686,10 @@ void main() {
         // rows goes away, with the first one the totals come.
         for (final line in [7, 6, 5, 4, 3, 2]) {
           await p.reveal('full-import-same-Hotel-$line');
-          // In the middle, where somebody looks at it.
+          // In the middle, where somebody looks at it, with its head in sight.
           final page =
               t.state<ScrollableState>(find.byType(Scrollable).first).position;
-          page.jumpTo(page.pixels - size.height / 4);
+          page.jumpTo(page.pixels - size.height / 3);
           await t.pump();
           final at = top(line);
           // The answer comes after a while, or before the next picture.
@@ -699,6 +704,39 @@ void main() {
           expect(top(line), moreOrLessEquals(at, epsilon: 1), reason: '$line');
         }
         expect(p.words, contains('Import and post 6 ready'));
+      });
+    }
+
+    for (final size in const [Size(1366, 650), kFullPhone]) {
+      testWidgets('a long question whose head is out of sight: once answered '
+          'the row is seen again, ${size.width.toInt()} wide', (t) async {
+        final p = FullImportPage(t);
+        p.server.twins['Guest Two'] = [
+          for (final line in [4, 5, 9, 12]) _twin('st$line', line, 'Guest Two'),
+        ];
+        await p.open(size: size);
+        await p.choose(fullDetailWorkbook(hotels: [
+          for (final (i, n) in three.indexed) hotelLine(i + 1, n),
+          for (var i = 4; i <= 18; i++) hotelLine(i, 'Guest $i', rate: ''),
+        ]));
+        await p.tap('full-import-more-Hotel');
+        await p.reveal('full-import-new-Hotel-3');
+        final body = find.byType(Scrollable).first;
+        final page = t.state<ScrollableState>(body).position;
+        final sky = t.getTopLeft(body).dy;
+        double top() => t.getTopLeft(p.key('full-import-row-Hotel-3')).dy;
+        // He reads down to the buttons.
+        page.jumpTo(page.pixels +
+            t.getTopLeft(p.key('full-import-new-Hotel-3')).dy - sky - 12);
+        await t.pump();
+        expect(top(), lessThan(sky - 100));
+        await t.tap(p.key('full-import-new-Hotel-3'));
+        await p.pumps(2);
+        expect(top(), moreOrLessEquals(sky, epsilon: 1));
+        await t.pumpAndSettle();
+        expect(top(), moreOrLessEquals(sky, epsilon: 1));
+        expect(t.getRect(p.key('full-import-unsay-Hotel-3')).bottom,
+            lessThan(size.height));
       });
     }
 

@@ -883,6 +883,10 @@ class SheetTwin {
   /// The question in whole; of one of the [others], which row it is.
   final String words;
 
+  /// [words] for a window: an invoice number starts a line, or a narrow
+  /// column tears it at its dashes.
+  String get question => words.replaceAll(RegExp(r' (?=MF-INV-)'), '\n');
+
   /// What that row would get from the sheet. Nothing for one that has it
   /// all, or that is on an invoice: a sheet changes no invoice.
   final List<({String label, String value})> adds;

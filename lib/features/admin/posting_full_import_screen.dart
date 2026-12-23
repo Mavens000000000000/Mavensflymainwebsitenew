@@ -277,8 +277,8 @@ class _State extends ConsumerState<PostingFullImportScreen> {
   }
 
   /// What row [line] of [tab] is ([SheetTwin.answer]); '' takes back what was
-  /// said.
-  void _answer(String tab, int line, String answer) {
+  /// said. [hidden]: how much of the row is above what is seen of the page.
+  void _answer(String tab, int line, String answer, double hidden) {
     final at = (tab, line);
     _oneMore.remove(at);
     if (_twins[at] case final like? when answer == SheetTwin.isNew) {
@@ -286,14 +286,16 @@ class _State extends ConsumerState<PostingFullImportScreen> {
     } else {
       _noneOf.remove(at);
     }
-    _keeping(tab, () => _said[at] = answer);
+    _keeping(tab, () => _said[at] = answer, up: hidden);
     _choose(_choices.answered(tab, line, answer), keep: tab);
   }
 
   /// Does [change] and leaves the rows of [tab] where they are. What stands
   /// above them comes and goes with an answer, and the next press would hit
-  /// another row than the one that was looked at.
-  void _keeping(String? tab, VoidCallback change) {
+  /// another row than the one that was looked at. The page goes [up] that
+  /// much all the same: a row that was answered is short, and with its head
+  /// out of sight it would be gone altogether.
+  void _keeping(String? tab, VoidCallback change, {double up = 0}) {
     double height() {
       var sum = 0.0;
       for (final at in ['', ...?_check?.sheets.map((s) => s.tab)]) {
@@ -314,7 +316,7 @@ class _State extends ConsumerState<PostingFullImportScreen> {
       _held = false;
       if (!mounted || !_scroll.hasClients) return;
       final at = _scroll.position;
-      final to = (at.pixels + height() - before)
+      final to = (at.pixels + height() - before - up)
           .clamp(at.minScrollExtent, at.maxScrollExtent);
       if (to != at.pixels) _scroll.jumpTo(to);
     });
@@ -1075,7 +1077,8 @@ class _State extends ConsumerState<PostingFullImportScreen> {
                       : given && !_stale && r.asks
                           ? 'Your answer was not taken.'
                           : '',
-                  onSay: (answer) => _answer(s.tab, r.line, answer)));
+                  onSay: (answer, hidden) =>
+                      _answer(s.tab, r.line, answer, hidden)));
     }
 
     final head = _TabHead(
@@ -2861,7 +2864,23 @@ class _Twin extends StatelessWidget {
 
   /// Why it is asked once more, '' the first time.
   final String again;
-  final ValueChanged<String> onSay;
+
+  /// Takes the answer, and how much of the row was above what is seen.
+  final void Function(String answer, double hidden) onSay;
+
+  static double _hiddenOf(BuildContext context) {
+    RenderObject? row;
+    context.visitAncestorElements((e) {
+      if (e.widget is! _RowView) return true;
+      row = e.findRenderObject();
+      return false;
+    });
+    final page = Scrollable.of(context).context.findRenderObject();
+    if (row case final RenderBox row when page != null) {
+      return math.max(0, -row.localToGlobal(Offset.zero, ancestor: page).dy);
+    }
+    return 0;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -2874,7 +2893,7 @@ class _Twin extends StatelessWidget {
         visualDensity: VisualDensity.standard);
     Widget button(String key, String label, String answer) {
       final at = ValueKey('full-import-$key'), text = Text(label);
-      void press() => onSay(answer);
+      void press() => onSay(answer, _hiddenOf(context));
       return asks
           ? OutlinedButton(
               key: at, style: size.merge(_lined), onPressed: press, child: text)
@@ -2893,7 +2912,7 @@ class _Twin extends StatelessWidget {
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       if (asks) ...[
         if (again.isNotEmpty) words(again, cc.error),
-        words(like.words, cc.warning),
+        words(like.question, cc.warning),
         for (final t in like.all)
           if (like.gainOf(t) case final gain when gain.isNotEmpty)
             words(gain, cc.textSecondary, bold: false),
@@ -2908,7 +2927,7 @@ class _Twin extends StatelessWidget {
               if (asks) ...[...same, other] else ...[
                 it == null
                     ? words('A new one.', cc.textSecondary)
-                    : completes.isNotEmpty
+                    : completes.isNotEmpty && like.others.isEmpty
                         ? words(completes, cc.warning)
                         : words('The same as ${like.placeOf(it)}.',
                             cc.textSecondary),
@@ -2919,6 +2938,9 @@ class _Twin extends StatelessWidget {
               ],
             ]),
       ),
+      // Of several it says which one first.
+      if (it != null && completes.isNotEmpty && like.others.isNotEmpty)
+        words(completes, cc.warning),
     ]);
   }
 }

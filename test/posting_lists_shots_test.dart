@@ -91,14 +91,40 @@ class _Shots {
 }
 
 /// Draws the pictures of [draw] on the Hotel screen, at every width.
+/// The check in which row 5 may be either of two that stand in row 8 of two
+/// sheets of one name, and row 6 is on an invoice.
+Json _sameNames() {
+  final a = likeCheckAnswer(of: 9);
+  final rows = (a['rows'] as List).cast<Json>();
+  Json like(int line) =>
+      rows.firstWhere((r) => r['line'] == line)['like'] as Json;
+  const who = 'Traveller One, Sample Tower Makkah, 10 Jan 2027';
+  like(5)
+    ..['words'] = 'Looks like the booking of row 8 of stays-dec.xlsx ($who, '
+        'confirmation A1) or row 8 of stays-dec.xlsx ($who, confirmation A2). '
+        'Which one is it, or is it a new one?'
+    ..['others'] = [
+      {...(like(5)['others'] as List).single as Json, 'line': 8},
+    ];
+  like(6)
+    ..['invoice'] = 'MF-INV-20261222-0007'
+    ..['words'] = 'Looks like the booking of row 12 of stays-dec.xlsx ($who), '
+        'posted on MF-INV-20261222-0007. The same one, or a new one?';
+  return a;
+}
+
 void _each(String what, Future<void> Function(_Shots s) draw,
-    {FakeImportServer Function()? server, List<Size> sizes = _sizes}) {
+    {FakeImportServer Function()? server,
+    List<Size> sizes = _sizes,
+    bool dark = false}) {
   for (final size in sizes) {
     testWidgets('$what, ${size.width.toInt()} wide', (t) async {
       await t.runAsync(loadConsoleFonts);
       t.view.physicalSize = size * 2;
       t.view.devicePixelRatio = 2;
       addTearDown(t.view.reset);
+      consoleBrightness.value = dark;
+      addTearDown(() => consoleBrightness.value = false);
       // Real shadows, not the solid frames tests draw in their place.
       debugDisableShadows = false;
       final s = server?.call() ?? FakeImportServer();
@@ -123,7 +149,7 @@ void _each(String what, Future<void> Function(_Shots s) draw,
             debugShowCheckedModeBanner: false,
             navigatorKey: rootNavigatorKey,
             scaffoldMessengerKey: rootMessengerKey,
-            theme: consoleTheme(ConsolePalette.light, AppTheme.console),
+            theme: consoleTheme(cc, AppTheme.console),
             home: const Scaffold(
                 body: SafeArea(child: ServicePostingScreen())),
           ),
@@ -222,6 +248,19 @@ void main() {
     await s.scroll('posting-check-list', -2000);
     await s.shot('15-check-answered');
   }, server: () => FakeImportServer(answer: likeCheckAnswer(of: 9)));
+
+  // The sheet of every day has one name and starts at row 2.
+  for (final dark in const [false, true]) {
+    final night = dark ? '-night' : '';
+    _each('two bookings in one row of two sheets$night', (s) async {
+      await s.tap('posting-import');
+      await s.scroll('posting-check-list', 330);
+      await s.shot('16-check-same-row$night');
+      await s.tap('posting-like-there-9-5');
+      await s.shot('17-check-that-one$night');
+    }, server: () => FakeImportServer(answer: _sameNames()), dark: dark,
+        sizes: const [Size(1366, 768), Size(390, 844)]);
+  }
 
   _each('the CEO\'s sheet in the basic door', (s) async {
     await s.tap('posting-import');

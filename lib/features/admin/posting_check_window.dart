@@ -272,19 +272,27 @@ class _PostingCheckWindowState extends State<PostingCheckWindow> {
 
   /// Does [change] and leaves row [line] where it stood. The last answers
   /// take away what is said above the list, and the next press would go to
-  /// another row than the one that was looked at.
-  void _keeping(int? line, VoidCallback change) {
+  /// another row than the one that was looked at. With a [press] on a row
+  /// whose head is out of sight it comes back: answered it is short, and
+  /// would be gone altogether.
+  void _keeping(int? line, VoidCallback change, {bool press = false}) {
     final before = _topOf(line);
+    final list = press && _scroll.hasClients
+        ? _scroll.position.context.storageContext.findRenderObject()
+        : null;
+    final hidden = before == null || list is! RenderBox
+        ? 0.0
+        : math.max(0.0, list.localToGlobal(Offset.zero).dy - before);
     setState(change);
     // Two changes before the next picture are put right once.
     if (before == null || _held) return;
     _held = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _held = false;
-      final now = _topOf(line);
-      if (now == null || !_scroll.hasClients) return;
+      if (!_scroll.hasClients) return;
+      final now = _topOf(line) ?? before;
       final at = _scroll.position;
-      final to = (at.pixels + now - before)
+      final to = (at.pixels + now - before - hidden)
           .clamp(at.minScrollExtent, at.maxScrollExtent);
       if (to != at.pixels) _scroll.jumpTo(to);
     });
@@ -356,7 +364,7 @@ class _PostingCheckWindowState extends State<PostingCheckWindow> {
   /// row is a good one then.
   Future<void> _answer(Map<int, String> given) async {
     final row = given.length == 1 ? given.keys.first : null;
-    _keeping(row, () {
+    _keeping(row, press: true, () {
       _error = '';
       _answers.addAll(given);
     });
@@ -675,7 +683,10 @@ class _PostingCheckWindowState extends State<PostingCheckWindow> {
                 same == null
                     ? 'A new one.'
                     : heard && r.already.isNotEmpty
-                        ? r.already
+                        // Of two in one row of two sheets, which one it was.
+                        ? r.already.replaceFirst(
+                            'row ${same.line} of ${same.source}',
+                            like.placeOf(same))
                         : 'The same as ${like.placeOf(same)}.',
                 same == null ? cc.textSecondary : cc.success),
           ),
@@ -688,7 +699,7 @@ class _PostingCheckWindowState extends State<PostingCheckWindow> {
       ];
     }
     return [
-      words(like.words, cc.warning),
+      words(like.question, cc.warning),
       for (final t in like.all)
         if (like.gainOf(t) case final gain when gain.isNotEmpty)
           words(gain, cc.textSecondary, bold: false),
