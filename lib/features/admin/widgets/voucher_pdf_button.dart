@@ -7,6 +7,11 @@ import '../../../data/models/finance_models.dart';
 
 /// One-tap download of a single accounting voucher as a branded PDF.
 ///
+/// The Vouchers register no longer shows this icon on its rows (owner,
+/// 19 Dec): the same download is the Download of the row's More menu and
+/// of the Voucher window (voucher_window.dart), under the same `export`
+/// gate. This widget stays for a screen that wants the single icon.
+///
 /// The button is deliberately dumb — no permission check here. The
 /// Vouchers register decides who sees it (the `export` permission, the
 /// same gate as the whole-register PDF export); this widget only renders

@@ -245,7 +245,11 @@ void main() {
       await _pump(t, const VouchersScreen(only: VoucherType.payment),
           txns: [bill, ...posted],
           extra: [voucherVoidWriterProvider.overrideWithValue(voider)]);
-      await t.tap(find.byTooltip('Void voucher (kept for audit)').first);
+      // Void sits in the row's More menu (the register's row icons
+      // became View and More, owner 19 Dec).
+      await t.tap(find.byKey(const ValueKey('voucher-more-PV-31-1')));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const ValueKey('voucher-menu-void')));
       await t.pumpAndSettle();
       expect(
           t.widget<Text>(find.byKey(const ValueKey('void-voucher-message'))).data,

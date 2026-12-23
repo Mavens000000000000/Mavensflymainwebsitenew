@@ -20,8 +20,6 @@ import '../../core/utils/export/exporter.dart';
 import '../../core/utils/export/pdf_deliver.dart';
 import '../../data/invoice_costs.dart' show kCostServices;
 import '../../data/doc_numbers.dart';
-import '../../data/document_vault.dart';
-import 'documents/document_widgets.dart';
 import '../../data/finance_providers.dart';
 import '../../data/voucher_party.dart';
 import '../../data/fx_api.dart';
@@ -35,8 +33,6 @@ import '../../data/sale_agent.dart';
 import 'admin_invoices.dart' show invoiceCategoryLabel;
 import 'admin_providers.dart';
 import 'vendor_spend_report.dart';
-import '../../data/vendor_payables.dart' show voidsWith;
-import 'vendor_payment_dialog.dart' show voucherVoidWriterProvider;
 import 'invoice_posting_queue.dart' show canPostLedger;
 import 'finance_statement.dart';
 import 'service_entry_dialog.dart' show showReceivePayment;
@@ -50,7 +46,7 @@ import '../../core/utils/export/report_pdf.dart';
 import 'widgets/account_picker.dart';
 import 'widgets/pdf_menu_button.dart';
 import 'widgets/posting_ui.dart';
-import 'widgets/voucher_pdf_button.dart';
+import 'voucher_window.dart';
 
 /// Accounts department: full travel-agency accounting — chart of
 /// accounts, double-entry vouchers, customer/vendor ledgers with aging,
@@ -1463,171 +1459,38 @@ class _VoucherTile extends ConsumerWidget {
     final phone = !kMobileBefore &&
         !table &&
         MediaQuery.sizeOf(context).width < 600;
-    final actions = <Widget>[
-          if (!table && !txn.approved && !txn.voided)
-            Padding(
-              padding: const EdgeInsets.only(right: 6),
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                    horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: cc.error.withValues(alpha: .08),
-                  borderRadius: BorderRadius.circular(AppRadius.pill),
-                  border: Border.all(
-                      color: cc.error.withValues(alpha: .4)),
-                ),
-                child: Text('PENDING',
-                    style: AppType.eyebrow(color: cc.error)
-                        .copyWith(fontSize: 10, letterSpacing: 0.6)),
-              ),
+    // Owner, 19 Dec: "There is no option to open, no option to view."
+    // A tap on the voucher, or its View button, opens the Voucher
+    // window (voucher_window.dart); everything else a voucher can do —
+    // Open, Download, Share, Edit, Attachment, Files, Approve, Void —
+    // sits in its More menu, each under the gate it always had. The
+    // five unlabelled icons squeezed into the last column are gone.
+    void open() => showVoucherWindow(context, txn);
+    final more = VoucherMoreButton(txn: txn, large: phone);
+    final pending = !txn.approved && !txn.voided
+        ? Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+            decoration: BoxDecoration(
+              color: cc.error.withValues(alpha: .08),
+              borderRadius: BorderRadius.circular(AppRadius.pill),
+              border: Border.all(color: cc.error.withValues(alpha: .4)),
             ),
-          if (txn.attachmentData != null ||
-              txn.attachmentName.isNotEmpty)
-            IconButton(
-              iconSize: 16,
-              tooltip: 'View attachment (${txn.attachmentName})',
-              onPressed: () => _viewAttachment(context, txn),
-              icon: Icon(Icons.attach_file,
-                  color: cc.ink500),
-            ),
-          if (!table && !phone)
-            Text(_rs(txn.amountPkr),
-              softWrap: false,
-              style: AppType.h3().copyWith(
-                  fontSize: 15,
-                  color: txn.voided
-                      ? cc.textTertiary
-                      : cc.textPrimary,
-                  decoration:
-                      txn.voided ? TextDecoration.lineThrough : null,
-                  fontFeatures: const [
-                    FontFeature.tabularFigures()
-                  ])),
-          // Per-voucher PDF download (owner request 2026-11-16): one tap
-          // per row, file named after the voucher ref. Gated on the
-          // `export` permission — the same gate as the whole-register
-          // PDF export above. The icon is a neutral download, NOT the
-          // red block icon beside it (that is VOID). A voided voucher
-          // still downloads, stamped VOID in the PDF.
-          if (ref.watch(finPermsProvider).can('export'))
-            VoucherPdfDownloadButton(
-                txn: txn,
-                debit: debit,
-                credit: credit,
-                partyName: partyName,
-                details: voucherDetailLines(
-                    txn, ref.watch(invoicesProvider).value ?? const [])),
-          DocumentsIconButton(
-              link: DocLink(
-                  switch (txn.voucher) {
-                    // A refund and a credit / debit note are filed as such.
-                    _ when txn.refNo.endsWith('-REFUND') => 'refund',
-                    _ when txn.description.startsWith('Credit note ') ||
-                          txn.description.startsWith('Debit note ') =>
-                      'adjustment',
-                    VoucherType.receipt => 'receipt',
-                    VoucherType.bill => 'vendorBill',
-                    VoucherType.payment => 'payment',
-                    _ => 'journal',
-                  },
-                  txn.refNo,
-                  '${txn.refNo} · $partyName'),
-              category: switch (txn.voucher) {
-                VoucherType.receipt => 'receipt',
-                VoucherType.bill => 'supplierInvoice',
-                VoucherType.payment => 'paymentProof',
-                _ => 'other',
-              },
-              title: 'Files · ${txn.refNo}',
-              partyId: txn.partyId ?? '',
-              partyName: partyName ?? ''),
-          if (!txn.approved &&
-              !txn.voided &&
-              ref.watch(finPermsProvider).can('approve'))
-            IconButton(
-              iconSize: 18,
-              tooltip: 'Approve entry',
-              // Confirmed, then awaited through runGuarded: the old
-              // fire-and-forget write gave no feedback either way —
-              // a denial was invisible and the badge just stayed
-              // (audit H-8), and approval is an irreversible post
-              // that never asked (M-2).
-              onPressed: () async {
-                final sure = await confirmDialog(context,
-                    title: 'Approve voucher ${txn.refNo}?',
-                    message:
-                        '${txn.voucher.label} of ${_rs(txn.amountPkr)} '
-                        'will count in balances and reports.',
-                    confirmLabel: 'Approve',
-                    destructive: false);
-                if (!sure || !context.mounted) return;
-                await runGuarded(
-                    context,
-                    () => ref.read(adminRepoProvider).saveDoc(
-                        'finTxns', txn.id, {'approved': true},
-                        logAs: 'Voucher ${txn.refNo} approved'),
-                    success: 'Voucher ${txn.refNo} approved.');
-              },
-              icon: Icon(Icons.task_alt, color: cc.success),
-            ),
-          if (!txn.voided && ref.watch(finPermsProvider).can('void'))
-            IconButton(
-              iconSize: 16,
-              tooltip: 'Void voucher (kept for audit)',
-              onPressed: () {
-                // A vendor payment share takes its exchange-difference
-                // journal with it: voiding the payment alone left the
-                // exchange loss and the extra payable in the books.
-                final also = voidsWith(
-                    txn, ref.read(finTxnsProvider).value ?? const []);
-                showDialog<void>(
-                context: context,
-                builder: (context) => AlertDialog(
-                  title: const Text('Void this voucher?'),
-                  content: Text(
-                      '${txn.voucher.label} of ${_rs(txn.amountPkr)} will '
-                      'be excluded from all balances and reports, but '
-                      'stays visible for the audit trail.'
-                      '${also.isEmpty ? '' : '\n\nIts exchange difference '
-                          '${also.map((t) => '${t.refNo} of ${_rs(t.amountPkr)}').join(', ')} '
-                          'is voided with it.'}',
-                      key: const ValueKey('void-voucher-message')),
-                  actions: [
-                    TextButton(
-                        onPressed: () => Navigator.pop(context),
-                        child: const Text('Cancel')),
-                    FilledButton(
-                      key: const ValueKey('void-voucher-confirm'),
-                      onPressed: () async {
-                        final voided = await runGuarded(
-                            context,
-                            () => also.isEmpty
-                                ? ref.read(adminRepoProvider).saveDoc(
-                                    'finTxns', txn.id, {'voided': true},
-                                    logAs: 'Voucher ${txn.refNo} voided')
-                                : ref
-                                    .read(voucherVoidWriterProvider)
-                                    .voidTogether([txn, ...also],
-                                        logAs: 'Voucher ${txn.refNo} voided '
-                                            'with its exchange difference '
-                                            '${also.map((t) => t.refNo).join(', ')}'),
-                            success: also.isEmpty
-                                ? 'Voucher ${txn.refNo} voided.'
-                                : 'Voucher ${txn.refNo} and its exchange '
-                                    'difference voided.');
-                        if (voided && context.mounted) {
-                          Navigator.pop(context);
-                        }
-                      },
-                      child: const Text('Void'),
-                    ),
-                  ],
-                ),
-              );
-              },
-              icon: Icon(Icons.block, color: cc.error),
-            ),
-    ];
+            child: Text('PENDING',
+                style: AppType.eyebrow(color: cc.error)
+                    .copyWith(fontSize: 10, letterSpacing: 0.6)),
+          )
+        : null;
+    final view = OutlinedButton(
+      key: ValueKey('voucher-view-${txn.id}'),
+      style: OutlinedButton.styleFrom(
+        minimumSize: const Size(0, 34),
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        visualDensity: VisualDensity.compact,
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      ),
+      onPressed: open,
+      child: const Text('View'),
+    );
     if (table) {
       final strike = txn.voided ? TextDecoration.lineThrough : null;
       Text cell(String v, {Color? c, int lines = 1}) => Text(v,
@@ -1636,8 +1499,10 @@ class _VoucherTile extends ConsumerWidget {
           style: AppType.bodySmall(color: c ?? cc.textSecondary)
               .copyWith(fontSize: 12.5));
       return LedgerRow(
+        key: ValueKey('voucher-row-${txn.id}'),
         cols: compact ? kVoucherColsCompact : kVoucherCols,
         faded: txn.voided,
+        onTap: open,
         cells: [
           cell(_d(txn.date), c: cc.textPrimary),
           Text(txn.refNo,
@@ -1675,131 +1540,192 @@ class _VoucherTile extends ConsumerWidget {
               : txn.approved
                   ? const StatusChip.confirmed('POSTED')
                   : const StatusChip.followUp('PENDING'),
-          FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerRight,
-              child: Row(mainAxisSize: MainAxisSize.min, children: actions)),
+          Row(mainAxisSize: MainAxisSize.min, children: [
+            view,
+            const SizedBox(width: 2),
+            more,
+          ]),
         ],
       );
     }
-    // On a phone the type, the amount and five icons on one line left
-    // the party's name no room at all: the card is stacked instead.
+    // On a phone the card itself opens the window, and three large
+    // buttons sit under it: View, Share (with the export right) and
+    // More.
     if (phone) {
       final strike = txn.voided ? TextDecoration.lineThrough : null;
-      return Container(
+      return Material(
         key: ValueKey('voucher-card-${txn.id}'),
-        padding: const EdgeInsets.fromLTRB(12, 10, 4, 4),
-        decoration: BoxDecoration(
-          color: cc.surface,
+        color: cc.surface,
+        shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadius.md),
-          border: Border.all(color: cc.line),
-          boxShadow: AppShadows.e1,
+          side: BorderSide(color: cc.line),
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Padding(
-              padding: const EdgeInsets.only(right: 8),
-              child: Row(children: [
-                Flexible(child: TypeTag(txn.voucher.label, color)),
-                const SizedBox(width: 8),
-                const Spacer(),
-                Text(_rs(txn.amountPkr),
-                    softWrap: false,
-                    style: AppType.h3().copyWith(
-                        fontSize: 15,
-                        color: txn.voided ? cc.textTertiary : cc.textPrimary,
-                        decoration: strike,
-                        fontFeatures: const [FontFeature.tabularFigures()])),
-              ]),
-            ),
-            const SizedBox(height: 6),
-            Padding(
-              padding: const EdgeInsets.only(right: 8),
-              child: Text(
-                [
-                  ?partyName,
-                  if (txn.description.isNotEmpty) txn.description,
-                  if (partyName == null && txn.description.isEmpty)
-                    '$debit ‹ $credit',
-                ].join(' · '),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style:
-                    AppType.h3().copyWith(fontSize: 14, decoration: strike),
-              ),
-            ),
-            const SizedBox(height: 2),
-            Padding(
-              padding: const EdgeInsets.only(right: 8),
-              child: Text(
-                  '${_d(txn.date)} · ${txn.refNo} · Dr $debit / Cr $credit'
-                  '${txn.dept == null ? '' : ' · ${txn.dept}'}',
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: open,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Flexible(child: TypeTag(txn.voucher.label, color)),
+                      const SizedBox(width: 8),
+                      const Spacer(),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Text(_rs(txn.amountPkr),
+                              softWrap: false,
+                              style: AppType.h3().copyWith(
+                                  fontSize: 15,
+                                  color: txn.voided
+                                      ? cc.textTertiary
+                                      : cc.textPrimary,
+                                  decoration: strike,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures()
+                                  ])),
+                          if (pending != null) ...[
+                            const SizedBox(height: 4),
+                            pending,
+                          ],
+                        ],
+                      ),
+                    ]),
+                const SizedBox(height: 6),
+                Text(
+                  [
+                    ?partyName,
+                    if (txn.description.isNotEmpty) txn.description,
+                    if (partyName == null && txn.description.isEmpty)
+                      '$debit ‹ $credit',
+                  ].join(' · '),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: AppType.bodySmall().copyWith(fontSize: 11.5)),
+                  style:
+                      AppType.h3().copyWith(fontSize: 14, decoration: strike),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                    '${_d(txn.date)} · ${txn.refNo} · Dr $debit / Cr $credit'
+                    '${txn.dept == null ? '' : ' · ${txn.dept}'}',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppType.bodySmall().copyWith(fontSize: 11.5)),
+                const SizedBox(height: 10),
+                Row(children: [
+                  Expanded(
+                    child: VoucherCardButton(
+                        key: ValueKey('voucher-view-${txn.id}'),
+                        icon: Icons.visibility_outlined,
+                        label: 'View',
+                        onTap: open),
+                  ),
+                  if (ref.watch(finPermsProvider).can('export')) ...[
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: VoucherCardButton(
+                          key: ValueKey('voucher-share-${txn.id}'),
+                          icon: Icons.ios_share,
+                          label: 'Share',
+                          onTap: () =>
+                              shareVoucherPdf(readVoucherFacts(ref, txn))),
+                    ),
+                  ],
+                  const SizedBox(width: 8),
+                  Expanded(child: more),
+                ]),
+              ],
             ),
-            Align(
-              alignment: Alignment.centerRight,
-              child: Wrap(
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: actions),
-            ),
-          ],
+          ),
         ),
       );
     }
     return Container(
-                  decoration: BoxDecoration(
-                    color: cc.surface,
-                    borderRadius:
-                        BorderRadius.circular(AppRadius.md),
-                    border: Border.all(color: cc.line),
-                    boxShadow: AppShadows.e1,
-                  ),
-                  child: Material(
-                    color: Colors.transparent,
-                    child: ListTile(
-        dense: true,
-        leading: Container(
-          padding:
-              const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-          decoration: BoxDecoration(
-            color: color.withValues(alpha: .1),
-            borderRadius: BorderRadius.circular(AppRadius.pill),
+      decoration: BoxDecoration(
+        color: cc.surface,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        border: Border.all(color: cc.line),
+        boxShadow: AppShadows.e1,
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: ListTile(
+          key: ValueKey('voucher-card-${txn.id}'),
+          dense: true,
+          onTap: open,
+          leading: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: .1),
+              borderRadius: BorderRadius.circular(AppRadius.pill),
+            ),
+            child: Text(txn.voucher.label.toUpperCase(),
+                style: AppType.eyebrow(color: color)
+                    .copyWith(fontSize: 10, letterSpacing: 0.6)),
           ),
-          child: Text(txn.voucher.label.toUpperCase(),
-              style: AppType.eyebrow(color: color)
-                  .copyWith(fontSize: 10, letterSpacing: 0.6)),
-        ),
-        title: Text(
-          [
-            ?partyName,
-            if (txn.description.isNotEmpty) txn.description,
-            if (partyName == null && txn.description.isEmpty)
-              '$debit ‹ $credit',
-          ].join(' · '),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: AppType.h3().copyWith(
-              fontSize: 14,
-              decoration:
-                  txn.voided ? TextDecoration.lineThrough : null),
-        ),
-        subtitle: Text(
-            '${_d(txn.date)} · ${txn.refNo} · Dr $debit / Cr $credit'
-            '${txn.dept == null ? '' : ' · ${txn.dept}'}',
+          title: Text(
+            [
+              ?partyName,
+              if (txn.description.isNotEmpty) txn.description,
+              if (partyName == null && txn.description.isEmpty)
+                '$debit ‹ $credit',
+            ].join(' · '),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: AppType.bodySmall().copyWith(fontSize: 11)),
-        trailing: Row(mainAxisSize: MainAxisSize.min, children: actions),
+            style: AppType.h3().copyWith(
+                fontSize: 14,
+                decoration: txn.voided ? TextDecoration.lineThrough : null),
+          ),
+          subtitle: Text(
+              '${_d(txn.date)} · ${txn.refNo} · Dr $debit / Cr $credit'
+              '${txn.dept == null ? '' : ' · ${txn.dept}'}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: AppType.bodySmall().copyWith(fontSize: 11)),
+          trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+            if (pending != null) ...[pending, const SizedBox(width: 6)],
+            Text(_rs(txn.amountPkr),
+                softWrap: false,
+                style: AppType.h3().copyWith(
+                    fontSize: 15,
+                    color: txn.voided ? cc.textTertiary : cc.textPrimary,
+                    decoration:
+                        txn.voided ? TextDecoration.lineThrough : null,
+                    fontFeatures: const [FontFeature.tabularFigures()])),
+            const SizedBox(width: 8),
+            view,
+            more,
+          ]),
+        ),
       ),
-    
-                    ),
-                  );
+    );
   }
 }
+
+/// Opens [txn] in the voucher form to change it in place: a hand-made
+/// voucher not approved yet keeps its document, its number and its
+/// pending state (voucher_window.dart decides when this applies).
+Future<void> showVoucherEditor(BuildContext context, FinTxn txn) =>
+    showDialog<void>(
+        context: context,
+        builder: (_) => _VoucherDialog(type: txn.voucher, editing: txn));
+
+/// Opens the voucher form prefilled from a posted [txn] as a NEW
+/// voucher: saving it posts the corrected copy and voids [txn] (kept
+/// for the audit trail), the two linked.
+Future<void> showVoucherCorrection(BuildContext context, FinTxn txn) =>
+    showDialog<void>(
+        context: context,
+        builder: (_) => _VoucherDialog(type: txn.voucher, correcting: txn));
+
+/// The voucher's attached document, as the register always showed it.
+Future<void> viewVoucherAttachment(BuildContext context, FinTxn txn) =>
+    _viewAttachment(context, txn);
 
 
 /// Opens the posting dialog for [type], optionally preset to a
@@ -1818,7 +1744,20 @@ void showVoucherDialog(BuildContext context, VoucherType type,
 /// selected voucher needs and writes the correct debit/credit pair.
 class _VoucherDialog extends ConsumerStatefulWidget {
   const _VoucherDialog(
-      {required this.type, this.initialDept, this.partyType, this.partyId});
+      {required this.type,
+      this.initialDept,
+      this.partyType,
+      this.partyId,
+      this.editing,
+      this.correcting});
+
+  /// A hand-made voucher not approved yet, changed in place: the same
+  /// document and number, still pending (showVoucherEditor).
+  final FinTxn? editing;
+
+  /// A posted voucher corrected by a NEW voucher: saving posts the copy
+  /// and voids this one, the two linked (showVoucherCorrection).
+  final FinTxn? correcting;
 
   /// The account the dialog opens on, when the caller already chose it.
   final String? partyId;
@@ -1870,6 +1809,100 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
   // The day's rate for the currency chosen, from Daily ROE Management.
   FxStamp? _fxStamp;
   final _fxReason = TextEditingController();
+
+  /// The voucher this form was opened from (edit or correction).
+  FinTxn? get _source => widget.editing ?? widget.correcting;
+
+  /// Editing: the attachment the voucher already has, kept until it is
+  /// replaced or removed. Its bytes stay where they are.
+  String _keptAttachment = '';
+
+  @override
+  void initState() {
+    super.initState();
+    final src = _source;
+    if (src != null) _prefill(src);
+  }
+
+  static String _plain(num v) =>
+      v == v.roundToDouble() ? '${v.round()}' : '$v';
+
+  /// Fills the form from [t] exactly as it was saved.
+  void _prefill(FinTxn t) {
+    _date = t.date;
+    _amount.text = _plain(t.amountPkr);
+    _partyId = t.partyId;
+    final dept = t.dept ?? '';
+    if ((type == VoucherType.sale || type == VoucherType.bill) &&
+        _depts.contains(dept)) {
+      _dept = dept;
+    }
+    if (type == VoucherType.payment && kCostServices.containsKey(dept)) {
+      _paidFor = dept;
+    }
+    switch (type) {
+      case VoucherType.receipt:
+        _cashAccountId = t.debitAccountId;
+      case VoucherType.payment:
+        _cashAccountId = t.creditAccountId;
+      case VoucherType.expense:
+        _cashAccountId = t.creditAccountId;
+        _debitId = t.debitAccountId;
+      case VoucherType.transfer:
+      case VoucherType.journal:
+        _debitId = t.debitAccountId;
+        _creditId = t.creditAccountId;
+      case VoucherType.sale:
+      case VoucherType.bill:
+        break;
+    }
+    if (t.currency != 'PKR') {
+      _currency = t.currency;
+      if (t.amountFx > 0) _fxAmount.text = _plain(t.amountFx);
+      _fxRate.text = _plain(t.fxRate);
+      _loadFxStamp();
+    }
+    // The save writes [narration, 'via <method>', 'Ref: <reference>']
+    // joined by ' · ': read back in the same order.
+    final parts = t.description.split(' · ');
+    if (parts.length > 1 && parts.last.startsWith('Ref: ')) {
+      _reference.text = parts.removeLast().substring(5);
+    }
+    if (_needsCash &&
+        parts.isNotEmpty &&
+        parts.last.startsWith('via ') &&
+        kPaymentMethods.contains(parts.last.substring(4))) {
+      _method = parts.removeLast().substring(4);
+    }
+    _desc.text = parts.join(' · ');
+    if (widget.editing != null) _keptAttachment = t.attachmentName;
+  }
+
+  /// The daily rate of the voucher's day, said under the rate box. The
+  /// rate the voucher was saved at stays in the box.
+  Future<void> _loadFxStamp() async {
+    final c = _currency;
+    final day = _fxDay;
+    FxStamp? got;
+    try {
+      got = await ref.read(fxApiProvider).rate(c, date: day);
+    } catch (_) {}
+    if (!mounted || c != _currency || day != _fxDay) return;
+    setState(() => _fxStamp = got);
+  }
+
+  /// The currency, rate and day are the ones the voucher was saved
+  /// with: the rate was settled when it was first posted.
+  bool get _fxAsSaved {
+    final src = _source;
+    return src != null &&
+        src.currency == _currency &&
+        src.fxRate == _fxRateValue &&
+        _sameDay(src.date, _date);
+  }
+
+  static bool _sameDay(DateTime a, DateTime b) =>
+      a.year == b.year && a.month == b.month && a.day == b.day;
 
   String get _fxDay => _date.toIso8601String().substring(0, 10);
 
@@ -2171,8 +2204,17 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
         VoucherType.transfer => Icons.swap_horiz,
         _ => Icons.edit_note_outlined,
       },
-      title: 'New ${type.label}',
-      subtitle: type.hint,
+      title: widget.editing != null
+          ? 'Edit ${type.label}'
+          : widget.correcting != null
+              ? 'Correct ${type.label}'
+              : 'New ${type.label}',
+      subtitle: widget.editing != null
+          ? '${widget.editing!.refNo} · stays pending until approved'
+          : widget.correcting != null
+              ? 'Replaces ${widget.correcting!.refNo}, which is voided and '
+                  'kept'
+              : type.hint,
       maxWidth: 580,
       canClose: !_saving,
       body: Theme(
@@ -2463,6 +2505,15 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
                       DropdownMenuItem(
                           value: c.code,
                           child: Text('${c.code} — ${c.name}')),
+                  // A voucher opened to edit or correct keeps the currency
+                  // it was saved in, even one switched off since.
+                  if (_source != null &&
+                      !const ['PKR', 'SAR', 'USD', 'AED']
+                          .contains(_currency) &&
+                      !(ref.watch(fxCurrenciesProvider).value ??
+                              const <FxCurrency>[])
+                          .any((c) => c.active && c.code == _currency))
+                    DropdownMenuItem(value: _currency, child: Text(_currency)),
                 ],
                 onChanged: (v) {
                   setState(() => _currency = v ?? 'PKR');
@@ -2644,22 +2695,34 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
                     },
                     icon: const Icon(Icons.attach_file, size: 16),
                     label: Text(
-                        _attachmentData == null
-                            ? 'Attach document (optional)'
-                            : 'Attached: $_attachmentName',
+                        _attachmentData != null
+                            ? 'Attached: $_attachmentName'
+                            : _keptAttachment.isNotEmpty
+                                ? 'Attached: $_keptAttachment'
+                                : 'Attach document (optional)',
                         overflow: TextOverflow.ellipsis),
                   ),
                 ),
-                if (_attachmentData != null)
+                if (_attachmentData != null || _keptAttachment.isNotEmpty)
                   IconButton(
                     tooltip: 'Remove attachment',
                     onPressed: () => setState(() {
                       _attachmentData = null;
                       _attachmentName = '';
+                      _keptAttachment = '';
                     }),
                     icon: const Icon(Icons.close, size: 16),
                   ),
               ]),
+              if (widget.correcting != null &&
+                  widget.correcting!.attachmentName.isNotEmpty) ...[
+                const SizedBox(height: AppSpace.xs),
+                Text(
+                    'The attachment of ${widget.correcting!.refNo} stays on '
+                    'that voucher. Attach it here again if the copy needs it.',
+                    style: AppType.bodySmall(color: cc.textTertiary)
+                        .copyWith(fontSize: 11)),
+              ],
               if (!ref.watch(finPermsProvider).can('approve')) ...[
                 const SizedBox(height: AppSpace.sm),
                 Text(
@@ -2735,7 +2798,13 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
           key: const ValueKey('voucher-save'),
           onPressed: _saving ? null : () => _save(context),
           icon: const Icon(Icons.check, size: 18),
-          label: Text(_saving ? 'Saving…' : 'Save entry'),
+          label: Text(_saving
+              ? 'Saving…'
+              : widget.editing != null
+                  ? 'Save changes'
+                  : widget.correcting != null
+                      ? 'Post corrected copy'
+                      : 'Save entry'),
         ),
       ],
       ),
@@ -2899,11 +2968,43 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
     // The form is now valid: an earlier refusal must not sit on screen
     // behind the read-back.
     if (_error != null) setState(() => _error = null);
-    final refNo = _refNo ??= docNumber('MF-VCH');
+    final editing = widget.editing;
+    final correcting = widget.correcting;
+    // Changed meanwhile: a voucher voided, or approved while it was
+    // being edited, is no longer changed from this form.
+    final src = editing ?? correcting;
+    if (src != null) {
+      FinTxn? live;
+      for (final t in ref.read(finTxnsProvider).value ?? const <FinTxn>[]) {
+        if (t.id == src.id) live = t;
+      }
+      if (live != null && live.voided) {
+        setState(() => _error =
+            'Voucher ${src.refNo} was voided meanwhile. Nothing was changed.');
+        return;
+      }
+      if (editing != null && live != null && live.approved) {
+        setState(() => _error = 'Voucher ${src.refNo} was approved '
+            'meanwhile, so it is no longer changed in place. Close this and '
+            'use Edit again.');
+        return;
+      }
+    }
+    // Editing keeps the voucher's own number.
+    final refNo = editing?.refNo ?? (_refNo ??= docNumber('MF-VCH'));
+    // Editing: what changes, worked out before anything is asked.
+    final edit = editing == null ? null : _editOf(editing, amount!, journal);
+    if (editing != null && edit == null) return;
+    if (correcting != null && _unchangedFrom(correcting, amount!, journal)) {
+      setState(() => _error = 'Nothing was changed. Change the amount, '
+          'accounts, party, date or currency, or close this.');
+      return;
+    }
     // A foreign amount is posted at the daily rate of its date. A
     // different rate is the server's to allow: it needs the right and
-    // a reason, and is kept on record.
-    if (_currency != 'PKR' && _fxRateChanged) {
+    // a reason, and is kept on record. A voucher opened from an earlier
+    // one keeps the rate it was saved at without asking again.
+    if (_currency != 'PKR' && _fxRateChanged && !_fxAsSaved) {
       try {
         await ref.read(fxApiProvider).apply(_currency,
             date: _fxDay,
@@ -2932,27 +3033,48 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
             ? null
             : '${journal!.party!.name} (${journal.subHeadName})')
         : partyName;
+    final what = 'Voucher $refNo · ${_rs(amount!)}'
+        '${named == null ? '' : ' · $named'}';
     final sure = await confirmDialog(context,
-        title: 'Post this ${type.label}?',
-        message:
-            'Voucher $refNo · ${_rs(amount!)}'
-            '${named == null ? '' : ' · $named'} '
-            'will be posted to the ledger. A posted voucher can '
-            'be voided for the audit trail, but never edited '
-            'or deleted.',
-        confirmLabel: 'Post voucher',
+        title: editing != null
+            ? 'Save changes to $refNo?'
+            : correcting != null
+                ? 'Post the corrected copy?'
+                : 'Post this ${type.label}?',
+        message: editing != null
+            ? '$what. Changes: ${edit!.said.join('; ')}. It stays pending '
+                'until an approver confirms it.'
+            : correcting != null
+                ? '$what will be posted to the ledger, and '
+                    '${correcting.refNo} voided: it stays in the register for '
+                    'the audit trail, linked to the copy.'
+                    '${ref.read(finPermsProvider).can('approve') ? '' : ' The copy waits for approval.'}'
+                : '$what will be posted to the ledger. A voucher is never '
+                    'deleted: once approved, its amount is corrected by '
+                    'voiding it and posting a corrected copy.',
+        confirmLabel: editing != null
+            ? 'Save changes'
+            : correcting != null
+                ? 'Post corrected copy'
+                : 'Post voucher',
         destructive: false);
-    if (!sure || !mounted) return;
+    if (!sure || !mounted || !context.mounted) return;
     setState(() {
       _saving = true;
       _error = null;
     });
     try {
+      // Editing changes the voucher in place, and nothing else.
+      if (editing != null) {
+        await _writeEdit(context, editing, edit!);
+        return;
+      }
       // Guarantee the control accounts exist before posting. Was
       // awaited BEFORE this try: a throw here left _saving true and
       // the dialog wedged on "Saving…" with no message and no way
-      // out but Cancel.
-      await seedDefaultAccounts();
+      // out but Cancel. A corrected copy posts to accounts its
+      // original already posted to.
+      if (correcting == null) await seedDefaultAccounts();
       // The cash dropdown DISPLAYS the first enabled cash account
       // when _cashAccountId is not among them, but the save posted
       // to _cashAccountId regardless — so with the default Cash
@@ -2960,64 +3082,22 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
       // money landed in another (invisible in Bank & Cash, which
       // lists enabled accounts only). Resolve the same account the
       // dropdown shows, and refuse when there is none.
-      var cashId = _cashAccountId;
-      if (_needsCash) {
-        final cashAccounts =
-            (ref.read(finAccountsProvider).value ?? const <FinAccount>[])
-                .where((a) => a.isCash && a.enabled)
-                .toList();
-        if (cashAccounts.isEmpty) {
-          if (mounted) {
-            setState(() => _error =
-                'No enabled cash or bank account — enable one in '
-                'Chart of Accounts first.');
-          }
-          return;
+      final cashId = _postCashId(
+          ref.read(finAccountsProvider).value ?? const <FinAccount>[]);
+      if (cashId == null) {
+        if (mounted) {
+          setState(() => _error =
+              'No enabled cash or bank account — enable one in '
+              'Chart of Accounts first.');
         }
-        if (!cashAccounts.any((a) => a.id == cashId)) {
-          cashId = cashAccounts.first.id;
-        }
+        return;
       }
-      final (debit, credit) = switch (type) {
-        VoucherType.sale => (kAccountsReceivableId, salesAccountFor(_dept)),
-        VoucherType.receipt => (cashId, kAccountsReceivableId),
-        VoucherType.bill => (cosAccountFor(_dept), kAccountsPayableId),
-        VoucherType.payment => (kAccountsPayableId, cashId),
-        VoucherType.expense => (_debitId!, cashId),
-        VoucherType.transfer => (_debitId!, _creditId!),
-        // The party side posts to the party's own sub-head.
-        VoucherType.journal => (journal!.debit, journal.credit),
-      };
-      final perms = ref.read(finPermsProvider);
-      final txn = FinTxn(
-        voucher: type,
-        date: _date,
-        debitAccountId: debit,
-        creditAccountId: credit,
-        amountPkr: amount,
-        // A journal carries the party it planned, and none when neither
-        // account belongs to an agent, customer or vendor.
-        partyId: type == VoucherType.journal ? journal!.partyId : _partyId,
-        dept: (type == VoucherType.sale || type == VoucherType.bill)
-            ? _dept
-            : type == VoucherType.payment && _paidFor.isNotEmpty
-                ? _paidFor
-                : null,
-        description: [
-          if (_desc.text.trim().isNotEmpty) _desc.text.trim(),
-          if (_needsCash) 'via $_method',
-          if (_reference.text.trim().isNotEmpty)
-            'Ref: ${_reference.text.trim()}',
-        ].join(' · '),
-        refNo: refNo,
-        currency: _currency,
-        fxRate: _currency == 'PKR' ? 1 : (_fxRateValue ?? 1),
-        amountFx: _currency == 'PKR' ? 0 : (_fxAmountValue ?? 0),
-        createdBy: perms.email,
-        approved: perms.can('approve'),
-        attachmentData: _attachmentData,
-        attachmentName: _attachmentName,
-      );
+      // A corrected copy stays filed where its original was, while the
+      // party is the same.
+      final (debit, credit) = correcting != null
+          ? _sidesAsFiled(correcting, cashId, journal)
+          : _sidesFor(cashId, journal);
+      final txn = _buildTxn(refNo, amount, debit, credit, journal);
       // The attachment bytes live in a SUBDOCUMENT, not on the voucher:
       // every screen that watches finTxns re-downloads the whole stream
       // on each snapshot, and one inline 600KB receipt image was paid
@@ -3025,6 +3105,14 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
       // stays on the voucher (the paperclip needs it); the bytes are
       // fetched only when someone opens them.
       final map = txn.toMap()..['attachmentData'] = null;
+      // A corrected copy: posted and its original voided in one write,
+      // the two linked.
+      if (correcting != null) {
+        map['corrects'] = correcting.refNo;
+        if (!context.mounted) return;
+        await _writeCorrection(context, correcting, refNo, amount, map);
+        return;
+      }
       final db = FirebaseFirestore.instance;
       // A previous attempt may have posted this very voucher and then
       // failed on the attachment or the audit note (or the connection
@@ -3106,13 +3194,251 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
       }
     } catch (e) {
       if (mounted) {
-        setState(() => _error =
-            e.toString().contains('permission-denied')
+        setState(() => _error = editing != null || correcting != null
+            ? voucherWriteRefusal(e)
+            : e.toString().contains('permission-denied')
                 ? 'Posting this voucher needs finance posting rights.'
                 : 'Voucher failed: $e');
       }
     } finally {
       if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  /// The cash or bank account the save posts to: the chosen one when it
+  /// is switched on, else the first switched-on one (what the dropdown
+  /// shows). Null when a cash voucher has none to post to.
+  String? _postCashId(List<FinAccount> accounts) {
+    if (!_needsCash) return _cashAccountId;
+    final cash = [
+      for (final a in accounts)
+        if (a.isCash && a.enabled) a.id,
+    ];
+    if (cash.isEmpty) return null;
+    return cash.contains(_cashAccountId) ? _cashAccountId : cash.first;
+  }
+
+  /// The debit and credit the voucher posts.
+  (String, String) _sidesFor(String cashId, JournalPlan? journal) =>
+      switch (type) {
+        VoucherType.sale => (kAccountsReceivableId, salesAccountFor(_dept)),
+        VoucherType.receipt => (cashId, kAccountsReceivableId),
+        VoucherType.bill => (cosAccountFor(_dept), kAccountsPayableId),
+        VoucherType.payment => (kAccountsPayableId, cashId),
+        VoucherType.expense => (_debitId!, cashId),
+        VoucherType.transfer => (_debitId!, _creditId!),
+        // The party side posts to the party's own sub-head.
+        VoucherType.journal => (journal!.debit, journal.credit),
+      };
+
+  /// The voucher the form describes. Editing keeps who entered it, when,
+  /// and its pending state; the same day keeps the time it was saved at.
+  FinTxn _buildTxn(String refNo, num amount, String debit, String credit,
+      JournalPlan? journal) {
+    final perms = ref.read(finPermsProvider);
+    final src = _source;
+    final editing = widget.editing;
+    return FinTxn(
+      voucher: type,
+      date: src != null && _sameDay(src.date, _date) ? src.date : _date,
+      debitAccountId: debit,
+      creditAccountId: credit,
+      amountPkr: amount,
+      // A journal carries the party it planned, and none when neither
+      // account belongs to an agent, customer or vendor.
+      partyId: type == VoucherType.journal ? journal!.partyId : _partyId,
+      dept: (type == VoucherType.sale || type == VoucherType.bill)
+          ? _dept
+          : type == VoucherType.payment && _paidFor.isNotEmpty
+              ? _paidFor
+              : null,
+      description: [
+        if (_desc.text.trim().isNotEmpty) _desc.text.trim(),
+        if (_needsCash) 'via $_method',
+        if (_reference.text.trim().isNotEmpty)
+          'Ref: ${_reference.text.trim()}',
+      ].join(' · '),
+      refNo: refNo,
+      currency: _currency,
+      fxRate: _currency == 'PKR' ? 1 : (_fxRateValue ?? 1),
+      amountFx: _currency == 'PKR' ? 0 : (_fxAmountValue ?? 0),
+      createdBy: editing?.createdBy ?? perms.email,
+      createdAt: editing?.createdAt,
+      approved: editing?.approved ?? perms.can('approve'),
+      attachmentData: _attachmentData,
+      attachmentName: _attachmentName,
+    );
+  }
+
+  /// The debit and credit for [was] changed: a side already filed under
+  /// the party's own sub-head stays there while the party is the same
+  /// (autoPost's rule), instead of going back to the control account.
+  (String, String) _sidesAsFiled(
+      FinTxn was, String cashId, JournalPlan? journal) {
+    final (debit, credit) = _sidesFor(cashId, journal);
+    String filed(String now, String before) =>
+        (now == kAccountsReceivableId || now == kAccountsPayableId) &&
+                before.startsWith('${now}_') &&
+                _partyId == was.partyId
+            ? before
+            : now;
+    return (filed(debit, was.debitAccountId), filed(credit, was.creditAccountId));
+  }
+
+  /// A correction that changes nothing would void a voucher and post
+  /// the same one again.
+  bool _unchangedFrom(FinTxn was, num amount, JournalPlan? journal) {
+    final cashId = _postCashId(
+        ref.read(finAccountsProvider).value ?? const <FinAccount>[]);
+    if (cashId == null) return false;
+    final (debit, credit) = _sidesAsFiled(was, cashId, journal);
+    final now = _buildTxn(was.refNo, amount, debit, credit, journal).toMap();
+    final before = was.toMap();
+    for (final k in const [
+      'date', 'debitAccountId', 'creditAccountId', 'amountPkr', 'partyId',
+      'dept', 'description', 'currency', 'fxRate', 'amountFx', //
+    ]) {
+      if (before[k] != now[k]) return false;
+    }
+    return true;
+  }
+
+  /// Editing [was]: the fields that change and what is said about them,
+  /// or null (with the reason on screen) when there is nothing to save.
+  ({Map<String, Object?> changes, List<String> said, bool replaced})?
+      _editOf(FinTxn was, num amount, JournalPlan? journal) {
+    final accounts =
+        ref.read(finAccountsProvider).value ?? const <FinAccount>[];
+    final cashId = _postCashId(accounts);
+    if (cashId == null) {
+      setState(() => _error = 'No enabled cash or bank account — enable '
+          'one in Chart of Accounts first.');
+      return null;
+    }
+    final (debit, credit) = _sidesAsFiled(was, cashId, journal);
+    final now = _buildTxn(was.refNo, amount, debit, credit, journal);
+    final before = was.toMap();
+    final after = now.toMap();
+    final changes = <String, Object?>{};
+    for (final k in const [
+      'date', 'debitAccountId', 'creditAccountId', 'amountPkr', 'partyId',
+      'dept', 'description', //
+    ]) {
+      if (before[k] != after[k]) changes[k] = after[k];
+    }
+    var currency = false;
+    if (now.currency != 'PKR') {
+      for (final k in const ['currency', 'fxRate', 'amountFx']) {
+        if (before[k] != after[k]) {
+          changes[k] = after[k];
+          currency = true;
+        }
+      }
+    } else if (was.currency != 'PKR') {
+      changes
+        ..['currency'] = 'PKR'
+        ..['fxRate'] = 1
+        ..['amountFx'] = 0;
+      currency = true;
+    }
+    final replaced = _attachmentData != null;
+    final had = (was.attachmentData ?? '').isNotEmpty ||
+        was.attachmentName.isNotEmpty;
+    final removed = !replaced && had && _keptAttachment.isEmpty;
+    if (replaced || removed) {
+      changes['attachmentName'] = replaced ? _attachmentName : '';
+      changes['attachmentData'] = null;
+    }
+    if (changes.isEmpty) {
+      setState(() => _error = 'Nothing was changed.');
+      return null;
+    }
+    final parties = ref.read(partiesProvider).value ?? const <Party>[];
+    String party(String? id) =>
+        parties.where((p) => p.id == id).map((p) => p.name).firstOrNull ??
+        (id ?? 'none');
+    String fx(FinTxn t) => t.isForeign
+        ? '${t.currency} ${_n.format(t.amountFx)} at ${t.fxRate}'
+        : 'PKR';
+    String short(String v) =>
+        v.length > 60 ? '${v.substring(0, 57)}...' : v;
+    final said = <String>[
+      if (changes.containsKey('amountPkr'))
+        'amount ${_rs(was.amountPkr)} › ${_rs(now.amountPkr)}',
+      if (changes.containsKey('date')) 'date ${_d(was.date)} › ${_d(now.date)}',
+      if (changes.containsKey('partyId'))
+        'party ${party(was.partyId)} › ${party(now.partyId)}',
+      if (changes.containsKey('debitAccountId'))
+        'debit ${accountNameOf(was.debitAccountId, accounts)} › '
+            '${accountNameOf(now.debitAccountId, accounts)}',
+      if (changes.containsKey('creditAccountId'))
+        'credit ${accountNameOf(was.creditAccountId, accounts)} › '
+            '${accountNameOf(now.creditAccountId, accounts)}',
+      if (changes.containsKey('dept'))
+        'category ${was.dept ?? 'none'} › ${now.dept ?? 'none'}',
+      if (changes.containsKey('description'))
+        'narration "${short(was.description)}" › "${short(now.description)}"',
+      if (currency) 'currency ${fx(was)} › ${fx(now)}',
+      if (replaced)
+        had
+            ? 'attachment ${was.attachmentName} › $_attachmentName'
+            : 'attachment $_attachmentName added',
+      if (removed) 'attachment ${was.attachmentName} removed',
+    ];
+    return (changes: changes, said: said, replaced: replaced);
+  }
+
+  /// Saves an edit of a pending voucher: the same document and number,
+  /// still pending.
+  Future<void> _writeEdit(BuildContext context, FinTxn was,
+      ({Map<String, Object?> changes, List<String> said, bool replaced}) edit)
+      async {
+    final writer = ref.read(voucherEditWriterProvider);
+    final perms = ref.read(finPermsProvider);
+    if (edit.replaced) {
+      await writer.saveAttachment(was.id, _attachmentData!, _attachmentName);
+    }
+    await writer.update(
+        was,
+        {
+          ...edit.changes,
+          'editedBy': perms.email,
+          'editedAt': DateTime.now().toUtc().toIso8601String(),
+        },
+        logAs: 'Voucher ${was.refNo} edited: ${edit.said.join('; ')}',
+        mustBePending: true);
+    if (context.mounted) {
+      Navigator.pop(context);
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text('Voucher ${was.refNo} saved. It is still waiting '
+              'for approval.')));
+    }
+  }
+
+  /// Posts the corrected copy of [was] and voids [was], linked.
+  Future<void> _writeCorrection(BuildContext context, FinTxn was,
+      String refNo, num amount, Map<String, Object?> copy) async {
+    final writer = ref.read(voucherEditWriterProvider);
+    final copyId = autoVoucherDocId(refNo, type);
+    await writer.correct(was,
+        copyId: copyId,
+        copy: copy,
+        logAs: 'Voucher ${was.refNo} voided and corrected by $refNo '
+            '(${type.label}, ${_rs(was.amountPkr)} › ${_rs(amount)})');
+    String? note;
+    if (_attachmentData != null) {
+      try {
+        await writer.saveAttachment(copyId, _attachmentData!, _attachmentName);
+      } catch (_) {
+        note = 'The attachment could not be saved: attach it again from '
+            'the voucher.';
+      }
+    }
+    if (context.mounted) {
+      Navigator.pop(context);
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text('Voucher $refNo posted and ${was.refNo} voided '
+              '(kept for the audit trail).${note == null ? '' : ' $note'}')));
     }
   }
 }
@@ -6720,8 +7046,11 @@ class _ReportTable extends StatelessWidget {
 
 
 /// What a voucher is for, for its PDF: the services of the invoice it
-/// names (a receipt names its invoice), then who entered it and when.
-List<String> voucherDetailLines(FinTxn txn, List<InvoiceDoc> docs) {
+/// names (a receipt names its invoice), then who entered it and when:
+/// the staff name from [staff] when known, and never an owner address
+/// (voucherEnteredBy).
+List<String> voucherDetailLines(FinTxn txn, List<InvoiceDoc> docs,
+    {List<StaffMember> staff = const []}) {
   InvoiceDoc? named;
   for (final d in docs) {
     if (d.number.isNotEmpty && d.number == txn.refNo) {
@@ -6750,8 +7079,8 @@ List<String> voucherDetailLines(FinTxn txn, List<InvoiceDoc> docs) {
       'Customer: ${invoice.customerName}',
       ...invoice.detailLines,
     ],
-    if (txn.createdBy.isNotEmpty)
-      'Entered by ${txn.createdBy}'
+    if (voucherEnteredBy(txn.createdBy, staff).isNotEmpty)
+      'Entered by ${voucherEnteredBy(txn.createdBy, staff)}'
           '${txn.createdAt == null ? '' : ' on ${DateFormat('d MMM y, HH:mm').format(txn.createdAt!.toLocal())}'}',
   ];
 }
