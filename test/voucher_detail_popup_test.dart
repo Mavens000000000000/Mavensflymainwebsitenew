@@ -229,6 +229,7 @@ void main() {
     expect(find.textContaining('This entry is VOID'), findsOneWidget);
     expect(find.byKey(const ValueKey('voucher-detail-unvoid')),
         findsOneWidget);
+    expect(find.textContaining('Un-void below'), findsOneWidget);
     expect(find.byKey(const ValueKey('voucher-detail-edit')),
         findsNothing);
     await _shot(t, '03-voucher-popup-voided-unvoid.png');
@@ -244,6 +245,10 @@ void main() {
         findsNothing);
     expect(find.byKey(const ValueKey('voucher-detail-edit')),
         findsNothing);
+    // The VOID box does not point to a button this login has not got
+    // (screens review SCR-6).
+    expect(find.textContaining('This entry is VOID'), findsOneWidget);
+    expect(find.textContaining('Un-void below'), findsNothing);
   });
 
   // Release 3 (P7, case c): a sale of a cancelled invoice is never brought

@@ -2179,8 +2179,10 @@ class _VoucherDetailDialog extends ConsumerWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         mainAxisSize: MainAxisSize.min,
                         children: [
+                          // "Un-void below" only when the button is below
+                          // (SCR-6): a view-only login has none.
                           Text(
-                              unvoidHidden == null
+                              unvoidHidden == null && canEdit
                                   ? 'This entry is VOID — it counts in no '
                                       'balance, statement or report. Un-void '
                                       'below brings it back exactly as posted.'
