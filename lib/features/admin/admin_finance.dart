@@ -2963,6 +2963,22 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
     super.dispose();
   }
 
+  static String _newParty(String kind) => switch (kind) {
+        'agent' => 'New travel agent',
+        'vendor' => 'New vendor',
+        _ => 'New customer',
+      };
+
+  /// Adds an account and chooses it. Awaited, and the result SELECTED.
+  /// Previously this was fire-and-forget against a void function, so a
+  /// customer created here was not the customer the voucher posted against.
+  Future<void> _addParty(String kind) async {
+    final id = await showPartyDialog(context, ref, null, forceType: kind);
+    if (id != null && id.isNotEmpty && mounted) {
+      setState(() => _partyId = id);
+    }
+  }
+
   bool get _needsCustomer =>
       type == VoucherType.sale || type == VoucherType.receipt;
   bool get _needsVendor =>
@@ -3221,24 +3237,31 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
                       }
                     },
                   ),
-                  IconButton(
-                    tooltip: _needsCustomer
-                        ? 'New customer'
-                        : 'New vendor',
-                    // Awaited, and the result SELECTED. Previously this
-                    // was fire-and-forget against a void function, so a
-                    // customer created here was not the customer the
-                    // voucher posted against.
-                    onPressed: () async {
-                      final id = await showPartyDialog(context, ref, null,
-                          forceType:
-                              _needsCustomer ? 'customer' : 'vendor');
-                      if (id != null && id.isNotEmpty) {
-                        setState(() => _partyId = id);
-                      }
-                    },
-                    icon: const Icon(Icons.person_add_alt_outlined),
-                  ),
+                  // Money comes from customers and from travel agents: a
+                  // window for both asks which one is new.
+                  if (_needsCustomer && widget.partyType == null)
+                    PopupMenuButton<String>(
+                      key: const ValueKey('voucher-party-new'),
+                      tooltip: 'New customer or travel agent',
+                      icon: const Icon(Icons.person_add_alt_outlined),
+                      onSelected: _addParty,
+                      itemBuilder: (_) => [
+                        for (final kind in const ['customer', 'agent'])
+                          PopupMenuItem(
+                              value: kind, child: Text(_newParty(kind))),
+                      ],
+                    )
+                  else
+                    IconButton(
+                      key: const ValueKey('voucher-party-new'),
+                      tooltip: _newParty(_needsVendor
+                          ? 'vendor'
+                          : widget.partyType ?? 'customer'),
+                      onPressed: () => _addParty(_needsVendor
+                          ? 'vendor'
+                          : widget.partyType ?? 'customer'),
+                      icon: const Icon(Icons.person_add_alt_outlined),
+                    ),
                 ]),
                 const SizedBox(height: AppSpace.md),
               ],
@@ -3866,7 +3889,30 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
     // per dialog is unchanged.
     // The form is now valid: an earlier refusal must not sit on screen
     // behind the read-back.
-    if (_error != null) setState(() => _error = null);
+    setState(() {
+      _error = null;
+      _saving = true;
+    });
+    // A day in a closed month is named before anything is asked or written:
+    // the database refuses it as a missing right, and lets the CEO's through
+    // without a word.
+    String? closed;
+    try {
+      await ref
+          .read(adminRepoProvider)
+          .refuseClosedDay(_date)
+          .timeout(const Duration(seconds: 8));
+    } on StateError catch (e) {
+      closed = e.message;
+    } catch (_) {
+      // The lock could not be read: the database has the last word.
+    }
+    if (!context.mounted) return;
+    setState(() {
+      _error = closed;
+      _saving = false;
+    });
+    if (closed != null) return;
     final refNo = _refNo ??= docNumber('MF-VCH');
     // A foreign amount is posted at the daily rate of its date. A
     // different rate is the server's to allow: it needs the right and
@@ -4861,13 +4907,12 @@ Future<String?> showPartyDialog(
   // The account of the same name this window has already spoken of.
   String? twinSaid;
   final services = <String>{...existing?.services ?? prefillServices};
-  // N-12 (close-out): controllers are disposed once the dialog
-  // closes — they used to leak on every open.
-  try {
-    return await showDialog<String>(
+  return showDialog<String>(
     context: context,
     barrierDismissible: false,
-    builder: (context) => StatefulBuilder(
+    builder: (context) => _WindowOf(
+      [name, phone, email, address, cnic, note, opening],
+      child: StatefulBuilder(
       builder: (context, setDialogState) => PopScope(
         canPop: !saving,
         child: AlertDialog(
@@ -5216,17 +5261,35 @@ Future<String?> showPartyDialog(
       ],
         ),
       ),
+      ),
     ),
-    );
-  } finally {
-    name.dispose();
-    phone.dispose();
-    email.dispose();
-    address.dispose();
-    cnic.dispose();
-    note.dispose();
-    opening.dispose();
+  );
+}
+
+/// The window the [texts] belong to: they are disposed with it, once it has
+/// left the screen (N-12: they used to leak on every open). The answer comes
+/// before that, and a field that is drawn again while the window closes must
+/// still have its text.
+class _WindowOf extends StatefulWidget {
+  const _WindowOf(this.texts, {required this.child});
+  final List<TextEditingController> texts;
+  final Widget child;
+
+  @override
+  State<_WindowOf> createState() => _WindowOfState();
+}
+
+class _WindowOfState extends State<_WindowOf> {
+  @override
+  void dispose() {
+    for (final t in widget.texts) {
+      t.dispose();
+    }
+    super.dispose();
   }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
 
 /// One ledger row's words: the voucher's name, then what the entry says.

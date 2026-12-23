@@ -1154,13 +1154,14 @@ class AdminRepo {
     }
   }
 
-  /// A payment is not dated in a closed month: the database refuses its
-  /// entry, and the refusal read as a missing permission.
-  Future<void> _refuseClosedPaymentDay(DateTime paidAt) async {
+  /// No money is dated in a closed month: the database refuses the entry,
+  /// and the refusal read as a missing permission. The CEO's it lets through
+  /// without a word, so it is said to everybody before anything is written.
+  Future<void> refuseClosedDay(DateTime day,
+      {String notDone = 'Not posted'}) async {
     final books = await _db.doc('settings/books').get();
-    final closed =
-        _closedMonth(books.data(), [paidAt.toUtc().toIso8601String()]);
-    if (closed != null) throw StateError(closedMonthText('Not recorded', closed));
+    final closed = _closedMonth(books.data(), [day.toUtc().toIso8601String()]);
+    if (closed != null) throw StateError(closedMonthText(notDone, closed));
   }
 
   /// The invoices whose numbers the Excess Amount allocations of [lines]
@@ -5599,7 +5600,7 @@ class AdminRepo {
         accountId: accountId,
         payerName: payerName,
         remarks: remarks);
-    await _refuseClosedPaymentDay(paidAt);
+    await refuseClosedDay(paidAt, notDone: 'Not recorded');
     final plan = await _planInvoicePayment(
         invoice, payment, amountPkr, amountFx: amountFx);
     await _recordInvoicePayment(plan, payment, amountFx: amountFx);
@@ -5686,7 +5687,7 @@ class AdminRepo {
     final me = _me;
     final noRight = me == null ? null : noReceiptRightText(me);
     if (noRight != null) throw StateError(noRight);
-    await _refuseClosedPaymentDay(paidAt);
+    await refuseClosedDay(paidAt, notDone: 'Not recorded');
     final number = await _numberOfPayment(group);
     final total = money2(live.fold<num>(
         rest?.amountPkr ?? 0, (a, s) => a + s.amountPkr));
