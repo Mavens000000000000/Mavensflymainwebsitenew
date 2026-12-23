@@ -66,8 +66,8 @@ List<FinTxn> ledgerEntries(List<LedgerLine> lines) {
 /// The invoice an entry belongs to, read from its reference: the sale
 /// carries the invoice number, a receipt the same number with RCP, a
 /// vendor cost the number with a suffix. Null for anything else, and for
-/// money on account that was once received on an invoice.
-String? ledgerInvoiceOf(FinTxn t) => t.offInvoice.isNotEmpty
+/// money on account, also where it was once received on an invoice.
+String? ledgerInvoiceOf(FinTxn t) => t.moneyOnAccount
     ? null
     : RegExp(r'^MF-INV(?:-B2B)?-\d+-\d+')
         .firstMatch(t.refNo.replaceFirst('MF-RCP', 'MF-INV'))

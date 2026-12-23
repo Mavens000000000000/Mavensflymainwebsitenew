@@ -45,6 +45,7 @@ import 'documents/document_widgets.dart';
 import '../../data/finance_providers.dart';
 import '../../data/fx_api.dart';
 import '../../data/import_dedupe.dart';
+import '../../data/invoice_payment.dart' show partOfPaymentText;
 import '../../data/models/booking.dart';
 import '../../data/admin_api.dart' show syncPartyAccounts;
 import '../../data/models/cms_models.dart';
@@ -53,6 +54,7 @@ import '../../data/models/finance_models.dart';
 import 'admin_invoices.dart' show invoiceCategoryLabel, showInvoiceEditor;
 import 'receipt_edit_dialog.dart' show showReceiptEditor;
 import 'admin_providers.dart';
+import 'combined_receipt_dialog.dart' show otherParts;
 import 'vendor_spend_report.dart';
 import 'invoice_posting_queue.dart' show canPostLedger;
 import 'admin_journal.dart' show JournalEntryScreen;
@@ -79,6 +81,7 @@ import '../../data/ledger_entry.dart'
         EditRouteKind,
         EntryNames,
         EntryWords,
+        combinedGroupOf,
         editRouteOf,
         entryBaseRef,
         entryInvoiceOf,
@@ -2108,16 +2111,21 @@ class _VoucherDetailDialog extends ConsumerWidget {
     }
 
     // On a phone the reference stands on its own line, so it is never
-    // broken mid-token ("MF-IN / V-2026…") beside the voucher type.
+    // broken mid-token ("MF-IN / V-2026…") beside the voucher type; one
+    // that is longer than the line is drawn in smaller letters.
     final heading = Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
           if (phone) ...[
             Text(t.voucher.label, style: AppType.h2Page()),
-            Text(t.refNo,
-                key: const ValueKey('voucher-detail-ref'),
-                style: AppType.h3().copyWith(fontSize: 15)),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(t.refNo,
+                  key: const ValueKey('voucher-detail-ref'),
+                  softWrap: false,
+                  style: AppType.h3().copyWith(fontSize: 15)),
+            ),
           ] else
             Text('${t.voucher.label} · ${t.refNo}', style: AppType.h2Page()),
           Text(
@@ -2301,6 +2309,9 @@ class _VoucherDetailDialog extends ConsumerWidget {
                   section(doc.kind == 'receipt'
                       ? 'LINKED RECEIPT'
                       : 'LINKED INVOICE'),
+                  if (doc.kind == 'receipt' && !t.voided)
+                    ReadFirst(partOfPaymentText(doc, otherParts(ref, doc)),
+                        key: const ValueKey('voucher-detail-part-of')),
                   DetailRow('Number', doc.number),
                   DetailRow('Customer / agent', doc.customerName),
                   if (doc.bookingNumber.isNotEmpty)
@@ -2399,8 +2410,9 @@ class _VoucherDetailDialog extends ConsumerWidget {
 /// 10 card on the menu page in a fresh session). The rows asked for are
 /// the ones R-1 can group with the line: its number, a sale's tax line, a
 /// receipt's exchange line and the other way round, the shares of its
-/// payment group. Null when the database could not be asked: nothing is
-/// then decided on the one row.
+/// payment group, and every share of a payment received, over invoices and on
+/// the account. Null when the database could not be asked: nothing is then
+/// decided on the one row.
 Future<List<FinTxn>?> _ledgerFor(WidgetRef ref, FinTxn t) async {
   final known = ref.read(finTxnsProvider).value;
   if (known != null) return known;
@@ -2437,20 +2449,52 @@ Future<List<FinTxn>?> _ledgerFor(WidgetRef ref, FinTxn t) async {
       }
     }
     rows.putIfAbsent(t.id, () => t);
+    // The ledger holds a payment's shares by their own numbers; the papers
+    // carry the number of the payment, and say which entries are its shares.
+    final payment =
+        t.voucher == VoucherType.receipt ? combinedGroupOf(t) : '';
+    if (payment.isNotEmpty) {
+      final papers = await FirebaseFirestore.instance
+          .collection('invoices')
+          .where('receiptGroup', isEqualTo: payment)
+          .get();
+      final shares = [
+        for (final d in papers.docs)
+          if (d.data()['number'] case final String n when n != t.refNo) n,
+      ];
+      for (var i = 0; i < shares.length; i += 30) {
+        final got = await db
+            .where('refNo', whereIn: shares.skip(i).take(30).toList())
+            .get();
+        for (final d in got.docs) {
+          rows[d.id] = FinTxn.fromMap(d.id, d.data());
+        }
+      }
+    }
     // Release 3 (L-1, decision 2; SCR-8): a receipt's plan weighs the
     // invoice's other money too (its receipts, advance and refund), so the
     // rows under the invoice's id and number come with the line, as the
-    // repository reads them for a deletion.
-    if (rows.values.any((x) => x.voucher == VoucherType.receipt)) {
-      final claim = entryInvoiceOf(rows.values.toList());
-      if (claim != null && claim.invoiceId.isNotEmpty) {
+    // repository reads them for a deletion. Of a payment over several
+    // invoices, those of each.
+    final receipts = [
+      for (final x in rows.values)
+        if (x.voucher == VoucherType.receipt) x,
+    ];
+    final claims = [
+      if (receipts.length == 1)
+        entryInvoiceOf(rows.values.toList())
+      else
+        for (final x in receipts) entryInvoiceOf([x]),
+    ];
+    for (final claim in claims.nonNulls) {
+      if (claim.invoiceId.isNotEmpty) {
         final got =
             await db.where('invoiceId', isEqualTo: claim.invoiceId).get();
         for (final d in got.docs) {
           rows[d.id] = FinTxn.fromMap(d.id, d.data());
         }
       }
-      if (claim != null && claim.number.isNotEmpty) {
+      if (claim.number.isNotEmpty) {
         final got = await db
             .where('refNo', isGreaterThanOrEqualTo: claim.number)
             .where('refNo', isLessThan: '${claim.number}\uf8ff')
@@ -2855,6 +2899,22 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
     super.dispose();
   }
 
+  static String _newParty(String kind) => switch (kind) {
+        'agent' => 'New travel agent',
+        'vendor' => 'New vendor',
+        _ => 'New customer',
+      };
+
+  /// Adds an account and chooses it. Awaited, and the result SELECTED.
+  /// Previously this was fire-and-forget against a void function, so a
+  /// customer created here was not the customer the voucher posted against.
+  Future<void> _addParty(String kind) async {
+    final id = await showPartyDialog(context, ref, null, forceType: kind);
+    if (id != null && id.isNotEmpty && mounted) {
+      setState(() => _partyId = id);
+    }
+  }
+
   bool get _needsCustomer =>
       type == VoucherType.sale || type == VoucherType.receipt;
   bool get _needsVendor =>
@@ -2997,7 +3057,12 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
                     // is largely machine-made near-duplicates nobody
                     // typed. Hence "strange existing lists".
                     child: Autocomplete<Party>(
-                      key: ValueKey(_partyId ?? 'none'),
+                      // Built again once the chosen account is in the list:
+                      // its name stood empty while the voucher was for it.
+                      key: ValueKey((
+                        _partyId,
+                        partyList.any((p) => p.id == _partyId),
+                      )),
                       initialValue: TextEditingValue(
                           text: partyList
                                   .where((p) => p.id == _partyId)
@@ -3113,24 +3178,31 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
                       }
                     },
                   ),
-                  IconButton(
-                    tooltip: _needsCustomer
-                        ? 'New customer'
-                        : 'New vendor',
-                    // Awaited, and the result SELECTED. Previously this
-                    // was fire-and-forget against a void function, so a
-                    // customer created here was not the customer the
-                    // voucher posted against.
-                    onPressed: () async {
-                      final id = await showPartyDialog(context, ref, null,
-                          forceType:
-                              _needsCustomer ? 'customer' : 'vendor');
-                      if (id != null && id.isNotEmpty) {
-                        setState(() => _partyId = id);
-                      }
-                    },
-                    icon: const Icon(Icons.person_add_alt_outlined),
-                  ),
+                  // Money comes from customers and from travel agents: a
+                  // window for both asks which one is new.
+                  if (_needsCustomer && widget.partyType == null)
+                    PopupMenuButton<String>(
+                      key: const ValueKey('voucher-party-new'),
+                      tooltip: 'New customer or travel agent',
+                      icon: const Icon(Icons.person_add_alt_outlined),
+                      onSelected: _addParty,
+                      itemBuilder: (_) => [
+                        for (final kind in const ['customer', 'agent'])
+                          PopupMenuItem(
+                              value: kind, child: Text(_newParty(kind))),
+                      ],
+                    )
+                  else
+                    IconButton(
+                      key: const ValueKey('voucher-party-new'),
+                      tooltip: _newParty(_needsVendor
+                          ? 'vendor'
+                          : widget.partyType ?? 'customer'),
+                      onPressed: () => _addParty(_needsVendor
+                          ? 'vendor'
+                          : widget.partyType ?? 'customer'),
+                      icon: const Icon(Icons.person_add_alt_outlined),
+                    ),
                 ]),
                 const SizedBox(height: AppSpace.md),
               ],
@@ -3758,7 +3830,30 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
     // per dialog is unchanged.
     // The form is now valid: an earlier refusal must not sit on screen
     // behind the read-back.
-    if (_error != null) setState(() => _error = null);
+    setState(() {
+      _error = null;
+      _saving = true;
+    });
+    // A day in a closed month is named before anything is asked or written:
+    // the database refuses the entry, the CEO's too, and that refusal read
+    // as a missing right.
+    String? closed;
+    try {
+      await ref
+          .read(adminRepoProvider)
+          .refuseClosedDay(_date)
+          .timeout(const Duration(seconds: 8));
+    } on StateError catch (e) {
+      closed = e.message;
+    } catch (_) {
+      // The lock could not be read: the database has the last word.
+    }
+    if (!context.mounted) return;
+    setState(() {
+      _error = closed;
+      _saving = false;
+    });
+    if (closed != null) return;
     final refNo = _refNo ??= docNumber('MF-VCH');
     // A foreign amount is posted at the daily rate of its date. A
     // different rate is the server's to allow: it needs the right and
@@ -4753,13 +4848,12 @@ Future<String?> showPartyDialog(
   // The account of the same name this window has already spoken of.
   String? twinSaid;
   final services = <String>{...existing?.services ?? prefillServices};
-  // N-12 (close-out): controllers are disposed once the dialog
-  // closes — they used to leak on every open.
-  try {
-    return await showDialog<String>(
+  return showDialog<String>(
     context: context,
     barrierDismissible: false,
-    builder: (context) => StatefulBuilder(
+    builder: (context) => _WindowOf(
+      [name, phone, email, address, cnic, note, opening],
+      child: StatefulBuilder(
       builder: (context, setDialogState) => PopScope(
         canPop: !saving,
         child: AlertDialog(
@@ -5108,17 +5202,35 @@ Future<String?> showPartyDialog(
       ],
         ),
       ),
+      ),
     ),
-    );
-  } finally {
-    name.dispose();
-    phone.dispose();
-    email.dispose();
-    address.dispose();
-    cnic.dispose();
-    note.dispose();
-    opening.dispose();
+  );
+}
+
+/// The window the [texts] belong to: they are disposed with it, once it has
+/// left the screen (N-12: they used to leak on every open). The answer comes
+/// before that, and a field that is drawn again while the window closes must
+/// still have its text.
+class _WindowOf extends StatefulWidget {
+  const _WindowOf(this.texts, {required this.child});
+  final List<TextEditingController> texts;
+  final Widget child;
+
+  @override
+  State<_WindowOf> createState() => _WindowOfState();
+}
+
+class _WindowOfState extends State<_WindowOf> {
+  @override
+  void dispose() {
+    for (final t in widget.texts) {
+      t.dispose();
+    }
+    super.dispose();
   }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
 
 /// One ledger row's words: the voucher's name, then what the entry says.
@@ -7843,7 +7955,9 @@ List<String> voucherDetailLines(FinTxn txn, List<InvoiceDoc> docs,
           : costWords);
   return [
     if (named != null && named.kind == 'receipt') ...[
-      if ((named.relatedNumber ?? '').isNotEmpty)
+      if (named.moneyOnAccount)
+        'On account'
+      else if ((named.relatedNumber ?? '').isNotEmpty)
         'Against invoice ${named.relatedNumber}',
       if ((named.paymentMethod ?? '').isNotEmpty)
         'Method: ${named.paymentMethod}',

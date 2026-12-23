@@ -121,8 +121,9 @@ FinTxn? saleEntryOf(InvoiceDoc invoice, Iterable<FinTxn> txns) {
 /// construction and must never appear as excess.
 bool _alreadyInvoicePayment(FinTxn t) {
   if ((t.invoiceId ?? '').isNotEmpty) return true;
-  // Its invoice went to another account and it stayed: on account now.
-  if (t.offInvoice.isNotEmpty) return false;
+  // Received on the account, or its invoice went to another account and it
+  // stayed: whatever its number looks like, it is on no invoice.
+  if (t.moneyOnAccount) return false;
   final ref = t.refNo.trim().toUpperCase();
   if (ref.startsWith('RCP-') || ref.startsWith('MF-CRV-')) return true;
   if (ref.endsWith('-ADV')) return true;
@@ -267,7 +268,7 @@ OwnMoney ownMoneyOf(String invoiceNumber, Iterable<FinTxn> txns) {
     if (t.voided || t.voucher != VoucherType.receipt) continue;
     // Money that stayed with another account when the invoice went from
     // there keeps its number, but is not the invoice's any more.
-    if (t.offInvoice.isNotEmpty) continue;
+    if (t.moneyOnAccount) continue;
     if (t.refNo == receipt ||
         t.refNo.startsWith(instalment) ||
         t.refNo.startsWith('$receipt-F')) {
@@ -320,6 +321,45 @@ List<AppliedMoney> appliedToInvoice(
 
 num appliedTotalPkr(List<AppliedMoney> applied) =>
     money2(applied.fold<num>(0, (s, a) => s + a.amountPkr));
+
+/// What of each invoice's Paid was received on a receipt of its own among
+/// [docs], kept on the account and applied with Excess Amount: by invoice
+/// number. A total that counts the receipts leaves it out of Paid.
+Map<String, num> appliedFromReceipts(
+    Iterable<InvoiceDoc> docs, Iterable<FinTxn> txns) {
+  final receipts = {
+    for (final d in docs)
+      if (d.kind == 'receipt' && d.status != 'cancelled') d.number,
+  };
+  final out = <String, num>{};
+  for (final t in txns) {
+    if (!receipts.contains(t.refNo)) continue;
+    for (final a in t.invoiceAllocations) {
+      out[a.invoiceNumber] = money2((out[a.invoiceNumber] ?? 0) + a.amountPkr);
+    }
+  }
+  return out;
+}
+
+/// [docs], a receipt on account whose entry in [txns] was voided standing as
+/// `cancelled`: its money was not received after all. Voiding marks the entry
+/// alone, and no invoice's Paid says it of money that is on none.
+List<InvoiceDoc> withVoidedOnAccount(
+    List<InvoiceDoc> docs, Iterable<FinTxn> txns) {
+  final live = <String>{}, gone = <String>{};
+  for (final t in txns) {
+    if (t.voucher != VoucherType.receipt || !t.moneyOnAccount) continue;
+    (t.voided ? gone : live).add(t.refNo);
+  }
+  gone.removeAll(live);
+  if (gone.isEmpty) return docs;
+  return [
+    for (final d in docs)
+      d.kind == 'receipt' && d.moneyOnAccount && gone.contains(d.number)
+          ? InvoiceDoc.fromMap(d.id, {...d.toMap(), 'status': 'cancelled'})
+          : d,
+  ];
+}
 
 /// One invoice a voucher's money is applied to.
 typedef OpenAllocation = ({String invoiceNumber, num amountPkr});

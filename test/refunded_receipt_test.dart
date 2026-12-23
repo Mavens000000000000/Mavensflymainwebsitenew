@@ -208,6 +208,14 @@ void main() {
         _boss.deleteInvoiceDoc(inv(left)),
         refusal('Not deleted: $why'),
       );
+      // Nor voided in Vouchers: the bank would be short of money that did
+      // come in, and Gill would owe what he paid.
+      final entry = live(left).single;
+      await expectLater(
+        repo.saveDoc('finTxns', entry.id, {'voided': true}),
+        refusal('Not voided: $why'),
+      );
+      expect(live(left), hasLength(1));
       expect((bank(), _owes('AG1')), (0, 0));
     });
 

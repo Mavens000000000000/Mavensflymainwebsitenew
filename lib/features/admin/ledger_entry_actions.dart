@@ -402,7 +402,7 @@ Future<bool> editEntry(
       return false;
     }
     entry = docs.entry;
-    route = editRouteOf(entry);
+    route = editRouteOf(entry, paperRead: true);
   }
   switch (route.kind) {
     case EditRouteKind.none:
@@ -885,18 +885,35 @@ Future<bool> _keyedConfirm(
 }
 
 /// The posted card after a void: L-1's sentence for a receipt whose
-/// invoice's Paid moved, else the activity line.
+/// invoice's Paid moved, or what is off the account; of a payment of several
+/// parts the payment once, and then what each of its invoices shows now.
+/// Else the activity line.
 String _voidedWords(EntryGo go) {
-  final said = [
+  final paid = [
     for (final c in go.receipts)
-      if (c.invoiceId.isNotEmpty)
-        EntryWords.receiptVoided(
-          _lineOf(go, c).refNo,
-          c.invoiceNumber,
-          c.paidAfter,
-        ),
+      if (c.invoiceId.isNotEmpty) c,
   ];
-  return said.isEmpty ? '${go.activity}.' : said.join(' ');
+  final left = [
+    for (final t in go.lines)
+      if (t.moneyOnAccount) t,
+  ];
+  if (paid.length + left.length == 1) {
+    return left.isEmpty
+        ? EntryWords.receiptVoided(
+            _lineOf(go, paid.single).refNo,
+            paid.single.invoiceNumber,
+            paid.single.paidAfter,
+          )
+        : EntryWords.onAccountVoided(left.single.refNo, left.single.amountPkr);
+  }
+  return [
+    '${go.activity}.',
+    for (final c in paid) EntryWords.nowPaid(c.invoiceNumber, c.paidAfter),
+    if (left.isNotEmpty)
+      EntryWords.offAccount(
+        money2(left.fold<num>(0, (s, t) => s + t.amountPkr)),
+      ),
+  ].join(' ');
 }
 
 String _approvedWords(EntryGo go) => '${go.activity}.';

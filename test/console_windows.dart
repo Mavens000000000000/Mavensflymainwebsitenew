@@ -79,12 +79,20 @@ class _NoEmails implements DocumentEmailApi {
 
 /// [child] on the books, in the console's own look: its lists follow the
 /// database, and what it writes goes through [writer], the real repository.
+/// [recent] says which papers the screens hold, as the console holds the
+/// newest only; without it they hold all.
+///
+/// [lookInside] lays the console's look as the app does, inside the page only
+/// (main.dart, admin_dashboard.dart): a window that is opened from outside it
+/// shows, at night, the letters of the night on the paper of the day.
 Widget consoleWindows(
   Widget child, {
   AdminRepo? writer,
   StaffMember me = manager,
   List<Party>? parties,
   Books books = const Books(),
+  bool Function(InvoiceDoc d)? recent,
+  bool lookInside = false,
   List overrides = const [],
 }) => ProviderScope(
   overrides: [
@@ -93,7 +101,9 @@ Widget consoleWindows(
     invoicesProvider.overrideWith(
       (ref) => store.live(
         () => [
-          for (final e in store.col('invoices')) inv(e.key.split('/').last),
+          for (final e in store.col('invoices'))
+            if (recent?.call(inv(e.key.split('/').last)) ?? true)
+              inv(e.key.split('/').last),
         ],
       ),
     ),
@@ -125,9 +135,14 @@ Widget consoleWindows(
     debugShowCheckedModeBanner: false,
     scaffoldMessengerKey: rootMessengerKey,
     navigatorKey: rootNavigatorKey,
-    theme: AppTheme.console,
-    builder: consoleLookBuilder,
-    home: Scaffold(body: child),
+    theme: lookInside ? AppTheme.light : AppTheme.console,
+    builder: lookInside ? null : consoleLookBuilder,
+    home: lookInside
+        ? Builder(
+            builder: (context) =>
+                consoleLookBuilder(context, Scaffold(body: child)),
+          )
+        : Scaffold(body: child),
   ),
 );
 

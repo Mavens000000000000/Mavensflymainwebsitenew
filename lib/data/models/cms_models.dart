@@ -918,6 +918,7 @@ class InvoiceDoc {
     this.travel = const {},
     this.receiptGroup = '',
     this.offInvoice = '',
+    this.onAccount = false,
     this.ledgerPending = false,
     this.currency = 'PKR',
     this.fxRate = '',
@@ -1020,6 +1021,20 @@ class InvoiceDoc {
   /// money on account now, on no invoice. '' otherwise.
   final String offInvoice;
 
+  /// A receipt for money received on the account and on no invoice: an
+  /// advance, or what a payment came to more than its invoices.
+  final bool onAccount;
+
+  /// Whether a receipt's money is on the account and on no invoice, in
+  /// either way: received so, or left there when its invoice went to another
+  /// account ([offInvoice] has that invoice's number).
+  bool get moneyOnAccount => onAccount || offInvoice.isNotEmpty;
+
+  /// What stands where a receipt names its invoice: the invoice's number, or
+  /// `On account` for money that is on none.
+  String get againstText =>
+      moneyOnAccount ? 'On account' : relatedNumber ?? '';
+
   /// The ledger does not hold this invoice as it was saved. The server
   /// and the save write it beside the invoice; it is only read here.
   final bool ledgerPending;
@@ -1119,6 +1134,7 @@ class InvoiceDoc {
         if (travel.isNotEmpty) 'travel': travel,
         if (receiptGroup.isNotEmpty) 'receiptGroup': receiptGroup,
         if (offInvoice.isNotEmpty) 'offInvoice': offInvoice,
+        if (onAccount) 'onAccount': true,
         if (currency != 'PKR') 'currency': currency,
         if (currency != 'PKR') 'fxRate': fxRate,
         if (currency != 'PKR') 'totalFx': money2(totalFx),
@@ -1167,6 +1183,7 @@ class InvoiceDoc {
             : const {},
         receiptGroup: m['receiptGroup'] as String? ?? '',
         offInvoice: m['offInvoice'] as String? ?? '',
+        onAccount: m['onAccount'] == true,
         ledgerPending: m['ledgerPending'] == true,
         currency: m['currency'] as String? ?? 'PKR',
         fxRate: '${m['fxRate'] ?? ''}',

@@ -113,7 +113,9 @@ const String kCorrectedByPrefix = 'Corrected by ';
 /// A combined receipt's group number (`recordCombinedPayment`): the receipt
 /// documents of its shares carry it in `receiptGroup`, and each share's
 /// ledger line names it in its description, "· Receipt MF-CRV-…" (R-1 rule
-/// 5 finds a share whose document is gone by that mark).
+/// 5 finds a share whose document is gone by that mark). What a payment
+/// leaves on the account is a share like the others: its line carries the
+/// payment's own number, `onAccount` and the same mark.
 const String kCombinedReceiptPrefix = 'MF-CRV-';
 const String kCombinedReceiptMark = '· Receipt $kCombinedReceiptPrefix';
 
@@ -337,8 +339,13 @@ bool takenOff(FinTxn t) => t.voided && t.voidReason.isNotEmpty;
 ///    (`receiptsOwnEntries`, invoice_cancel.dart); an `FXD-` row whose
 ///    receipt is not there is one line ([EntryKind.receiptWithExchange]).
 /// 5. A receipt whose document carries `receiptGroup`, or whose description
-///    carries [kCombinedReceiptMark]: every share of the group
-///    ([EntryKind.combinedReceipt]).
+///    carries [kCombinedReceiptMark]: every share of the group, over the
+///    invoices and on the account ([EntryKind.combinedReceipt]). The shares
+///    of one payment were posted by one login: two desks that drew one number
+///    in the same second (before 23 Dec 2026) posted two payments, and voiding
+///    one must not take the other agent's money with it (`otherPartsOf`,
+///    invoice_payment.dart, tells them apart the same way). A payment of one
+///    share is one line.
 /// 6. Else one line ([EntryKind.single]).
 ///
 /// If a rule's lookup drops the pressed row itself, the entry falls back to
@@ -462,14 +469,18 @@ LedgerEntry ledgerEntryOf(FinTxn t, List<FinTxn> all, List<InvoiceDoc> docs) {
       kind = EntryKind.receiptWithExchange;
       lines = [t, ...fxd];
     } else if (group.isNotEmpty) {
-      kind = EntryKind.combinedReceipt;
-      ref = group;
-      lines = [
+      final shares = [
         for (final x in all)
           if (x.voucher == VoucherType.receipt &&
+              x.createdBy == t.createdBy &&
               _combinedGroupOf(x, receiptDocs) == group)
             x,
       ];
+      if (shares.length > 1) {
+        kind = EntryKind.combinedReceipt;
+        ref = group;
+        lines = shares;
+      }
     }
   } else if (t.voucher == VoucherType.journal) {
     // 2. A journal: every journal row of the number within the window.
@@ -566,11 +577,15 @@ bool _journalBalances(List<FinTxn> group, String clearing) {
   return money2(debit) == money2(credit);
 }
 
+String _combinedGroupOf(FinTxn t, Map<String, InvoiceDoc> receiptDocs) =>
+    combinedGroupOf(t, receiptDoc: receiptDocs[t.refNo]);
+
 /// Rule 5: the combined receipt's group a receipt line belongs to, from
 /// its receipt document or the mark in its description; '' when none.
-String _combinedGroupOf(FinTxn t, Map<String, InvoiceDoc> receiptDocs) {
-  final doc = receiptDocs[t.refNo];
-  if (doc != null && doc.receiptGroup.isNotEmpty) return doc.receiptGroup;
+String combinedGroupOf(FinTxn t, {InvoiceDoc? receiptDoc}) {
+  if (receiptDoc != null && receiptDoc.receiptGroup.isNotEmpty) {
+    return receiptDoc.receiptGroup;
+  }
   final at = t.description.indexOf(kCombinedReceiptMark);
   if (at < 0) return '';
   final rest = t.description.substring(at + kCombinedReceiptMark.length);
@@ -656,6 +671,23 @@ bool looksLikeReceiptNumber(String s) => RegExp(r'(^|-)RCP(-|$)').hasMatch(s);
   return (invoice: null, resolved: false, doubled: false);
 }
 
+/// The receipt document an action has to read before it decides, by its
+/// number, which is its id: the one of the entry's own receipt line (the
+/// pressed share of a combined receipt) when the loaded list did not hold
+/// it. '' when it is known already, or there is none to look for.
+///
+/// Money on account names no invoice, so it has no [InvoiceClaim] to carry
+/// the number: its paper goes under the number of its entry.
+String unreadReceiptOf(LedgerEntry e) {
+  if (e.receiptDoc != null) return '';
+  final claim = e.invoiceClaim;
+  if (claim != null) return claim.receiptNumber;
+  final own = e.kind == EntryKind.combinedReceipt
+      ? e.pressed
+      : e.receiptLines.singleOrNull;
+  return own != null && own.moneyOnAccount ? own.refNo : '';
+}
+
 /// The entry once its claimed invoice was read directly (C-2 step 2):
 /// [read] is the invoice found, or null when none exists any more; the
 /// receipt document read with it goes in [receiptDoc]; [doubled] when two
@@ -700,8 +732,8 @@ String entryBaseRef(String refNo) {
 /// document's `relatedNumber`; else, for a receipt, the RCP›INV guess
 /// widened to `-F<n>`. Null when the lines claim nothing: a hand voucher, a
 /// journal, a statement exchange difference, a narration that merely
-/// mentions an invoice. [offInvoice] money is on no invoice, whatever its
-/// number looks like.
+/// mentions an invoice. Money on account (`moneyOnAccount`) is on no
+/// invoice, whatever its number looks like.
 ///
 /// The claim names the receipt document ([InvoiceClaim.receiptNumber]) when
 /// a line is a receipt under a receipt number, so the direct read can
@@ -712,7 +744,7 @@ InvoiceClaim? entryInvoiceOf(List<FinTxn> lines, {InvoiceDoc? receiptDoc}) {
       .where((t) => t.voucher == VoucherType.receipt)
       .firstOrNull;
   // Money on account is on no invoice, whatever its number looks like.
-  if (receipt != null && receipt.offInvoice.isNotEmpty) return null;
+  if (receipt != null && receipt.moneyOnAccount) return null;
   final receiptNumber =
       receipt != null &&
           !receipt.refNo.endsWith('-ADV') &&
@@ -906,7 +938,24 @@ class ReceiptPaidChange {
     required this.statusAfter,
     required this.documentStatus,
     this.markPkr,
+    this.onAccount = false,
   });
+
+  /// The part of a payment that is on no invoice ([FinTxn.moneyOnAccount]):
+  /// its paper is marked with its entry, and there is no Paid to move, nor a
+  /// mark to keep of it.
+  const ReceiptPaidChange.onAccount({
+    required this.lineId,
+    required this.receiptNumber,
+    required this.documentStatus,
+  }) : invoiceId = '',
+       invoiceNumber = '',
+       paidBefore = 0,
+       paidAfter = 0,
+       statusBefore = '',
+       statusAfter = '',
+       markPkr = null,
+       onAccount = true;
 
   final String lineId;
 
@@ -932,6 +981,9 @@ class ReceiptPaidChange {
   /// Paid went down by (0 when Paid did not count it); null on an un-void
   /// removes the mark.
   final num? markPkr;
+
+  /// Whether this is money on account ([ReceiptPaidChange.onAccount]).
+  final bool onAccount;
 
   num get movedPkr => money2(paidAfter - paidBefore);
 }
@@ -997,7 +1049,7 @@ bool inClosedMonth(DateTime date, String closedThrough) =>
 /// live receipts (by `invoiceId`, or by its number shapes `<RCP>`,
 /// `<RCP>-P…`, `<RCP>-F…` when the line names no other invoice) and its
 /// live advance `<INV>-ADV`, as `ownMoneyOf` counts them. Money on account
-/// (`offInvoice`) and another invoice's entries under the same number do
+/// (`moneyOnAccount`) and another invoice's entries under the same number do
 /// not count. Live means not void: a receipt waiting for approval raised
 /// Paid when it was recorded.
 ({num receiptsPkr, num advancePkr}) liveInvoiceMoney(
@@ -1013,7 +1065,7 @@ bool inClosedMonth(DateTime date, String closedThrough) =>
     if (t.voided ||
         t.voucher != VoucherType.receipt ||
         excluding.contains(t.id) ||
-        t.offInvoice.isNotEmpty) {
+        t.moneyOnAccount) {
       continue;
     }
     final id = t.invoiceId ?? '';
@@ -1195,6 +1247,11 @@ num _sumPkr(LedgerEntry e, Iterable<FinTxn> lines) {
 /// a combined receipt ([ShareDocs]). A receipt whose invoice does not
 /// exist any more is voided with its document; there is no Paid to lower
 /// and the line is marked 0.
+///
+/// Money on account is on no invoice: its share of a payment, or a payment
+/// that is all of it, is voided with its paper. A login that may void and
+/// not change papers voids such an entry alone, and the books are right: who
+/// reads the ledger sees the paper as void (`withVoidedOnAccount`).
 EntryPlan planVoid(
   LedgerEntry e, {
   String closedThrough = '',
@@ -1249,6 +1306,23 @@ EntryPlan planVoid(
   for (final t in targets) {
     if (t.voucher != VoucherType.receipt) continue;
     final d = _docsOf(e, t, shares);
+    if (t.moneyOnAccount) {
+      final paper = d.receiptDoc?.number ?? '';
+      if (canEditInvoices && paper.isNotEmpty) {
+        changes.add(
+          ReceiptPaidChange.onAccount(
+            lineId: t.id,
+            receiptNumber: paper,
+            documentStatus: 'cancelled',
+          ),
+        );
+      }
+      sentences[t.id] = EntryWords.receiptVoidOnAccount(
+        t.amountPkr,
+        party: names.party(t.partyId),
+      );
+      continue;
+    }
     if (d.claim == null && d.receiptDoc == null) continue;
     final number = d.claim?.number ?? d.receiptDoc?.relatedNumber ?? '';
     if (!d.resolved) {
@@ -1483,46 +1557,81 @@ EntryPlan planVoid(
   final String button;
   final extra = <String>[];
   if (e.kind == EntryKind.combinedReceipt) {
-    final allShares = e.receiptLines;
-    final others = [
-      for (final t in targets)
-        if (t.id != e.pressed.id) t,
-    ];
+    final changeOf = {for (final c in changes) c.lineId: c};
+    // One share's line: its invoice's Paid before and after, or the money
+    // that leaves the account.
+    String? share(FinTxn t) {
+      if (t.moneyOnAccount) {
+        return EntryWords.onAccountLine(
+          t.amountPkr,
+          party: names.party(t.partyId),
+        );
+      }
+      final c = changeOf[t.id];
+      return c == null
+          ? null
+          : EntryWords.shareLine(
+              c.invoiceNumber.isEmpty ? c.receiptNumber : c.invoiceNumber,
+              c.paidBefore,
+              c.paidAfter,
+            );
+    }
+
     if (onlyPressed) {
+      final others = [
+        for (final t in targets)
+          if (t.id != e.pressed.id) t,
+      ];
       targets = [e.pressed];
       changes.removeWhere((c) => c.lineId != e.pressed.id);
       title = EntryWords.voidTitle(e.pressed.refNo);
-      final c = changes.singleOrNull;
       message = [
-        if (c != null && c.invoiceNumber.isNotEmpty)
-          EntryWords.shareLine(c.invoiceNumber, c.paidBefore, c.paidAfter),
-        EntryWords.combinedTooMany(ref, allShares.length, [
-          for (final t in others)
-            _docsOf(e, t, shares).claim?.number ?? t.refNo,
-        ]),
+        ?share(e.pressed),
+        EntryWords.combinedTooMany(
+          ref,
+          e.receiptLines.where((t) => !t.moneyOnAccount).length,
+          [
+            for (final t in others)
+              t.moneyOnAccount
+                  ? EntryWords.onAccountShare(t.refNo)
+                  : _docsOf(e, t, shares).claim?.number ?? t.refNo,
+          ],
+          onAccount: e.receiptLines.any((t) => t.moneyOnAccount),
+        ),
       ].join('\n');
       button = EntryWords.voidReceiptButton;
     } else {
       title = EntryWords.combinedTitle(ref);
-      final lines = <String>[
-        for (final c in changes)
-          EntryWords.shareLine(
-            c.invoiceNumber.isEmpty ? c.receiptNumber : c.invoiceNumber,
-            c.paidBefore,
-            c.paidAfter,
-          ),
-        for (final t in e.personVoided)
-          if (t.voucher == VoucherType.receipt)
-            EntryWords.shareVoidedBefore(
-              t.refNo,
-              _docsOf(e, t, shares).claim?.number ?? t.refNo,
-            ),
-      ];
-      message = EntryWords.combinedVoid(targets.length, lines);
-      button = EntryWords.voidSharesButton(targets.length);
+      // The payment as it came: what an older void took off one by one is a
+      // part of it too, and is said below.
+      final onAccount = counted.where((t) => t.moneyOnAccount).length;
+      message = EntryWords.combinedVoid(
+        targets.length,
+        [
+          for (final t in targets) ?share(t),
+          for (final t in e.personVoided)
+            if (t.voucher == VoucherType.receipt)
+              t.moneyOnAccount
+                  ? EntryWords.onAccountVoidedBefore(t.refNo)
+                  : EntryWords.shareVoidedBefore(
+                      t.refNo,
+                      _docsOf(e, t, shares).claim?.number ?? t.refNo,
+                    ),
+        ],
+        before: k,
+        onAccount: onAccount,
+        amountPkr: _sumPkr(e, counted),
+      );
+      button = targets.length == 1
+          ? EntryWords.voidReceiptButton
+          : EntryWords.voidSharesButton(
+              targets.length,
+              onAccount: onAccount > 0,
+            );
     }
-  } else if (changes.isNotEmpty) {
-    // A receipt on an invoice, with or without its exchange line.
+  } else if (sentences.isNotEmpty || changes.isNotEmpty) {
+    // A receipt on an invoice or on the account, with or without its
+    // exchange line.
     final receipt = targets.firstWhere(
       (t) => t.voucher == VoucherType.receipt && sentences.containsKey(t.id),
       orElse: () => targets.firstWhere((t) => t.voucher == VoucherType.receipt),
@@ -1530,7 +1639,9 @@ EntryPlan planVoid(
     title = EntryWords.voidTitle(receipt.refNo);
     final fxd = targets.where((t) => t.voucher == VoucherType.journal);
     message = [
-      sentences[receipt.id] ?? EntryWords.voidOneLine(receipt.amountPkr),
+      // Money on account that waits for approval is on no account yet.
+      if (!(waiting && receipt.moneyOnAccount))
+        sentences[receipt.id] ?? EntryWords.voidOneLine(receipt.amountPkr),
       for (final f in fxd) EntryWords.withExchangeLine(f.refNo),
       if (waiting) EntryWords.waitingVoid(receipt.refNo),
     ].join('\n\n');
@@ -1770,6 +1881,28 @@ EntryPlan planUnvoid(
   for (final t in targets) {
     if (t.voucher != VoucherType.receipt) continue;
     final d = _docsOf(e, t, shares);
+    if (t.moneyOnAccount) {
+      // Its paper comes back with it, by a login that may change papers.
+      final paper = d.receiptDoc?.number ?? '';
+      if (canEditInvoices && paper.isNotEmpty) {
+        changes.add(
+          ReceiptPaidChange.onAccount(
+            lineId: t.id,
+            receiptNumber: paper,
+            documentStatus: 'paid',
+          ),
+        );
+      }
+      if (targets.length > 1) {
+        sentences.add(
+          EntryWords.unvoidOnAccount(
+            t.amountPkr,
+            party: names.party(t.partyId),
+          ),
+        );
+      }
+      continue;
+    }
     if (d.claim == null && d.receiptDoc == null) continue;
     final number = d.claim?.number ?? d.receiptDoc?.relatedNumber ?? '';
     if (!d.resolved) {
@@ -1967,7 +2100,12 @@ class EditRoute {
 /// The one-line route's intro ([EntryWords.editIntro]) needs the new
 /// reference, which the dialog works out with [correctionRef]; the route
 /// carries the title only.
-EditRoute editRouteOf(LedgerEntry e) {
+///
+/// Money on account has its receipt and no invoice: it goes to the receipt
+/// editor too, also while the list does not hold that receipt (the press
+/// reads it, [unreadReceiptOf]). [paperRead] says that it was looked for:
+/// an entry that has none after all is edited as a line of its own.
+EditRoute editRouteOf(LedgerEntry e, {bool paperRead = false}) {
   final p = e.pressed;
   if (p.voided) return const EditRoute(kind: EditRouteKind.none, label: '');
   final claim = e.invoiceClaim;
@@ -2020,7 +2158,9 @@ EditRoute editRouteOf(LedgerEntry e) {
         label: EntryWords.editInvoiceLabel,
       );
     }
-  } else if ((isReceiptLine || isExchangeLine) && e.receiptDoc != null) {
+  } else if ((isReceiptLine || isExchangeLine) &&
+      (e.receiptDoc != null ||
+          (!paperRead && unreadReceiptOf(e).isNotEmpty))) {
     return const EditRoute(
       kind: EditRouteKind.receiptEditor,
       label: EntryWords.editReceiptLabel,
@@ -2297,7 +2437,8 @@ abstract final class EntryWords {
   static String voidRemainingButton(int m) =>
       'Void the remaining $m ${_lines(m)}';
   static const String voidReceiptButton = 'Void receipt';
-  static String voidSharesButton(int n) => 'Void all $n shares';
+  static String voidSharesButton(int n, {bool onAccount = false}) =>
+      'Void all $n ${onAccount ? 'parts' : 'shares'}';
 
   /// Today's one-line sentence, kept.
   static String voidOneLine(num amountPkr) =>
@@ -2399,11 +2540,31 @@ abstract final class EntryWords {
       'Not voided: $invoice was cancelled and the ${rs(paidBackPkr)} it '
       'received was paid back. Money that was paid back stays in the books.';
 
+  /// Money on account ([FinTxn.moneyOnAccount]): on no invoice, so what goes
+  /// down is the account. [party] is its name, '' when it is not known.
+  static String receiptVoidOnAccount(num amountPkr, {String party = ''}) =>
+      'Use this for a returned cheque, or money that never arrived. '
+      '${rs(amountPkr)} comes off ${_theAccount(party)}. The receipt stays in '
+      'the Register, struck through.\n\nIf only the amount is wrong, use Edit '
+      'receipt instead.';
+
+  static String _theAccount(String party) =>
+      party.isEmpty ? 'the account' : 'the account of $party';
+
   static String withExchangeLine(String fxdRef) =>
       'Its exchange line $fxdRef is voided with it.';
 
   static String receiptVoided(String ref, String invoice, num newPaidPkr) =>
-      '$ref voided. $invoice now shows ${rs(newPaidPkr)} paid.';
+      '$ref voided. ${nowPaid(invoice, newPaidPkr)}';
+
+  static String nowPaid(String invoice, num paidPkr) =>
+      '$invoice now shows ${rs(paidPkr)} paid.';
+
+  static String onAccountVoided(String ref, num amountPkr) =>
+      '$ref voided. ${offAccount(amountPkr)}';
+
+  static String offAccount(num amountPkr) =>
+      '${rs(amountPkr)} is off the account.';
 
   // Combined receipt (L-1).
   static String combinedTitle(String group) => 'Void combined receipt $group?';
@@ -2412,9 +2573,27 @@ abstract final class EntryWords {
   static String shareLine(String invoice, num paidPkr, num newPaidPkr) =>
       '$invoice: paid ${rs(paidPkr)} › ${rs(newPaidPkr)}';
 
-  static String combinedVoid(int n, List<String> shares) => [
-    'This payment was shared over $n invoices. All $n shares are voided '
-        'together:',
+  /// The line of the part of a payment that is on no invoice.
+  static String onAccountLine(num amountPkr, {String party = ''}) =>
+      'On account: ${rs(amountPkr)} comes off ${_theAccount(party)}';
+
+  /// How that part is named among the others ([combinedTooMany]).
+  static String onAccountShare(String receipt) => 'on account ($receipt)';
+
+  /// All of a payment, whichever part was pressed: the [n] parts that are
+  /// voided now, beside [before] that were voided one by one earlier;
+  /// [onAccount] of them all are on no invoice, and the whole of it was
+  /// [amountPkr].
+  static String combinedVoid(
+    int n,
+    List<String> shares, {
+    int before = 0,
+    int onAccount = 0,
+    num amountPkr = 0,
+  }) => [
+    'This payment${amountPkr > 0 ? ' of ${rs(amountPkr)}' : ''} '
+        '${_wentOn(n + before - onAccount, onAccount: onAccount > 0)}. '
+        '${_together(n, onAccount > 0 ? 'part' : 'share', left: before > 0)}:',
     ...shares,
     'Use this for a returned cheque, or money that never arrived. The '
         'receipts stay in the Register, struck through.\n\nIf only the '
@@ -2424,10 +2603,32 @@ abstract final class EntryWords {
   static String shareVoidedBefore(String receipt, String invoice) =>
       "$receipt was voided before and $invoice's Paid was not lowered then";
 
+  static String onAccountVoidedBefore(String receipt) =>
+      '$receipt, the part on account, was voided before';
+
+  static String _invoices(int n) => '$n invoice${n == 1 ? '' : 's'}';
+
+  static String _wentOn(int invoices, {required bool onAccount}) => !onAccount
+      ? 'was shared over ${_invoices(invoices)}'
+      : 'is ${invoices > 0 ? 'on ${_invoices(invoices)} and ' : ''}on account';
+
+  static String _together(int n, String part, {required bool left}) => !left
+      ? 'All $n ${part}s are voided together'
+      : n == 1
+      ? 'The $part that is left is voided'
+      : 'The $n ${part}s that are left are voided together';
+
   /// More shares than one transaction may write (decision 4): the pressed
-  /// share alone, and the others named.
-  static String combinedTooMany(String group, int n, List<String> others) =>
-      'This payment was shared over $n invoices; only this share is voided '
+  /// share alone, and the others named. [n] invoices, and [onAccount] when a
+  /// part of the payment is on none.
+  static String combinedTooMany(
+    String group,
+    int n,
+    List<String> others, {
+    bool onAccount = false,
+  }) =>
+      'This payment was shared over ${_invoices(n)}'
+      '${onAccount ? ' and the account' : ''}; only this share is voided '
       'now. Void the other ${others.length} too: ${others.join(', ')}.';
 
   // Refusals (L-1, OVERLAP C2 and C3, R-2, R-7, decision 4).
@@ -2566,6 +2767,10 @@ abstract final class EntryWords {
 
   static String unvoidReceiptPaid(String invoice, num paidPkr, num againPkr) =>
       '$invoice goes from ${rs(paidPkr)} to ${rs(againPkr)} paid';
+
+  /// The part of a payment that is on no invoice, back on its account.
+  static String unvoidOnAccount(num amountPkr, {String party = ''}) =>
+      '${rs(amountPkr)} is on ${_theAccount(party)} again';
 
   /// A stale screen: the pressed line is not void.
   static String nothingToUnvoid(String ref) =>

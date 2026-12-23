@@ -3,6 +3,10 @@
 /// The caller posts it, through [PostInvoicePayment], while the form is
 /// still open: a posting that is refused or fails keeps the form, with
 /// everything typed, and says why in the form's own message line.
+///
+/// It posts no more than the invoice owes. When more came in, it offers the
+/// window for a whole payment ([showCombinedReceipt]), filled in: the rest
+/// stays on the account there.
 library;
 
 import 'package:flutter/material.dart';
@@ -16,10 +20,14 @@ import '../../data/finance_providers.dart';
 import '../../data/fx_api.dart';
 import '../../data/invoice_payment.dart';
 import '../../data/models/cms_models.dart';
+import '../../data/models/finance_models.dart' show FinAccount, VoucherType;
 import '../../data/document_vault.dart';
+import 'admin_invoices.dart' show attachReceiptFiles;
 import 'admin_providers.dart' show invoicesProvider;
+import 'combined_receipt_dialog.dart'
+    show newPaymentNumber, showCombinedReceipt;
 import 'documents/document_widgets.dart';
-import 'widgets/admin_ui.dart' show failureText;
+import 'widgets/admin_ui.dart' show connectionFailed, failureText, rs;
 import 'widgets/entry_shell.dart';
 
 typedef InvoicePayment = ({
@@ -60,6 +68,9 @@ typedef PostInvoicePayment = Future<void> Function(
 /// Asks for a payment on [doc]. With [post], the form posts it before it
 /// closes and answers the payment only once it is posted; without, it
 /// answers what was typed and the caller posts.
+///
+/// A payment that came back although [post] never ran was posted by the
+/// window for a whole payment, which said so and has its files.
 Future<InvoicePayment?> askInvoicePayment(BuildContext context, InvoiceDoc doc,
         {PostInvoicePayment? post}) =>
     showDialog<InvoicePayment>(
@@ -102,6 +113,21 @@ class _ReceiveFormState extends ConsumerState<ReceivePaymentForm> {
   /// True from Record payment until the posting answers: the buttons are
   /// off, so a second press cannot post twice.
   bool _posting = false;
+
+  /// True from Post the rest on account until its window has closed.
+  bool _handing = false;
+
+  /// A press of this form ended without an answer: what is typed may be on the
+  /// invoice already, and is sent again as it was.
+  bool _unanswered = false;
+
+  /// The receipt that was named as this very payment ([_there]), so that it is
+  /// asked about once.
+  String _named = '';
+
+  /// The number the payment has in that window, the same each time it is
+  /// opened: a posting whose answer was lost is found by it, not repeated.
+  String _handedNumber = '';
 
   // Paid in SAR, USD or another currency: the amount is typed in it
   // and posted in rupees at the daily rate of the payment date.
@@ -197,65 +223,187 @@ class _ReceiveFormState extends ConsumerState<ReceivePaymentForm> {
     super.dispose();
   }
 
+  FinAccount? get _account =>
+      (ref.read(finAccountsProvider).value ?? const <FinAccount>[])
+          .where((a) => a.id == _accountId)
+          .firstOrNull;
+
+  /// Why the invoice cannot take what is typed, or null.
+  String? get _amountRefusal {
+    final refusal = paymentAmountError(
+      amountPkr: _typed,
+      totalPkr: _doc.totalPkr,
+      paidPkr: _doc.paidPkr,
+      status: _doc.status,
+    );
+    if (refusal == null || widget.post == null) return refusal;
+    if (_there case final there?) {
+      return alreadyOnInvoiceText(there,
+          way: 'If more came in, post it with Receive payment in Invoices & '
+              'Receipts.');
+    }
+    return _restCanStay ? _restText : refusal;
+  }
+
+  /// More came in than the invoice owes. The invoice still takes none of it;
+  /// what it does not take can stay on the account. A SAR or USD invoice is
+  /// not paid with rupees shared out.
+  bool get _restCanStay =>
+      widget.post != null &&
+      !_doc.isForeign &&
+      _doc.status != 'cancelled' &&
+      _typed > 0 &&
+      _typed > _doc.balancePkr &&
+      _there == null;
+
+  /// Said with the way beside it, and never "reduce the payment": the rest of
+  /// the money came in as well, and belongs in the books.
+  String get _restText => _doc.balancePkr > 0
+      ? '${rs(_typed)} is more than this invoice still owes '
+          '(${rs(_doc.balancePkr)}). Nothing was posted. The rest can stay on '
+          'the account.'
+      : 'Nothing is outstanding on this invoice. Nothing was posted. '
+          '${rs(_typed)} can stay on the account.';
+
+  /// Whether the refusal on show is that one.
+  bool get _moreThanOwed => _error.isNotEmpty && _restCanStay && _error == _restText;
+
+  /// The receipt of what is typed, when one stands on this invoice already:
+  /// the same amount and reference, or for cash the same amount and day. After
+  /// an answer that never came it is this very payment, and nothing of it is
+  /// left to post.
+  InvoiceDoc? get _there {
+    final container = ProviderScope.containerOf(context, listen: false);
+    final voided = {
+      if (container.exists(finTxnsProvider))
+        for (final t in container.read(finTxnsProvider).value ?? const [])
+          if (t.voided && t.voucher == VoucherType.receipt) t.refNo,
+    };
+    return receiptsLike([
+      for (final r in _papers)
+        if (r.kind == 'receipt' &&
+            r.status != 'cancelled' &&
+            !r.moneyOnAccount &&
+            r.relatedNumber == _doc.number &&
+            r.paidPkr == _typed &&
+            !voided.contains(r.number))
+          r,
+    ], reference: _reference.text, method: _method, paidAt: _paidAt)
+        .firstOrNull;
+  }
+
+  /// What is typed, as one payment.
+  InvoicePayment get _payment => (
+        amountPkr: _typed,
+        method: _method,
+        paidAt: _paidAt,
+        reference: _reference.text.trim(),
+        accountId: _accountId,
+        accountName: _account?.name ?? '',
+        payerName: _payer.text.trim(),
+        remarks: _remarks.text.trim(),
+        attachments: List.of(_attachments),
+        currency: _currency,
+        amountFx: _unitsKept,
+        fxRate: _foreign ? _rateNow : 0,
+      );
+
+  /// A rate other than the day's is the server's to allow: it needs the right
+  /// and a reason, and is kept on record. False when it said no, in the form.
+  Future<bool> _rateAllowed() async {
+    if (!_foreign || _rateNow == (_stamp?.value ?? 0)) return true;
+    try {
+      await ref.read(fxApiProvider).apply(_currency,
+          date: _day,
+          rate: _rate.text.trim(),
+          reason: _rateReason.text.trim(),
+          document: 'Payment on ${_doc.number}');
+      return true;
+    } on FxFailure catch (e) {
+      if (mounted) {
+        setState(() {
+          _error = e.message;
+          if (e.message.contains('why the rate')) {
+            _reasonDemanded = true;
+          }
+        });
+      }
+      return false;
+    }
+  }
+
+  /// More came in than the invoice owes: the window for a whole payment, with
+  /// this invoice ticked and everything typed. It posts, this does not.
+  /// Closed without posting, the form is there as it was; with something
+  /// posted, the form closes too, or its amount could be posted once more.
+  Future<void> _postRestOnAccount() async {
+    if (_handing) return;
+    setState(() => _handing = true);
+    final messenger = ScaffoldMessenger.of(context);
+    final payment = _payment;
+    final allowed = await _rateAllowed();
+    if (!mounted) return;
+    final receipts = !allowed
+        ? const <InvoiceDoc>[]
+        : await showCombinedReceipt(context,
+            startWith: _doc,
+            typed: payment,
+            number: _handedNumber = _handedNumber.isEmpty
+                ? newPaymentNumber()
+                : _handedNumber);
+    if (!mounted) return;
+    if (receipts.isEmpty) return setState(() => _handing = false);
+    // It is posted: whatever becomes of its files, the form closes.
+    try {
+      if (payment.attachments.isNotEmpty) {
+        final receipt = receipts
+                .where((r) => r.relatedNumber == _doc.number)
+                .firstOrNull ??
+            receipts.first;
+        final said = await attachReceiptFiles(
+            context,
+            ref.read(documentVaultProvider),
+            payment.attachments,
+            receipt,
+            _doc);
+        messenger.showSnackBar(SnackBar(
+            duration: const Duration(seconds: 8),
+            content: Text('Receipt ${receipt.number}: $said')));
+      }
+    } finally {
+      if (mounted) Navigator.pop<InvoicePayment>(context, payment);
+    }
+  }
+
   Future<void> _submit() async {
-    final accounts = ref.read(finAccountsProvider).value ?? const [];
-    final account = accounts.where((a) => a.id == _accountId).firstOrNull;
     final refusal = _units <= 0
         ? 'Write the amount received.'
         : _foreign && _rateNow <= 0
             ? 'There is no $_currency rate for $_day. Add it in Daily '
                 'ROE Management first.'
-            : paymentAmountError(
-            amountPkr: _typed,
-            totalPkr: _doc.totalPkr,
-            paidPkr: _doc.paidPkr,
-            status: _doc.status,
-          );
+            : _amountRefusal;
     final problem = refusal ??
-        (account == null
+        (_account == null
             ? 'Choose the cash or bank account the money went into.'
             : _method != 'Cash' && _reference.text.trim().isEmpty
                 ? 'Write the reference number: the bank reference, '
                     'transaction ID or cheque number.'
                 : null);
     if (problem != null) return setState(() => _error = problem);
-    // A rate other than the day's is the server's to allow: it needs
-    // the right and a reason, and is kept on record.
-    if (_foreign && _rateNow != (_stamp?.value ?? 0)) {
-      try {
-        await ref.read(fxApiProvider).apply(_currency,
-            date: _day,
-            rate: _rate.text.trim(),
-            reason: _rateReason.text.trim(),
-            document: 'Payment on ${_doc.number}');
-      } on FxFailure catch (e) {
-        if (mounted) {
-          setState(() {
-            _error = e.message;
-            if (e.message.contains('why the rate')) {
-              _reasonDemanded = true;
-            }
-          });
-        }
-        return;
-      }
-    }
-    if (!mounted) return;
-    final InvoicePayment payment = (
-      amountPkr: _typed,
-      method: _method,
-      paidAt: _paidAt,
-      reference: _reference.text.trim(),
-      accountId: account!.id,
-      accountName: account.name,
-      payerName: _payer.text.trim(),
-      remarks: _remarks.text.trim(),
-      attachments: List.of(_attachments),
-      currency: _currency,
-      amountFx: _unitsKept,
-      fxRate: _foreign ? _rateNow : 0,
-    );
     final post = widget.post;
+    // The same money is on the invoice already: this form was opened again
+    // after one that never got its answer. It is said once; pressed again, it
+    // is more money, which only the clerk can know.
+    final there = post == null || _unanswered ? null : _there;
+    if (there != null && there.number != _named) {
+      return setState(() {
+        _named = there.number;
+        _error = alreadyOnInvoiceText(there,
+            way: 'If more came in, press Record payment once more.');
+      });
+    }
+    if (!await _rateAllowed() || !mounted) return;
+    final payment = _payment;
     if (post == null) return Navigator.pop<InvoicePayment>(context, payment);
     setState(() {
       _posting = true;
@@ -266,14 +414,27 @@ class _ReceiveFormState extends ConsumerState<ReceivePaymentForm> {
     } catch (e) {
       if (!mounted) return;
       // Refused or failed: the form stays, with everything typed, and the
-      // reason stands in its message line. The figures follow the invoice
-      // as it stands now, so what is typed is judged against them.
+      // reason stands in its message line. Refused, the figures follow the
+      // invoice as it stands now, and what is typed is judged against them.
+      //
+      // Failed, they stay as they were: the money may have landed and only
+      // the answer was lost. Sent again as it was, the books find their own
+      // receipt; judged against the new figures it is another payment, and
+      // was posted a second time.
       setState(() {
         _posting = false;
         _error = e is StateError
             ? e.message
-            : 'Payment not recorded. ${failureText(e)}';
-        _doc = _invoiceNow() ?? _doc;
+            : connectionFailed(e)
+                ? 'The connection failed, so it is not known whether '
+                    '${rs(payment.amountPkr)} was recorded. Press Record '
+                    'payment again: what is recorded is not recorded twice.'
+                : 'Payment not recorded. ${failureText(e)}';
+        _unanswered = connectionFailed(e);
+        if (e is StateError) {
+          _named = _there?.number ?? _named;
+          _doc = _invoiceNow() ?? _doc;
+        }
       });
       return;
     }
@@ -281,19 +442,19 @@ class _ReceiveFormState extends ConsumerState<ReceivePaymentForm> {
     Navigator.pop<InvoicePayment>(context, payment);
   }
 
-  /// The invoice as the list has it now, or null when the list cannot
-  /// say (not loaded, or the invoice is gone).
-  InvoiceDoc? _invoiceNow() {
+  /// The papers of the list; none when it is not loaded.
+  List<InvoiceDoc> get _papers {
     try {
-      return ref
-          .read(invoicesProvider)
-          .value
-          ?.where((i) => i.id == _doc.id)
-          .firstOrNull;
+      return ref.read(invoicesProvider).value ?? const [];
     } catch (_) {
-      return null;
+      return const [];
     }
   }
+
+  /// The invoice as the list has it now, or null when the list cannot
+  /// say (not loaded, or the invoice is gone).
+  InvoiceDoc? _invoiceNow() =>
+      _papers.where((i) => i.id == _doc.id).firstOrNull;
 
   Widget _figure(String label, num pkr, {Color? color}) => Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -302,7 +463,7 @@ class _ReceiveFormState extends ConsumerState<ReceivePaymentForm> {
               style: AppType.bodySmall(color: cc.textTertiary)
                   .copyWith(fontSize: 11.5)),
           const SizedBox(height: 2),
-          Text(moneyPkr(pkr),
+          Text(rs(pkr),
               style: AppType.body(color: color).copyWith(
                   fontWeight: FontWeight.w700,
                   fontFeatures: const [FontFeature.tabularFigures()])),
@@ -320,13 +481,21 @@ class _ReceiveFormState extends ConsumerState<ReceivePaymentForm> {
       maxWidth: 600,
       canClose: !_posting,
       error: _error,
+      errorAction: _moreThanOwed
+          ? OutlinedButton.icon(
+              key: const ValueKey('receive-rest-on-account'),
+              onPressed: _handing ? null : _postRestOnAccount,
+              icon: const Icon(Icons.account_balance_wallet_outlined, size: 18),
+              label: const Text('Post the rest on account'),
+            )
+          : null,
       info: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text('Balance after this payment',
               style: AppType.bodySmall(color: cc.textSecondary)),
-          Text(_typed > 0 && after >= 0 ? moneyPkr(after) : 'PKR —',
+          Text(_typed > 0 && after >= 0 ? rs(after) : 'Rs —',
               key: const ValueKey('receive-balance-after'),
               style: AppType.body().copyWith(
                   fontWeight: FontWeight.w700,
@@ -396,10 +565,10 @@ class _ReceiveFormState extends ConsumerState<ReceivePaymentForm> {
                         fontFeatures: const [FontFeature.tabularFigures()]),
                     decoration: InputDecoration(
                       labelText: 'Amount received *',
-                      prefixText: '$_currency  ',
+                      prefixText: '${_foreign ? _currency : 'Rs'}  ',
                       helperText: _foreign && _units > 0 && _rateNow > 0
-                          ? '= ${moneyPkr(_typed)} at 1 $_currency = '
-                              'PKR $_rateNow'
+                          ? '= ${rs(_typed)} at 1 $_currency = '
+                              'Rs $_rateNow'
                           : null,
                       suffixIcon: TextButton(
                         key: const ValueKey('receive-full'),

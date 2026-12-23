@@ -333,6 +333,7 @@ class FinTxn {
     this.payGroup = '',
     this.invoiceAllocations = const [],
     this.offInvoice = '',
+    this.onAccount = false,
   });
 
   final String id;
@@ -358,6 +359,26 @@ class FinTxn {
   /// of that invoice's receipts, so whatever reads an invoice out of a
   /// number asks this first.
   final String offInvoice;
+
+  /// Money received on the account and on no invoice: an advance, or what a
+  /// payment came to more than its invoices ([AdminRepo.recordCombinedPayment]
+  /// writes it). False on every entry written before 23 Dec 2026.
+  final bool onAccount;
+
+  /// Whether this money is on the account and on no invoice, in either way:
+  /// received so, or left there by an invoice that went to another account.
+  /// Excess Amount offers it. The number of the invoice it was once on is
+  /// [offInvoice].
+  bool get moneyOnAccount => onAccount || offInvoice.isNotEmpty;
+
+  /// [description] for a person to read: without the mark by which the
+  /// console tells the entries it posts by itself. A statement goes to the
+  /// agent, to whom that mark says nothing.
+  String get narration => description.startsWith(_autoMark)
+      ? description.substring(_autoMark.length)
+      : description;
+  static const _autoMark = 'AUTO · ';
+
   final VoucherType voucher;
   final DateTime date;
   final String debitAccountId;
@@ -527,6 +548,7 @@ class FinTxn {
               {'invoiceNumber': a.invoiceNumber, 'amountPkr': money2(a.amountPkr)},
           ],
         if (offInvoice.isNotEmpty) 'offInvoice': offInvoice,
+        if (onAccount) 'onAccount': true,
         if (billId.isNotEmpty) 'billId': billId,
         if (payGroup.isNotEmpty) 'payGroup': payGroup,
         if (service.isNotEmpty) 'service': service,
@@ -576,6 +598,7 @@ class FinTxn {
               ),
         ],
         offInvoice: m['offInvoice'] as String? ?? '',
+        onAccount: m['onAccount'] == true,
         billId: m['billId'] as String? ?? '',
         payGroup: m['payGroup'] as String? ?? '',
         details: [

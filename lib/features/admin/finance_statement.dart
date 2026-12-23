@@ -33,7 +33,8 @@ import '../../data/invoice_costs.dart'
         statementServiceOf;
 import '../../data/fx_api.dart';
 import '../../data/import_dedupe.dart';
-import '../../data/invoice_payment.dart' show invoiceNumberFromReceipt;
+import '../../data/invoice_payment.dart'
+    show invoiceNumberFromReceipt, otherPartsOf, partOfPaymentText;
 import '../../data/ledger_entry.dart'
     show EditRouteKind, EntryWords, editRouteOf, ledgerEntryOf;
 import '../../data/models/cms_models.dart'
@@ -49,6 +50,7 @@ import 'admin_invoices.dart' show showInvoiceEditor;
 import 'cost_register.dart' show setCostEntryVoided;
 import 'invoice_costs_dialog.dart' show canAllocateCosts, showInvoiceCosts;
 import 'admin_providers.dart';
+import 'combined_receipt_dialog.dart' show receiptPaper;
 import 'invoice_posting_queue.dart';
 import 'ledger_entry_actions.dart'
     show
@@ -494,6 +496,8 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                   partySignedAmount(party, t) != 0)
                 t,
           ];
+    // What waits for approval is in none of the figures below.
+    final waits = party == null ? '' : waitingEntriesText(party, txns);
     _firstEntry = history.isEmpty
         ? null
         : history.map((t) => t.date).reduce((a, b) => a.isBefore(b) ? a : b);
@@ -681,7 +685,7 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                 ? detailsOf(invoiceByNumber[t.refNo])
                 : const [],
           ).join('\n'),
-          invoiceNo: statementInvoiceNo(t, invoiceByNumber),
+          invoiceNo: statementInvoiceText(t, invoiceByNumber),
           passenger: t.voucher == VoucherType.sale
               ? statementPassengers(invoiceByNumber[t.refNo])
               : costPassengerNames(t, invoicesList),
@@ -941,6 +945,7 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                       'Your statement from ${_d.format(range.start)} to '
                       '${_d.format(range.end)} is attached.'
                       '${closing > 0 ? ' Balance ${party.isReceivable ? 'due' : 'payable to you'}: ${formatPkr(closing)}.' : ''}'
+                      '${closing < 0 && party.isReceivable ? ' Balance in your favour: ${formatPkr(-closing)}.' : ''}'
                       '\nThank you, MavensFLY.',
                   filename: 'statement-${party.name}.pdf',
                   buildPdf: () => buildPartyStatementPdfBytes(
@@ -1416,6 +1421,13 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
           // filters what is DISPLAYED; the CSV/PDF exports above
           // still carry every line, exactly as before.
           PartyWaitingInvoices(party: party),
+          if (waits.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(bottom: AppSpace.sm),
+              child: Text(waits,
+                  key: const ValueKey('statement-waiting-approval'),
+                  style: AppType.bodySmall(color: cc.warning)),
+            ),
           Expanded(
             child: AppTable<StatementLine>(
               rows: lines,
@@ -1457,12 +1469,15 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
               searchHint: 'Search vouchers',
               pageSize: 25,
               stickyHeader: true,
-              emptyTitle: history.isEmpty
-                  ? 'No transactions yet'
-                  : 'No transactions in this period',
+              emptyTitle: history.isNotEmpty
+                  ? 'No transactions in this period'
+                  : waits.isEmpty
+                      ? 'No transactions yet'
+                      : 'No approved entry yet',
               emptyHint: history.isEmpty
-                  ? 'Nothing has ever been posted to ${party.name}\'s '
-                      'account. ${waitingHint(party, ref.watch(pendingLedgerInvoicesProvider), txns)}'
+                  ? '${waits.isEmpty ? 'Nothing has ever been posted to ${party.name}\'s account. ' : ''}'
+                      // What waits for approval is said above the table.
+                      '${waitingHint(party, ref.watch(pendingLedgerInvoicesProvider), const [])}'
                   : '${party.name} has ${history.length} posted '
                       'entr${history.length == 1 ? 'y' : 'ies'} between '
                       '${_d.format(_firstEntry!)} and '
@@ -1679,7 +1694,11 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                     party.isReceivable ? 'Received' : 'Paid',
                     'Rs ${_rs(totalCredit)}'),
                 _totalStat('Closing', 'Rs ${_rs(closing)}',
-                    strong: true),
+                    strong: true,
+                    // An advance, in the words of the list of accounts.
+                    note: closing < 0
+                        ? partyBalanceWords(party.isReceivable, closing)
+                        : ''),
                 if (fx != null) ...[
                   _totalStat('Billed in ${fx.currency}',
                       '${fx.currency} ${_rs(fx.billed)}'),
@@ -1745,14 +1764,17 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
   /// One figure in the sticky totals footer: letterspaced label
   /// over a tabular value; [strong] (Closing) steps up a size.
   Widget _totalStat(String label, String value,
-          {bool strong = false}) =>
+          {bool strong = false, String note = ''}) =>
       Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(label.toUpperCase(),
-              style: AppType.eyebrow(color: cc.textTertiary)
-                  .copyWith(fontSize: 9.5, letterSpacing: 1.4)),
+          Row(mainAxisSize: MainAxisSize.min, children: [
+            for (final words in [label, if (note.isNotEmpty) ' · $note'])
+              Text(words.toUpperCase(),
+                  style: AppType.eyebrow(color: cc.textTertiary)
+                      .copyWith(fontSize: 9.5, letterSpacing: 1.4)),
+          ]),
           Text(value,
               style: AppType.h3().copyWith(
                   fontSize: strong ? 18 : 15,
@@ -2152,7 +2174,7 @@ bool showLedgerEntry(BuildContext context, WidgetRef ref, FinTxn txn) {
       details: statementEntryDetails(txn, docs,
               fallback: statementVoucherLabel(party, txn))
           .join('\n'),
-      invoiceNo: statementInvoiceNo(txn, byNumber),
+      invoiceNo: statementInvoiceText(txn, byNumber),
       passenger: txn.voucher == VoucherType.sale
           ? statementPassengers(byNumber[txn.refNo])
           : costPassengerNames(txn, docs),
@@ -2256,6 +2278,8 @@ class _StatementEntryDialog extends ConsumerWidget {
     // Watched here, not only read at a press: the actions read who is in
     // to decide whether a receipt's Paid may be lowered.
     final me = ref.watch(staffSelfProvider).value;
+    // The paper of any part of a payment is that of the whole payment.
+    final paper = doc == null ? null : receiptPaper(doc, docs, ledger: allTxns);
     // The heading names the kind of entry and its reference. A vendor's
     // bill whose number was an invoice's read "Invoice <number>" here.
     final type = document == null
@@ -2268,8 +2292,9 @@ class _StatementEntryDialog extends ConsumerWidget {
                     ? 'Invoice'
                     : line.voucherLabel;
     // On a phone the reference stands on its own line, never broken
-    // mid-token beside the type, and the tag sits under the heading; the
-    // window takes the phone's width but for 12 px a side.
+    // mid-token beside the type, in smaller letters where it is longer than
+    // that line, and the tag sits under the heading; the window takes the
+    // phone's width but for 12 px a side.
     final phone = MediaQuery.sizeOf(context).width < 560;
     final heading = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -2277,9 +2302,14 @@ class _StatementEntryDialog extends ConsumerWidget {
       children: [
         if (phone) ...[
           Text(type, style: AppType.h2Page()),
-          Text(txn.refNo,
-              key: const ValueKey('statement-entry-ref'),
-              style: AppType.h3().copyWith(fontSize: 15)),
+          FittedBox(
+            key: const ValueKey('statement-entry-number'),
+            fit: BoxFit.scaleDown,
+            child: Text(txn.refNo,
+                key: const ValueKey('statement-entry-ref'),
+                softWrap: false,
+                style: AppType.h3().copyWith(fontSize: 15)),
+          ),
         ] else
           Text('$type · ${txn.refNo}', style: AppType.h2Page()),
         Text(
@@ -2319,6 +2349,11 @@ class _StatementEntryDialog extends ConsumerWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
+              if (doc != null && doc.kind == 'receipt' && !txn.voided)
+                ReadFirst(
+                    partOfPaymentText(
+                        doc, otherPartsOf(doc, docs, ledger: allTxns)),
+                    key: const ValueKey('statement-entry-part-of')),
               // Owner, 20 Dec: click par popup mein poori detail —
               // Vendor side first (owner, 22 Dec): clicking a vendor
               // bill shows what the vendor is to be paid — bill
@@ -2354,7 +2389,7 @@ class _StatementEntryDialog extends ConsumerWidget {
                   'Narration',
                   staffCostDetails(txn, docs).isNotEmpty
                       ? staffCostDetails(txn, docs).join('\n')
-                      : txn.description),
+                      : txn.narration),
               if (txn.serviceLabel.isNotEmpty)
                 DetailRow('Service', txn.serviceLabel),
               if (txn.dept != null && txn.dept!.isNotEmpty)
@@ -2432,9 +2467,8 @@ class _StatementEntryDialog extends ConsumerWidget {
                   DetailRow('Booking', doc.bookingNumber),
                 if (doc.quotationNumber.isNotEmpty)
                   DetailRow('Quotation', doc.quotationNumber),
-                if (doc.relatedNumber != null &&
-                    doc.relatedNumber!.isNotEmpty)
-                  DetailRow('Against invoice', doc.relatedNumber!),
+                if (doc.againstText.isNotEmpty)
+                  DetailRow('Against invoice', doc.againstText),
                 if (doc.payerName.isNotEmpty)
                   DetailRow('Paid by', doc.payerName),
                 if (doc.paymentMethod != null &&
@@ -2545,7 +2579,7 @@ class _StatementEntryDialog extends ConsumerWidget {
                   icon: const Icon(Icons.visibility_outlined, size: 16),
                   label: const Text('View PDF'),
                   onPressed: () => runPdfGuarded(
-                      () => previewInvoicePdf(document,
+                      () => previewInvoicePdf(paper!,
                           bankDetails: bank, docSettings: settings),
                       label: 'PDF for ${document.number}'),
                 ),
@@ -2556,7 +2590,7 @@ class _StatementEntryDialog extends ConsumerWidget {
                       ? 'Download receipt'
                       : 'Download invoice'),
                   onPressed: () => runPdfGuarded(
-                      () => printInvoicePdf(document,
+                      () => printInvoicePdf(paper!,
                           bankDetails: bank, docSettings: settings),
                       label: 'PDF for ${document.number}'),
                 ),
@@ -2696,7 +2730,7 @@ List<String> statementEntryDetails(
   final cost = costStatementDetails(t, invoices);
   if (cost.isNotEmpty) return cost;
   return [
-    t.description.isEmpty ? fallback : t.description,
+    t.narration.isEmpty ? fallback : t.narration,
     ...saleDetails,
   ];
 }
@@ -2719,7 +2753,7 @@ String costPassengerNames(FinTxn t, Iterable<InvoiceDoc> invoices) {
 /// the invoice it settles for a receipt.
 String statementInvoiceNo(FinTxn t, Map<String, InvoiceDoc> invoiceByNumber) {
   // Money on account is on no invoice, whatever its number looks like.
-  if (t.offInvoice.isNotEmpty) return '';
+  if (t.moneyOnAccount) return '';
   if (invoiceByNumber.containsKey(t.refNo)) return t.refNo;
   final costAt = t.refNo.indexOf('-COST-');
   if (costAt > 0 && invoiceByNumber.containsKey(t.refNo.substring(0, costAt))) {
@@ -2733,6 +2767,12 @@ String statementInvoiceNo(FinTxn t, Map<String, InvoiceDoc> invoiceByNumber) {
   if (invoiceByNumber.containsKey(settled)) return settled;
   return RegExp(r'MF-INV-[A-Z0-9-]+').firstMatch(t.description)?[0] ?? '';
 }
+
+/// What stands under "Invoice no.": the invoice's number, or that the money
+/// is on none. An entry that never had one shows its own number there.
+String statementInvoiceText(
+        FinTxn t, Map<String, InvoiceDoc> invoiceByNumber) =>
+    t.moneyOnAccount ? 'On account' : statementInvoiceNo(t, invoiceByNumber);
 
 /// The travellers of an invoice in a few words: the first two names,
 /// then how many more.
@@ -2764,13 +2804,18 @@ String statementPassengers(InvoiceDoc? d) {
 }
 
 /// A payment's reference: the combined receipt it is a share of, the
-/// bank reference written with it, else its own receipt number.
+/// bank reference written with it, else its own receipt number. Money on
+/// account always says its number here: under "Invoice no." it says that it
+/// is on none.
 String statementPayRef(FinTxn t) {
   final group = RegExp(r'Receipt (MF-CRV-[0-9-]+)').firstMatch(t.description);
   final bank = RegExp(r'Ref: ([^·]+)').firstMatch(t.description);
-  return [
+  final said = [
     if (group != null) group[1]!,
     if (bank != null) bank[1]!.trim(),
-    if (group == null && bank == null) t.refNo,
+  ];
+  return [
+    if (said.isEmpty || t.moneyOnAccount && said.first != t.refNo) t.refNo,
+    ...said,
   ].join(' · ');
 }
