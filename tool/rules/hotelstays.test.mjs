@@ -749,6 +749,87 @@ test('an older copy gets its dates, guests and links; the quantity was never a n
   assert.deepEqual(p.events, [{ id: 'inv1', what: 'linked' }]);
 });
 
+/** Sixty guests in fifteen quad rooms for ten nights: the quantity of the line in each way to price. */
+const QUANTITY = { room: 150, person: 600, stay: 60, total: 1 };
+const sixty = (basis, o = {}) => hotelLine({ basis, adults: 60, rooms: 15, to: '2027-01-20', unit: 100, hcn: 'H-60', ...o });
+/** The same line where nobody wrote how many guests: no fact and no word of the title. */
+const uncounted = (line) => ({ ...line, title: line.title.replace(/ · \d+ guests/, ''),
+  details: line.details.filter((d) => d.l !== 'Guests') });
+/** What "Refresh details from booking" makes of the line while its booking is an older copy: the
+ * copy's title and its number of guests, which is the line's quantity (bookingServiceFacts). */
+const fromCopy = (copy) => { const [c] = copy.components; return { title: c.fields.title, qty: 1, unitPkr: c.sellPkr,
+  details: [{ l: 'Details', v: c.fields.title.split(' · ').slice(1).join(' · ') }, { l: 'Guests', v: String(c.pax) },
+    { l: 'Rate basis', v: 'Total' }] }; };
+
+for (const [basis, qty] of Object.entries(QUANTITY)) {
+  test(`60 guests in 15 quad rooms for 10 nights, priced per ${basis}: a quantity of ${qty} is never a number of guests`, async () => {
+    assert.equal(sixty(basis).qty, qty);
+    for (const [who, line] of [['60', sixty(basis)], ['', uncounted(sixty(basis))]]) {
+      const copy = older(invoice(N, [line]));
+      const ended = async (now, booking) => {
+        const w = world({ i1: invoice(N, [now]) });
+        if (booking) w.put(`confirmedBookings/${B}`, booking);
+        await count(w, { number: N });
+        const [c, ...more] = standing(w.at(`confirmedBookings/${B}`));
+        assert.deepEqual([c.id, more], ['inv1', []], 'one stay');
+        const { hotel, room, rooms, in: from, out } = told(c);
+        assert.deepEqual([hotel, room, rooms, from, out, c.fields.adults], ['Sample Towers', 'Quad', '15', '2027-01-10', '2027-01-20', undefined]);
+        return hs.read(c, 'pax');
+      };
+      const say = (words) => `${words}, ${who ? 'with' : 'without'} its number of guests`;
+      assert.equal(copy.components[0].pax, qty, 'what the copy was given until now');
+      assert.equal(await ended(line), who, say('a new booking'));
+      assert.equal(await ended(line, copy), who, say('a booking that stood before'));
+      assert.equal(await ended(fromCopy(copy), copy), who, say('one whose invoice was refreshed from it first'));
+      // The invoice was changed after its copy was made: the copy still has the quantity of that day.
+      const then = { rooms: 13, to: '2027-01-18', adults: 52 };
+      const early = who ? sixty(basis, then) : uncounted(sixty(basis, then));
+      assert.equal(await ended(line, older(invoice(N, [early]))), who, say('one made before the line was changed'));
+      // Somebody typed the hotel and its days on the copy and left the number as it stood.
+      const typed = clone(copy);
+      Object.assign(typed, { updatedAt: '2026-12-16T05:00:00.000Z' });
+      Object.assign(typed.components[0], { startAt: '2027-01-09T19:00:00.000Z', endAt: '2027-01-19T19:00:00.000Z',
+        fields: { ...typed.components[0].fields, hotelName: 'Sample Towers', city: 'Makkah' } });
+      assert.equal(await ended(line, typed), who, say('one the desk has saved'));
+      if (qty > 1) assert.equal(await ended({ ...line, qty: qty - 5 }, typed), who, say('one the desk has saved, the quantity changed since'));
+      assert.equal(await ended({ ...line, unitPkr: line.unitPkr + 20 }, typed), who, say('one the desk has saved, the price changed since'));
+      // A number the desk typed itself stands.
+      typed.components[0].pax = 55;
+      assert.equal(await ended(line, typed), '55', say('the desk’s own number'));
+    }
+  });
+}
+
+test('an undated hotel and a line of the Service Rates: the quantity does not stand on the booking as guests either', () => {
+  const facts = [['Rate', 'SAR 50'], ['Rooms', '15'], ['Nights', '10'], ['Guests', '60'], ['Rate basis', 'Per person per night']]
+    .map(([l, v]) => ({ l, v }));
+  for (const title of ['Hotel Makkah ten nights', 'Hotel Quad Makkah', 'Sample Towers Quad']) {
+    const inv = invoice(N, [{ title, qty: 600, unitPkr: 50, details: facts }, visaLine()], { dept: 'hotels' });
+    for (const booking of [ib.bookingOf(inv, 'x'), older(inv, { more: { updatedAt: '2026-12-16T05:00:00.000Z' } })]) {
+      booking.components[1].kind = 'visa';
+      const p = meet(inv, booking);
+      assert.deepEqual(p.components.map((c) => [c.id, c.kind, c.pax]), [['inv1', 'hotel', 0], ['inv2', 'visa', 1]], title);
+      const next = { ...booking, components: p.components, invoiceStays: p.invoiceStays };
+      assert.equal(meet(inv, next).changed, false, `${title}: once`);
+      // Then the desk writes how many they are, on the service with its hotel.
+      Object.assign(next.components[0], { pax: 60, fields: { ...next.components[0].fields, hotelName: 'Sample Towers' } });
+      assert.equal(meet(inv, next).components[0].pax, 60, title);
+    }
+  }
+});
+
+test('an older copy of a line that is no hotel keeps its number: one person, two cars, two children', () => {
+  const line = (title, qty, details = []) => ({ title, qty, unitPkr: 100, details: details.map(([l, v]) => ({ l, v })) });
+  const inv = invoice(N, [line('Hotel · ADEEL SAMPLE · Passport ZZ0000001', 1, [['Traveller', 'ADEEL SAMPLE'], ['Passport no.', 'ZZ0000001']]),
+    line('Hotel transfer Jeddah to Makkah', 2, [['Route', 'Jeddah to Makkah']]),
+    line('Hotel · Sample Towers, Makkah, Quad · 10 Jan 2027 to 15 Jan 2027 · 3 adults (per adult)', 3,
+      [['Hotel', 'Sample Towers'], ['Check-in', '10 Jan 2027'], ['Check-out', '15 Jan 2027'], ['Guests', '3 adults, 2 children (5 in all)']]),
+    line('Hotel · Sample Towers, Makkah, Quad · 10 Jan 2027 to 15 Jan 2027 · 2 children (per child)', 2)], { dept: 'hotels' });
+  const p = meet(inv, older(inv));
+  assert.deepEqual(p.components.map((c) => [c.id, c.pax, c.fields.adults, c.fields.children]),
+    [['inv1', 1, undefined, undefined], ['inv2', 2, undefined, undefined], ['inv3', 0, '3', '2'], ['inv4', 2, undefined, undefined]]);
+});
+
 test('an older copy: its customer follows when nobody touched it, a chosen supplier and the desk’s words stand', () => {
   const inv = invoice(N, [{ ...hotelLine(), postingRowId: 'r1' }], { customerName: 'Sana Sample', phone: '0300 0000012' });
   const old = older(inv, { more: { customerName: 'Adeel Sample', phone: '0300 0000001' } });
@@ -818,6 +899,7 @@ test('a hotel service the desk had cancelled is not brought back beside its canc
   const p = meet(inv, b);
   assert.deepEqual(standing(p).map((c) => c.id), ['inv2']);
   assert.equal(p.components.length, 2);
+  assert.deepEqual(p.components[0], b.components[0], 'left as it is');
   // The same on a booking staff made: its own cancelled service, its other hotel.
   const staff = { number: 'MF-BKG-1', stage: 'confirmed', tasks: [], components: [
     { id: 'c1', kind: 'hotel', status: 'cancelled', startAt: '2027-01-09T19:00:00.000Z', fields: { hotelName: 'Sample Towers' } },
@@ -848,6 +930,13 @@ test('the first meeting with a booking of the desk: what is the same stay, and w
   const booking = made(['c1', 'Sample Towers', '2027-01-10']);
   assert.equal(meet(invoice(N, [{ title: 'Hotel Makkah five nights', qty: 1, unitPkr: 5000 }]), booking).changed, false,
     'a hotel line without a date adds nothing to it');
+});
+
+test('an older copy whose hotel ends at once: its quantity does not stay behind as guests either', () => {
+  const inv = invoice(N, [sixty('person'), visaLine()]);
+  const ended = (now, mode) => { const [c] = meet(now, older(inv), mode).components; return [c.status, c.pax]; };
+  assert.deepEqual(ended(invoice(N, [visaLine()])), ['cancelled', 0], 'taken off the invoice');
+  assert.deepEqual(ended(inv, 'cancelled'), ['cancelled', 0], 'the invoice was cancelled');
 });
 
 test('lines an older copy no longer has are cancelled; one somebody worked on is flagged', () => {

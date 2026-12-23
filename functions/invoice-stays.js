@@ -660,10 +660,29 @@ function planInvoiceStays({ booking, invoice, number, doc = "", mode = "live",
     return says;
   };
 
+  /**
+   * The invoice's own copy was given the quantity of its line as the number
+   * of guests (bookingOf): nights × rooms, persons × nights, persons or 1.
+   * It never is one, and it stands there until somebody saves the service in
+   * the booking form, which asks for the hotel's name. After that a number is
+   * the desk's, unless it is still the quantity: of the [line] as it is now,
+   * or as it was when the copy was priced.
+   */
+  const uncount = (c, line) => {
+    const n = Number(c.pax) || 0; const unit = money((line || {}).unitPkr);
+    const saved = text((c.fields || {}).hotelName) !== "" ||
+      (c.kind !== "hotel" && text(b.updatedAt) !== text(b.createdAt));
+    if (n > 0 && (!saved || (line && (n === Math.max(1, money(line.qty)) ||
+        (unit > 0 && money(unit * n) === money(c.sellPkr)))))) c.pax = 0;
+  };
+
   // 2. Write what the invoice says onto the stays it met.
   for (const [x, id] of pair) {
     const c = comp(id); const old = isMap(links[id]) ? links[id] : null;
     const was = old || {}; const back = !!was.gone;
+    if (own && !old && /^inv\d+$/.test(id) && x.from === "line" && c.status !== "cancelled") {
+      uncount(c, (inv.items || [])[x.at] || {});
+    }
     // The same number as is known by age: the line's word is those ages.
     const known = [(k) => seen(id)[k], (k) => read(c, k)].find((get) => sameNumber(x.s, get));
     if (known) for (const k of PEOPLE) x.s[k] = k === "pax" ? "" : known(k) || "0";
@@ -684,10 +703,6 @@ function planInvoiceStays({ booking, invoice, number, doc = "", mode = "live",
       continue;
     }
     c.kind = "hotel";
-    if (own && !old && /^inv\d+$/.test(id) && x.from === "line" &&
-        Number(c.pax) === Math.max(1, money(((inv.items || [])[x.at] || {}).qty))) {
-      c.pax = 0; // the copy was given the quantity (nights × rooms) as guests
-    }
     const says = follow(c, x, old);
     if (Object.keys(says).length) {
       link.says = says;
@@ -740,13 +755,17 @@ function planInvoiceStays({ booking, invoice, number, doc = "", mode = "live",
 
   // 5. Older bookings: a hotel service an invoice once made that no line
   // claims.
-  const titles = new Set(maps(inv.items).map((i) => wordsOf(i.title)));
+  const titles = new Map(maps(inv.items).map((i) => [wordsOf(i.title), i]));
   for (const c of comps) {
     if (isMap(links[c.id]) || c.kind !== "hotel" || c.status === "cancelled" ||
         !OWNED.test(c.id)) continue;
     const line = c.id.startsWith("inv");
     if (line && !own) continue;
     const title = wordsOf((c.fields || {}).title);
+    // Its line names neither a hotel nor a day (Service Rates), or is gone.
+    // A person, a transfer and the children's price are counted as they are.
+    if (line && !BY_AGE.test(title) &&
+        kindOfLine(titles.get(title) || { title }, null, "hotel") === "hotel") uncount(c);
     const twin = [...pair].find(([x, id]) => id !== c.id && (line
       ? wordsOf(x.s.title) === title
       : sameHotel(read(comp(id), "hotelName"), read(c, "hotelName")) &&
