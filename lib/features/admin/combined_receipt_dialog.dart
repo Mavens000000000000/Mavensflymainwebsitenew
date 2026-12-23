@@ -856,8 +856,10 @@ class _State extends ConsumerState<CombinedReceiptDialog> {
       Navigator.pop(context, receipts);
       final paper = combinedReceiptDoc(_numberOf(receipts, p), receipts);
       messenger
-        // In place of the last payment's, whose button prints that one.
-        ..hideCurrentSnackBar()
+        // In place of the last payment's, whose button prints that one: at
+        // once, not after it has faded out and what waits behind it was shown.
+        ..clearSnackBars()
+        ..removeCurrentSnackBar()
         ..showSnackBar(SnackBar(
           duration: const Duration(seconds: 10),
           padding: const EdgeInsets.only(left: 16, right: 8),
