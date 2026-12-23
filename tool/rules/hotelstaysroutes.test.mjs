@@ -74,6 +74,7 @@ async function open(t, seed = {}, options = {}) {
 for (const [name, dept] of [
   ['invoice editor, per person sharing', 'hotels'],
   ['invoice editor, per room and night', 'sales'],
+  ['invoice editor, per person for the stay', 'hotels'],
   ['invoice editor, total for the stay', 'umrah']]) {
   test(`${name}, on ${dept === 'umrah' ? 'an' : 'a'} ${dept} invoice: a stay with every fact`,
     async (t) => {
@@ -88,7 +89,7 @@ for (const [name, dept] of [
         guests: 'Adeel Sample\nSana Sample', hcn: 'HCN-7781' });
       const f = stays()[0].fields;
       assert.deepEqual([f.adults, f.children, f.infants, f.mealPlan], ['4', '1', '1', 'Breakfast']);
-      assert.equal(stays()[0].pax, 0, 'nights times rooms is not a number of guests');
+      assert.equal(stays()[0].pax, 0, 'the quantity of the line is not a number of guests');
       assert.equal(booking().travelStartAt, '2027-01-09T19:00:00.000Z', 'Lahore midnight');
       assert.equal(booking().travelEndAt, '2027-01-14T19:00:00.000Z', 'in the range the board reads');
       assert.equal(booking().customerName, 'Adeel Sample');
@@ -264,6 +265,24 @@ for (const [name, change, want, field] of [
     assert.deepEqual(history()[1].componentIds, ['inv1']);
     assert.equal(history()[1].what, `Hotel stay changed from invoice ${N}`);
     assert.equal(history()[1].by, mail('sales'));
+  });
+}
+
+for (const { name, items } of fixtures.filter((f) => f.name.endsWith(' (saved before this release)'))) {
+  const now = name.replace(' (saved before this release)', '');
+  test(`saved in the words from before the rooms, then in today’s, then before again: ${now}`, async (t) => {
+    const { save, stays, history, link, booking, checkIn } = await open(t);
+    await save(invoice(N, items));
+    const [stay] = stays(); const said = { ...link('inv1').seen };
+    checkIn('inv1');
+    for (const words of [lines(now).items, items, lines(now).items]) {
+      const r = await save(invoice(N, words));
+      assert.equal(r.status, 200);
+      assert.deepEqual(stays().map((c) => ({ ...c, fields: { ...c.fields, title: '' } })),
+        [{ ...stay, fields: { ...stay.fields, title: '' } }], 'the stay as it was');
+      assert.deepEqual([link('inv1').seen, link('inv1').says, booking().components.length], [said, undefined, 1]);
+      assert.equal(history().length, 1, 'no word of a change nobody made');
+    }
   });
 }
 

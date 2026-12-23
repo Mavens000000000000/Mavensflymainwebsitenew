@@ -101,9 +101,19 @@ const MEALS = { "ro": "Room only", "room only": "Room only",
 /** "10 Jan 2027 › 15 Jan 2027", "… to …", "… - …", and an older arrow. */
 const RANGE = /(\d{1,2} [A-Z][a-z]{2} \d{4})\s*(?:›|\u2192|to|-)\s*(\d{1,2} [A-Z][a-z]{2} \d{4})/;
 /** " · 1 child (per child)": a price by age, one line for each group. */
-const BY_AGE = / · \d+ (adults?|child(ren)?|infants?) \(per [a-z]+\)$/;
+const BY_AGE = / · (\d+) (adult|child|infant)(?:s|ren)? \(per [a-z]+\)$/;
+const AGES = { adult: "adults", child: "children", infant: "infants" };
+/** "2 rooms × 5 nights", "5 persons (per person)": counts and nothing else. */
+const COUNTS = /^\d{1,3} [a-z]+( × \d{1,3} [a-z]+)*( \([^)]*\))?$/;
 
 const titleOf = (item) => text((item || {}).title, 400);
+/**
+ * A title for finding its service again. Since the rooms (22 December) a
+ * quotation's says the other count too, "x 2 rooms (5 pax) @ SAR 400": the
+ * same line as "x 2 rooms @ SAR 400", which older bookings hold.
+ */
+const wordsOf = (title) => text(title)
+  .replace(/( x \d+ (?:rooms|pax)) \(\d+ (?:pax|rooms)\)(?= @ )/, "$1").trim();
 const isTransfer = (title) => /^hotel\s+(transfer|to)\b/i.test(title);
 /** "Visa · …", "Air ticket …": it names another service, and no hotel. */
 const isOther = (title) => !/\bhotels?\b/i.test(title) &&
@@ -156,25 +166,58 @@ function factsOf(details) {
 const isPerson = (title, f) => (f.person && !(f.s.hotelName && f.s.checkIn)) ||
   (/ · Passport /i.test(title) && !f.s.hotelName && !f.s.checkIn);
 
-/** A price by age that continues the line before it. */
-const continues = (title, details, prev) => !details.length && !!prev &&
-  BY_AGE.test(title) && prev.stem === title.replace(BY_AGE, "");
+/**
+ * A price by age that continues the line before it: with the same words, or
+ * with the same hotel when somebody typed that line anew (it has no facts).
+ */
+const continues = (title, details, prev) => {
+  const [, , age] = BY_AGE.exec(title) || [];
+  if (details.length || !prev || !age) return false;
+  return prev.stem === title.replace(BY_AGE, "") || (!!prev.lost &&
+    age !== "adult" && sameHotel(prev.hotelName, factsOfTitle(title).hotelName));
+};
 
-/** What only the title says, when a retyped line lost its facts. */
+/**
+ * What only the title says, when a retyped line lost its facts. The console
+ * writes two shapes. The invoice form counts the adults, before the dates:
+ *
+ *   Hotel · Name, City · Room · Meal · 4 guests · D › D · 5 nights × 2 rooms
+ *     [· (per person sharing) | (per person for the stay) | (total for the stay)]
+ *
+ * A line raised from a booking counts everybody, behind them. Before the
+ * rooms (22 December) it ended with its dates or with "5 travellers":
+ *
+ *   Hotel · Name, City, Room · D to D [· 2 rooms × 5 nights] [· 5 guests]
+ *     [· 2 rooms · 5 persons × 5 nights (per person per night)]
+ *     [· 4 adults (per adult)]
+ *
+ * `counts`: whom the number of guests counts, when that is not everybody:
+ * "adults", or "ages". A price by age says one group on each line and begins
+ * with the adults: the children's line alone does not tell who stays.
+ */
 function factsOfTitle(title) {
   const s = {}; const parts = title.split(" · ").slice(1);
-  if (!RANGE.test(parts[0] || "")) {
+  const at = parts.findIndex((p) => RANGE.test(p));
+  if (at !== 0) {
     const [hotel, city, room] = (parts[0] || "").split(", ");
     s.hotelName = hotel; s.city = city; s.roomType = room;
   }
-  for (const p of parts.slice(1)) {
-    if (RANGE.test(p)) break;
-    if (/^\d+ guests?$/.test(p)) s.guests = p.replace(/\D/g, "");
+  for (const p of parts.slice(1, Math.max(at, 1))) {
+    if (/^\d+ guests?$/.test(p)) { s.guests = p.replace(/\D/g, ""); s.counts = "adults"; }
     else if (MEALS[p.toLowerCase()]) s.mealPlan = p;
     else if (!s.roomType) s.roomType = p;
   }
-  const q = /\d+ nights? × (\d+) rooms?/.exec(title);
-  if (q) [, s.rooms] = q;
+  // Behind the dates the last count is the newest: the desk may have priced
+  // an invoice's stay anew on its booking.
+  for (const p of at < 0 ? [] : parts.slice(at + 1).filter((x) => COUNTS.test(x))) {
+    const [, rooms] = /(\d+) rooms?\b/.exec(p) || [];
+    const [, heads] = /(\d+) (?:guest|traveller|person)s?\b/.exec(p) || [];
+    if (rooms) s.rooms = rooms;
+    if (heads) { s.guests = heads; s.counts = ""; }
+  }
+  const [, n, age] = BY_AGE.exec(title) || [];
+  if (age === "adult") { s.adults = n; s.counts = "ages"; delete s.guests; }
+  if (!s.rooms) [, s.rooms] = /\d+ nights? × (\d+) rooms?/.exec(title) || [];
   return s;
 }
 
@@ -183,14 +226,15 @@ function factsOfTitle(title) {
  *
  * `bare`: a hotel, but no facts and no dates. `weak`: a line that says
  * nothing about a hotel or another service and has no facts; it only holds
- * its place.
+ * its place. `lost`: its facts are gone, only its title speaks; `counts`:
+ * whom its number of guests counts (factsOfTitle).
  * [prev] is the stay of the line before it (a price by age continues it).
  */
 function stayOfItem(item, prev) {
   const title = titleOf(item); const details = maps((item || {}).details);
   const facts = factsOf(details);
   if (isPerson(title, facts)) return null;
-  let { s } = facts;
+  let { s } = facts; let lost = false;
   const range = RANGE.exec(title);
   if (!s.hotelName && !s.checkIn) {
     if (isTransfer(title) || continues(title, details, prev)) return null;
@@ -200,7 +244,7 @@ function stayOfItem(item, prev) {
     }
     if (!range || !isHotelHead(title)) return { bare: true, title };
     // Only the title speaks here: "Guests" beside it may be the quantity.
-    s = { country: s.country, hcn: s.hcn, ...factsOfTitle(title) };
+    s = { country: s.country, hcn: s.hcn, ...factsOfTitle(title) }; lost = true;
   }
   if (!s.checkIn && range) {
     s = { ...s, checkIn: range[1], checkOut: s.checkOut || range[2] };
@@ -213,7 +257,7 @@ function stayOfItem(item, prev) {
     checkIn: dayOf(s.checkIn), checkOut: dayOf(s.checkOut),
     rooms: roomsOf(s.rooms), adults: count(s.adults),
     children: count(s.children), infants: count(s.infants), pax: "",
-    hcn: text(s.hcn, 60), travellers: facts.names };
+    hcn: text(s.hcn, 60), travellers: facts.names, lost, counts: s.counts || "" };
   // A check-out before the check-in is a typing slip: the board would hide
   // the whole stay.
   if (out.checkIn && out.checkOut < out.checkIn) out.checkOut = "";
@@ -277,7 +321,14 @@ function staysOfInvoice(inv) {
   const out = []; let prev = null;
   (Array.isArray((inv || {}).items) ? inv.items : []).forEach((it, i) => {
     const s = stayOfItem(it, prev);
-    if (!s) return;
+    if (!s) {
+      // The children of a price by age whose first line lost its facts: its
+      // title names only the adults.
+      const [, n, age] = prev && prev.counts === "ages" &&
+        continues(titleOf(it), maps((it || {}).details), prev) ? BY_AGE.exec(titleOf(it)) : [];
+      if (n) prev[AGES[age]] = count(Number(prev[AGES[age]]) + Number(n));
+      return;
+    }
     if (!s.bare) prev = s;
     const line = it || {};
     out.push({ from: "line", at: i, s,
@@ -365,6 +416,21 @@ const people = (get) => {
   return n.join("/");
 };
 const NOBODY = "0/0/0/0";
+
+/**
+ * Whether the guests a line counts are the ones already known by age. "5"
+ * after "4 adults, 1 child" says nothing new, and a title gives only their
+ * number, or the groups that still have a price: no words take a child off
+ * a stay whose number is the same.
+ */
+const sameNumber = (s, get) => {
+  const known = PEOPLE.map((k) => Number(get(k)) || 0); const [a, c, i] = known;
+  if (s.counts === "ages") {
+    return Number(s.adults) === a && ["children", "infants"].every((k, at) =>
+      !Number(s[k]) || Number(s[k]) === known[at + 1]);
+  }
+  return a + c + i > 0 && Number(s.pax) === (s.counts === "adults" ? a : a + c + i);
+};
 
 /**
  * Whether somebody has worked on a stay: "desk", "bill" or "". A machine
@@ -500,7 +566,8 @@ function planInvoiceStays({ booking, invoice, number, doc = "", mode = "live",
   known((x, id) => x.row && links[id].row === x.row);
   known((x, id) => kin(x, id) && wordsNow.get(x) === wordsThen.get(id));
   known((x, id) => kin(x, id) && hotel(x, id) && FIELDS.every((k) =>
-    !x.s[k] || x.s[k] === (seen(id)[k] || "")));
+    !x.s[k] || x.s[k] === (seen(id)[k] || "") ||
+    (PEOPLE.includes(k) && sameNumber(x.s, (g) => seen(id)[g]))));
   known((x, id) => hotel(x, id) && arrival(x, id) &&
     x.s.roomType === (seen(id).roomType || ""));
   known((x, id) => hotel(x, id) && arrival(x, id));
@@ -528,8 +595,8 @@ function planInvoiceStays({ booking, invoice, number, doc = "", mode = "live",
     sameHotel(x.s.hotelName, read(c, "hotelName") || c.supplierName);
   const marked = (c) => isMap(b.ops) && isMap(b.ops[c.id]) &&
     Object.keys(b.ops[c.id]).length > 0;
-  const titled = (x, c) => x.from === "line" && text(x.s.title) !== "" &&
-    text((c.fields || {}).title) === text(x.s.title);
+  const titled = (x, c) => x.from === "line" && wordsOf(x.s.title) !== "" &&
+    wordsOf((c.fields || {}).title) === wordsOf(x.s.title);
   const numbered = (x, c) => !!x.s.hcn && x.s.hcn === read(c, "hcn");
   const sameDay = (x, c) => here(x, c) && !!x.s.checkIn && x.s.checkIn === day(c);
   first((x, c) => marked(c) && here(x, c) && near(x.s.checkIn, day(c)));
@@ -593,10 +660,32 @@ function planInvoiceStays({ booking, invoice, number, doc = "", mode = "live",
     return says;
   };
 
+  /**
+   * The invoice's own copy was given the quantity of its line as the number
+   * of guests (bookingOf): nights × rooms, persons × nights, persons or 1.
+   * It never is one, and it stands there until somebody saves the service in
+   * the booking form, which asks for the hotel's name. After that a number is
+   * the desk's, unless it is still the quantity: of the [line] as it is now,
+   * or as it was when the copy was priced.
+   */
+  const uncount = (c, line) => {
+    const n = Number(c.pax) || 0; const unit = money((line || {}).unitPkr);
+    const saved = text((c.fields || {}).hotelName) !== "" ||
+      (c.kind !== "hotel" && text(b.updatedAt) !== text(b.createdAt));
+    if (n > 0 && (!saved || (line && (n === Math.max(1, money(line.qty)) ||
+        (unit > 0 && money(unit * n) === money(c.sellPkr)))))) c.pax = 0;
+  };
+
   // 2. Write what the invoice says onto the stays it met.
   for (const [x, id] of pair) {
     const c = comp(id); const old = isMap(links[id]) ? links[id] : null;
     const was = old || {}; const back = !!was.gone;
+    if (own && !old && /^inv\d+$/.test(id) && x.from === "line" && c.status !== "cancelled") {
+      uncount(c, (inv.items || [])[x.at] || {});
+    }
+    // The same number as is known by age: the line's word is those ages.
+    const known = [(k) => seen(id)[k], (k) => read(c, k)].find((get) => sameNumber(x.s, get));
+    if (known) for (const k of PEOPLE) x.s[k] = k === "pax" ? "" : known(k) || "0";
     if (back && was.by === "sync" && c.status === "cancelled") {
       c.status = was.prev || "draft"; event(id, "back");
     }
@@ -614,10 +703,6 @@ function planInvoiceStays({ booking, invoice, number, doc = "", mode = "live",
       continue;
     }
     c.kind = "hotel";
-    if (own && !old && /^inv\d+$/.test(id) && x.from === "line" &&
-        Number(c.pax) === Math.max(1, money(((inv.items || [])[x.at] || {}).qty))) {
-      c.pax = 0; // the copy was given the quantity (nights × rooms) as guests
-    }
     const says = follow(c, x, old);
     if (Object.keys(says).length) {
       link.says = says;
@@ -670,15 +755,19 @@ function planInvoiceStays({ booking, invoice, number, doc = "", mode = "live",
 
   // 5. Older bookings: a hotel service an invoice once made that no line
   // claims.
-  const titles = new Set(maps(inv.items).map((i) => text(i.title)));
+  const titles = new Map(maps(inv.items).map((i) => [wordsOf(i.title), i]));
   for (const c of comps) {
     if (isMap(links[c.id]) || c.kind !== "hotel" || c.status === "cancelled" ||
         !OWNED.test(c.id)) continue;
     const line = c.id.startsWith("inv");
     if (line && !own) continue;
-    const title = text((c.fields || {}).title);
+    const title = wordsOf((c.fields || {}).title);
+    // Its line names neither a hotel nor a day (Service Rates), or is gone.
+    // A person, a transfer and the children's price are counted as they are.
+    if (line && !BY_AGE.test(title) &&
+        kindOfLine(titles.get(title) || { title }, null, "hotel") === "hotel") uncount(c);
     const twin = [...pair].find(([x, id]) => id !== c.id && (line
-      ? text(x.s.title) === title
+      ? wordsOf(x.s.title) === title
       : sameHotel(read(comp(id), "hotelName"), read(c, "hotelName")) &&
         near(day(comp(id)), day(c))));
     const link = { invoice: number, seen: {} };
