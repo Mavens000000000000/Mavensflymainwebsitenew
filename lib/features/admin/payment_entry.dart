@@ -186,6 +186,47 @@ FinTxn voucherOfPayment(LedgerRow row) => FinTxn.fromMap('', {
   'description': paymentWords(row),
 });
 
+/// The paper of all of [row], from a list, without its window: the one receipt
+/// for money received, the one voucher for money paid to a vendor.
+void printPaymentEntry(WidgetRef ref, LedgerRow row) {
+  final first = row.first;
+  final party = (ref.read(partiesProvider).value ?? const <Party>[])
+      .where((p) => p.id == first.partyId)
+      .firstOrNull;
+  final docs = ref.read(invoicesProvider).value ?? const <InvoiceDoc>[];
+  if (first.voucher != VoucherType.payment) {
+    runPdfGuarded(
+      () => previewInvoicePdf(
+        receiptOfPayment(row, docs, party: party),
+        bankDetails: ref.read(paymentSettingsProvider).value,
+        docSettings: ref.read(docSettingsProvider).value,
+      ),
+      label: 'PDF for ${row.number}',
+    );
+    return;
+  }
+  final accounts = {
+    for (final a in ref.read(finAccountsProvider).value ?? const <FinAccount>[])
+      a.id: a.name,
+  };
+  final byNumber = {
+    for (final d in docs)
+      if (d.kind == 'invoice') d.number: d,
+  };
+  runPdfGuarded(
+    () => printVoucherPdf(
+      txn: voucherOfPayment(row),
+      debitAccount: accounts[first.debitAccountId] ?? first.debitAccountId,
+      creditAccount: accounts[first.creditAccountId] ?? first.creditAccountId,
+      partyName: party?.name,
+      details: [
+        for (final t in tagsOfPayment(row, byNumber)) paymentTagText(t),
+      ],
+    ),
+    label: 'voucher PDF',
+  );
+}
+
 class _PaymentEntryDialog extends ConsumerWidget {
   const _PaymentEntryDialog(this.opened);
 
