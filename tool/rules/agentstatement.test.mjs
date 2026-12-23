@@ -4,11 +4,13 @@
  *
  *   NODE_PATH=$PWD/server/node_modules node tool/rules/agentstatement.test.mjs
  */
+import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { memDb } from './mem-db.mjs';
 
 const require = createRequire(import.meta.url);
 const st = require('../../functions/agent-statement.js');
+const pay = require('../../functions/payment-rows.js');
 const { createApp } = require('../../server/app.js');
 
 let pass = 0, fail = 0;
@@ -44,8 +46,10 @@ console.log('\n1. the statement arithmetic');
     s.lines.map((l) => `${l.type}:${l.ref}:${l.debit}:${l.credit}:${l.balance}`).join(' '));
   check('voided, unapproved and vendor entries are left out',
     !JSON.stringify(s).includes('VOID') && !JSON.stringify(s).includes('UNAPPROVED') && !JSON.stringify(s).includes('COST'));
-  check('a line carries date, type, reference and amounts only',
-    s.lines.every((l) => Object.keys(l).sort().join() === 'balance,credit,date,debit,details,ref,service,type'));
+  check('a line carries date, type, reference and amounts only; money received also what it went on',
+    s.lines.every((l) => Object.keys(l).filter((k) => k !== 'parts').sort().join()
+      === 'balance,credit,date,debit,details,ref,service,type')
+    && s.lines.every((l) => !l.parts || l.type === 'Receipt'));
   check('ageing: oldest settled first (opening 20,000 and 35,000 of invoice 1 paid)',
     JSON.stringify(s.aging) === JSON.stringify([90000, 0, 115000, 0]), JSON.stringify(s.aging));
   check('ageing adds up to the balance', s.aging.reduce((a, b) => a + b, 0) === s.balance);
@@ -87,6 +91,65 @@ console.log('\n1. the statement arithmetic');
   check('money on no invoice says On account, and stands in the agent\'s favour',
     advance.lines.every((l) => l.details.join('|') === 'On account|Method: Cash') && advance.balance === -85000
     && !JSON.stringify(advance).includes('MF-INV-9'), JSON.stringify(advance.lines));
+  // One payment is one line (owner, 23 December 2026).
+  const received = (refNo, amountPkr, invoice, extra = {}) => txn('receipt', refNo, amountPkr, '2026-12-23', {
+    createdAt: `2026-12-23T15:15:46.${extra.n || 100}Z`,
+    description: `Payment ${invoice} — Al Noor Travels via Bank Transfer · Receipt MF-CRV-261223-201546 · Ref: 554821 · Paid by Kamran`, ...extra });
+  const example = [
+    txn('sale', 'MF-INV-261220-0001', 15250, '2026-12-20'),
+    txn('sale', 'MF-INV-261220-0002', 110880, '2026-12-20'),
+    txn('sale', 'MF-INV-261221-0001', 90000, '2026-12-21', { dept: 'ticketing' }),
+    received('MF-RCP-261220-0001-P15250', 15250, 'MF-INV-261220-0001'),
+    received('MF-RCP-261220-0002-P110880', 110880, 'MF-INV-261220-0002', { n: 200 }),
+    received('MF-RCP-261221-0001-P73870', 73870, 'MF-INV-261221-0001', { n: 300, dept: 'ticketing' }),
+  ];
+  const papers = new Map(example.slice(3).map((t) => [t.refNo, { kind: 'receipt', paymentMethod: 'Bank Transfer',
+    relatedNumber: /MF-INV-[\d-]+/.exec(t.description)[0], notes: 'Combined receipt MF-CRV-261223-201546 · Ref: 554821 · INTERNAL remark' }]));
+  const own = st.buildStatement({}, example, { today: '2026-12-24', docs: papers });
+  check('the owner\'s example: three invoices and ONE payment of Rs 200,000, Rs 16,130 is left',
+    own.lines.map((l) => `${l.ref}:${l.debit}:${l.credit}:${l.balance}`).join(' ')
+      === 'MF-INV-261220-0001:15250:0:15250 MF-INV-261220-0002:110880:0:126130 MF-INV-261221-0001:90000:0:216130 '
+        + 'MF-CRV-261223-201546:0:200000:16130', JSON.stringify(own.lines));
+  const paid = own.lines[3];
+  check('it says which invoices, and how much each took',
+    JSON.stringify(paid.parts) === JSON.stringify([{ invoice: 'MF-INV-261220-0001', amount: 15250 },
+      { invoice: 'MF-INV-261220-0002', amount: 110880 }, { invoice: 'MF-INV-261221-0001', amount: 73870 }]), JSON.stringify(paid));
+  check('in words too, for a console that does not know the parts yet',
+    paid.details.join('|') === 'Against invoice MF-INV-261220-0001: Rs 15,250|Against invoice MF-INV-261220-0002: Rs 110,880'
+      + '|Against invoice MF-INV-261221-0001: Rs 73,870|Method: Bank Transfer', paid.details.join('|'));
+  check('received, balance and ageing are what the entries come to', own.received === 200000 && own.invoiced === 216130
+    && own.balance === 16130 && own.aging.join() === '16130,0,0,0', JSON.stringify({ ...own, lines: undefined }));
+  check('nothing internal in it: no narration, bank reference, payer, remark, login or account',
+    !/INTERNAL|554821|Kamran|acc@|"bank"|createdBy/.test(JSON.stringify(own)), JSON.stringify(own.lines[3]));
+  const air = st.buildStatement({}, example, { today: '2026-12-24', docs: papers, service: 'ticketing' });
+  check('one service: its part of the payment, and the payment it is a part of',
+    air.lines.length === 2 && air.lines[1].ref === 'MF-CRV-261223-201546' && air.lines[1].credit === 73870
+    && air.lines[1].partOf === 200000 && air.received === 73870
+    && air.lines[1].details.join('|') === 'Against invoice MF-INV-261221-0001: Rs 73,870|Part of a payment of Rs 200,000|Method: Bank Transfer',
+    JSON.stringify(air.lines));
+  const before = st.buildStatement({}, example, { today: '2026-12-24', docs: papers, from: '2026-12-24' });
+  check('a payment before the period is in the opening balance, whole', before.opening === 16130 && before.lines.length === 0);
+  const later = st.buildStatement({}, [received('MF-CRV-261223-201546', 200000, '', { onAccount: true,
+    invoiceAllocations: [{ invoiceNumber: 'MF-INV-261221-0001', amountPkr: 90000 }] })], { today: '2026-12-24' });
+  check('money on account that went on an invoice since', later.lines.length === 1
+    && later.lines[0].details.join('|') === 'Against invoice MF-INV-261221-0001: Rs 90,000|On account: Rs 110,000', JSON.stringify(later.lines));
+
+  // The rule itself, held to the cases the console is held to.
+  const shared = JSON.parse(readFileSync(new URL('./paymentrows.fixtures.json', import.meta.url), 'utf8'));
+  for (const c of shared.cases) {
+    const rows = pay.paymentRows(c.entries.map((e) => ({ ...shared.usual, ...e })));
+    const said = rows.map((row, i) => ({ number: row.length > 1 ? pay.paymentNumberOf(row[0]) : row[0].refNo,
+      amount: pay.money2(row.reduce((a, t) => a + t.amountPkr, 0)),
+      ...(c.rows[i] && c.rows[i].parts ? { parts: pay.paymentParts(row,
+        (t) => (/MF-INV-[\d-]*\d/.exec(t.description) || [''])[0]) } : {}) }));
+    check(`shared case: ${c.name}`, JSON.stringify(said) === JSON.stringify(c.rows), JSON.stringify(said));
+  }
+  const s2 = shared.statement;
+  const answer = (extra) => st.buildStatement({}, s2.entries.map((e) => ({ ...shared.usual, ...e })),
+    { today: s2.today, docs: new Map(s2.papers.map((d) => [d.number, d])), ...extra });
+  check('the answer the console\'s own test shows on screen and paper is the one the server gives',
+    JSON.stringify(answer({})) === JSON.stringify(s2.answer)
+    && JSON.stringify(answer({ service: 'ticketing' })) === JSON.stringify(s2.answerForTicketing), JSON.stringify(answer({})));
   check('dates are checked', st.isoDay('2026-12-01') === '2026-12-01' && st.isoDay('01/12/2026') === '' && st.isoDay('') === '');
 }
 

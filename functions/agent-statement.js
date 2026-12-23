@@ -8,6 +8,9 @@
  * ledger account or narration ever leaves here.
  */
 
+const { paymentRows, paymentParts, paymentNumberOf, onAccount, money2 } =
+  require("./payment-rows.js");
+
 const AR = "ar";
 
 const live = (t) => t && t.voided !== true && t.approved !== false;
@@ -94,9 +97,55 @@ function documentDetails(doc) {
   ];
 }
 
+/** 200000 as 200,000. */
+const grouped = (v) => money2(v).toLocaleString("en-US",
+  { maximumFractionDigits: 2 });
+
+/** The invoice a part of a payment is on, or "" for one on none. */
+function invoiceOf(t, docs) {
+  const doc = docs && docs.get(String(t.refNo || ""));
+  if (onAccount(t) || (doc && (doc.onAccount === true || doc.offInvoice))) {
+    return "";
+  }
+  if (doc && doc.relatedNumber) return String(doc.relatedNumber);
+  const said = /MF-INV-[A-Z0-9-]*[A-Z0-9]/.exec(String(t.description || ""));
+  return said ? said[0] : "";
+}
+
+/**
+ * What a line of money received says of where it went. `parts` for a console
+ * that draws them as tags; `details` in words, for one that does not know
+ * `parts` yet. [whole] is all the entries of the payment, of which [row] may
+ * be only those of one service.
+ */
+function paymentSays(row, whole, docs) {
+  if (row[0].voucher !== "receipt") return {};
+  const parts = paymentParts(row, (t) => invoiceOf(t, docs));
+  const alone = row.length === 1 && whole.length === 1;
+  // A receipt typed by hand that says nothing of an invoice: nothing is said
+  // of it here either.
+  if (alone && parts.length === 1 && !parts[0].invoice &&
+      !onAccount(row[0])) return {};
+  const method = row.map((t) => docs && docs.get(String(t.refNo || "")))
+    .map((d) => (d && d.paymentMethod) || "").find(Boolean);
+  const of = whole.length > row.length
+    ? money2(whole.reduce((a, t) => a + money2(t.amountPkr), 0)) : 0;
+  return { parts, ...(of ? { partOf: of } : {}),
+    details: [
+      ...parts.map((p) => {
+        const what = p.invoice ? `Against invoice ${p.invoice}` : "On account";
+        return parts.length > 1 || of
+          ? `${what}: Rs ${grouped(p.amount)}` : what;
+      }),
+      ...(of ? [`Part of a payment of Rs ${grouped(of)}`] : []),
+      ...(method ? [`Method: ${method}`] : [])] };
+}
+
 /**
  * The statement of [party] over [from]..[to] (both `yyyy-MM-dd`, both
- * optional), as of [today] for the ageing.
+ * optional), as of [today] for the ageing. A payment is one line with all of
+ * its money, however many invoices it was shared over (payment-rows.js); the
+ * sums, the balance and the ageing go through the entries as they are.
  */
 function buildStatement(party, txns, { from = "", to = "", today,
   service = "", docs = null }) {
@@ -104,7 +153,7 @@ function buildStatement(party, txns, { from = "", to = "", today,
     .filter((t) => live(t) && signed(t) !== 0)
     .map((t) => ({ date: day(t.date), ref: String(t.refNo || ""),
       type: label(t), amount: signed(t),
-      service: String(t.dept || "").slice(0, 40) }))
+      service: String(t.dept || "").slice(0, 40), entry: t }))
     .sort((a, b) => a.date.localeCompare(b.date) ||
       a.ref.localeCompare(b.ref));
   // The services this account has entries under, for the filter.
@@ -121,6 +170,13 @@ function buildStatement(party, txns, { from = "", to = "", today,
   let received = 0;
   const lines = [];
   const detailsByRef = new Map(); // one document, many lines: build once
+  const detailsOf = (ref) => {
+    if (!detailsByRef.has(ref)) {
+      detailsByRef.set(ref, documentDetails(docs && docs.get(ref)));
+    }
+    return detailsByRef.get(ref);
+  };
+  const shown = new Map();
   for (const t of mine) {
     if (to && t.date > to) continue;
     if (from && t.date < from) {
@@ -128,18 +184,30 @@ function buildStatement(party, txns, { from = "", to = "", today,
       balance = opening;
       continue;
     }
-    balance += t.amount;
     if (t.amount > 0) invoiced += t.amount; else received += -t.amount;
-    lines.push({ date: t.date, type: t.type, ref: t.ref,
-      service: t.service,
-      details: (() => {
-        if (!detailsByRef.has(t.ref)) {
-          detailsByRef.set(t.ref, documentDetails(docs && docs.get(t.ref)));
-        }
-        return detailsByRef.get(t.ref);
-      })(),
-      debit: t.amount > 0 ? t.amount : 0,
-      credit: t.amount < 0 ? -t.amount : 0, balance });
+    shown.set(t.entry, t);
+  }
+  // Of one service only a part of a payment may be on show.
+  const wholeOf = new Map();
+  if (service) {
+    for (const row of paymentRows(every.map((t) => t.entry))) {
+      for (const t of row) wholeOf.set(t, row);
+    }
+  }
+  for (const row of paymentRows([...shown.keys()])) {
+    const first = shown.get(row[0]);
+    const whole = wholeOf.get(row[0]) || row;
+    const amount = row.length === 1 ? first.amount
+      : money2(row.reduce((a, t) => a + shown.get(t).amount, 0));
+    const ofServices = new Set(row.map((t) => shown.get(t).service));
+    balance += amount;
+    lines.push({ date: first.date, type: first.type,
+      ref: whole.length > 1 ? paymentNumberOf(row[0]) : first.ref,
+      service: ofServices.size === 1 ? first.service : "",
+      details: detailsOf(first.ref),
+      debit: amount > 0 ? amount : 0,
+      credit: amount < 0 ? -amount : 0, balance,
+      ...paymentSays(row, whole, docs) });
   }
 
   // Oldest charges are settled first; what is left ages from its date.

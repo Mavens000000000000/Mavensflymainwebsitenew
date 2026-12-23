@@ -22,6 +22,7 @@ import '../../data/models/cms_models.dart' show Department;
 import '../../data/models/finance_models.dart';
 import '../../data/finance_providers.dart' show docSettingsProvider;
 import 'quotation/quotation_pdf_actions.dart' show quotationWhatsAppUrl;
+import 'widgets/payment_tags.dart';
 import 'widgets/send_email_dialog.dart';
 import 'widgets/search_picker.dart';
 
@@ -141,11 +142,14 @@ class _State extends ConsumerState<AgentStatementView> {
               ref: l.ref,
               details: [
                 if (l.service.isNotEmpty) statementServiceLabel(l.service),
-                ...l.details,
+                ...l.otherDetails,
               ].join('\n'),
               debit: l.debit,
               credit: l.credit,
-              balance: l.balance),
+              balance: l.balance,
+              payment: l.parts.isNotEmpty,
+              tags: l.parts,
+              wholePkr: l.partOf),
       ];
 
   Party _party(AgentStatement s) => Party(
@@ -462,9 +466,34 @@ class _State extends ConsumerState<AgentStatementView> {
                                         color: cc.textPrimary))),
                               DataCell(SizedBox(
                                 width: 360,
-                                child: Text(l.details.join('\n'),
-                                    style: AppType.bodySmall(
-                                        color: cc.textSecondary)),
+                                child: Padding(
+                                  padding: EdgeInsets.symmetric(
+                                      vertical: l.parts.isEmpty ? 0 : 6),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    mainAxisAlignment:
+                                        MainAxisAlignment.center,
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      if (l.parts.isEmpty ||
+                                          l.otherDetails.isNotEmpty)
+                                        Text(l.otherDetails.join('\n'),
+                                            style: AppType.bodySmall(
+                                                color: cc.textSecondary)),
+                                      if (l.parts.isNotEmpty) ...[
+                                        const SizedBox(height: AppSpace.xs),
+                                        PaymentTags(l.parts),
+                                      ],
+                                      if (l.partOf != 0)
+                                        Text(
+                                            'Part of a payment of '
+                                            '${moneyPkr(l.partOf)}',
+                                            style: AppType.bodySmall(
+                                                color: cc.textSecondary)),
+                                    ],
+                                  ),
+                                ),
                               )),
                               for (final c in [
                                 l.debit == 0 ? '' : moneyPkr(l.debit),
