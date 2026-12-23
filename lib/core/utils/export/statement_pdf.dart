@@ -31,7 +31,8 @@ class StatementLine {
     this.payRef = '',
   });
 
-  /// The invoice the entry belongs to; '' when it has none.
+  /// The invoice the entry belongs to, or "On account" for money that is on
+  /// none; '' when it has none.
   final String invoiceNo;
 
   /// The travellers of an invoice, named once on its own line.
@@ -1151,10 +1152,12 @@ Future<Uint8List> buildPartyStatementPdfBytes({
     return pw.Padding(
       padding: const pw.EdgeInsets.symmetric(vertical: 7.5),
       child: pw.Table(
+        // A receipt's number needs 90, the widest amount 106. The sentences
+        // keep the width they always had.
         columnWidths: const {
-          0: pw.FixedColumnWidth(88),
+          0: pw.FixedColumnWidth(104),
           1: pw.FlexColumnWidth(),
-          2: pw.FixedColumnWidth(118),
+          2: pw.FixedColumnWidth(110),
         },
         children: [
           pw.TableRow(children: [
@@ -1172,13 +1175,24 @@ Future<Uint8List> buildPartyStatementPdfBytes({
                   ),
                   pw.SizedBox(height: 2),
                   pw.Text(
-                    '${l.voucherLabel}'
-                    '${l.ref.isEmpty ? '' : '\n${l.ref}'}',
+                    l.voucherLabel,
                     style: pw.TextStyle(fontSize: 7.6, color: _grey),
                   ),
+                  // A number stands in one piece, a long one in smaller
+                  // letters: "MF-CRV-261223-201" over "554" is no number
+                  // anybody can look up.
+                  if (l.ref.isNotEmpty)
+                    pw.FittedBox(
+                      fit: pw.BoxFit.scaleDown,
+                      alignment: pw.Alignment.centerLeft,
+                      child: pw.Text(
+                        l.ref,
+                        style: pw.TextStyle(fontSize: 7.6, color: _grey),
+                      ),
+                    ),
                 ],
               ),
-              right: 10,
+              right: 8,
             ),
             cell(
               pw.Column(
@@ -1206,7 +1220,7 @@ Future<Uint8List> buildPartyStatementPdfBytes({
                 ],
               ),
               bottom: 1.5,
-              right: 12,
+              right: 4,
             ),
             cell(
               pw.Column(
@@ -1279,7 +1293,7 @@ Future<Uint8List> buildPartyStatementPdfBytes({
                   ),
                 ),
                 bottom: 1.5,
-                right: 12,
+                right: 4,
               ),
               pw.SizedBox(),
             ]),

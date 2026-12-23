@@ -424,8 +424,7 @@ class _State extends ConsumerState<ExcessAllocationDialog> {
                   amount: s.remainingPkr,
                   note: '${_day(s.txn.date)} · ${s.verb} ${rs(s.amountPkr)}'
                       '${s.allocatedPkr > 0 ? ' · allocated ${rs(s.allocatedPkr)}' : ''}'
-                      // Without the mark of what the console posted itself.
-                      '${s.txn.description.isEmpty ? '' : ' · ${s.txn.description.replaceFirst('AUTO · ', '')}'}',
+                      '${s.txn.narration.isEmpty ? '' : ' · ${s.txn.narration}'}',
                   action: Padding(
                     padding: const EdgeInsets.only(top: 8),
                     child: Row(children: [

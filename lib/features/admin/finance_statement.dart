@@ -668,7 +668,7 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                 ? detailsOf(invoiceByNumber[t.refNo])
                 : const [],
           ).join('\n'),
-          invoiceNo: statementInvoiceNo(t, invoiceByNumber),
+          invoiceNo: statementInvoiceText(t, invoiceByNumber),
           passenger: t.voucher == VoucherType.sale
               ? statementPassengers(invoiceByNumber[t.refNo])
               : costPassengerNames(t, invoicesList),
@@ -2153,7 +2153,7 @@ bool showLedgerEntry(BuildContext context, WidgetRef ref, FinTxn txn) {
       details: statementEntryDetails(txn, docs,
               fallback: statementVoucherLabel(party, txn))
           .join('\n'),
-      invoiceNo: statementInvoiceNo(txn, byNumber),
+      invoiceNo: statementInvoiceText(txn, byNumber),
       passenger: txn.voucher == VoucherType.sale
           ? statementPassengers(byNumber[txn.refNo])
           : costPassengerNames(txn, docs),
@@ -2321,7 +2321,7 @@ class _StatementEntryDialog extends ConsumerWidget {
                   'Narration',
                   staffCostDetails(txn, docs).isNotEmpty
                       ? staffCostDetails(txn, docs).join('\n')
-                      : txn.description),
+                      : txn.narration),
               if (txn.serviceLabel.isNotEmpty)
                 DetailRow('Service', txn.serviceLabel),
               if (txn.dept != null && txn.dept!.isNotEmpty)
@@ -2637,7 +2637,7 @@ List<String> statementEntryDetails(
   final cost = costStatementDetails(t, invoices);
   if (cost.isNotEmpty) return cost;
   return [
-    t.description.isEmpty ? fallback : t.description,
+    t.narration.isEmpty ? fallback : t.narration,
     ...saleDetails,
   ];
 }
@@ -2675,6 +2675,12 @@ String statementInvoiceNo(FinTxn t, Map<String, InvoiceDoc> invoiceByNumber) {
   return RegExp(r'MF-INV-[A-Z0-9-]+').firstMatch(t.description)?[0] ?? '';
 }
 
+/// What stands under "Invoice no.": the invoice's number, or that the money
+/// is on none. An entry that never had one shows its own number there.
+String statementInvoiceText(
+        FinTxn t, Map<String, InvoiceDoc> invoiceByNumber) =>
+    t.moneyOnAccount ? 'On account' : statementInvoiceNo(t, invoiceByNumber);
+
 /// The travellers of an invoice in a few words: the first two names,
 /// then how many more.
 String statementPassengers(InvoiceDoc? d) {
@@ -2705,13 +2711,18 @@ String statementPassengers(InvoiceDoc? d) {
 }
 
 /// A payment's reference: the combined receipt it is a share of, the
-/// bank reference written with it, else its own receipt number.
+/// bank reference written with it, else its own receipt number. Money on
+/// account always says its number here: under "Invoice no." it says that it
+/// is on none.
 String statementPayRef(FinTxn t) {
   final group = RegExp(r'Receipt (MF-CRV-[0-9-]+)').firstMatch(t.description);
   final bank = RegExp(r'Ref: ([^·]+)').firstMatch(t.description);
-  return [
+  final said = [
     if (group != null) group[1]!,
     if (bank != null) bank[1]!.trim(),
-    if (group == null && bank == null) t.refNo,
+  ];
+  return [
+    if (said.isEmpty || t.moneyOnAccount && said.first != t.refNo) t.refNo,
+    ...said,
   ].join(' · ');
 }

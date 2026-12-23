@@ -367,6 +367,14 @@ class FinTxn {
   /// [offInvoice].
   bool get moneyOnAccount => onAccount || offInvoice.isNotEmpty;
 
+  /// [description] for a person to read: without the mark by which the
+  /// console tells the entries it posts by itself. A statement goes to the
+  /// agent, to whom that mark says nothing.
+  String get narration => description.startsWith(_autoMark)
+      ? description.substring(_autoMark.length)
+      : description;
+  static const _autoMark = 'AUTO · ';
+
   final VoucherType voucher;
   final DateTime date;
   final String debitAccountId;

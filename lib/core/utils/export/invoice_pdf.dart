@@ -82,6 +82,16 @@ Future<void> previewInvoicePdf(
 /// The file title of an invoice or receipt PDF.
 String invoicePdfTitle(InvoiceDoc doc) => '${doc.number}-${doc.customerName}';
 
+/// The agency under the name of who paid, on a receipt: '' when it only says
+/// the name again, as the account of an agent does.
+String agencyLine(InvoiceDoc doc) {
+  String said(String v) =>
+      v.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
+  return doc.kind == 'receipt' && said(doc.agencyName) == said(doc.customerName)
+      ? ''
+      : doc.agencyName;
+}
+
 /// The same document as bytes, for Print and for Send email.
 Future<Uint8List> buildInvoicePdfBytes(
   InvoiceDoc doc, {
@@ -350,9 +360,9 @@ Future<Uint8List> buildInvoicePdfBytes(
                     color: mfNavy,
                   ),
                 ),
-                if (doc.agencyName.isNotEmpty)
+                if (agencyLine(doc).isNotEmpty)
                   pw.Text(
-                    doc.agencyName,
+                    agencyLine(doc),
                     style: const pw.TextStyle(fontSize: 10, color: mfBlue),
                   ),
                 if (doc.phone.isNotEmpty)
