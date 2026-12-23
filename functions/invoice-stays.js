@@ -299,6 +299,16 @@ const sameWords = (a, b) => text(a) !== "" &&
   text(a).toLowerCase() === text(b).toLowerCase();
 const sameHotel = (a, b) => sameWords(a, b) ||
   (plain(a) !== "" && plain(a) === plain(b));
+/**
+ * Whether two names are surely two hotels: "Swissotel" and "Swissotel Al
+ * Maqam" may be one, "Swissotel" and "Pullman" are not.
+ */
+const otherHotel = (a, b) => {
+  if (!text(a) || !text(b) || sameHotel(a, b)) return false;
+  const [p, q] = [plain(a).split(" "), plain(b).split(" ")];
+  return !p[0] || !q[0] ||
+    !(p.every((w) => q.includes(w)) || q.every((w) => p.includes(w)));
+};
 
 /** The hotel rows of the Umrah travel box, read as lines are. */
 const boxStays = (inv) => maps(((inv || {}).travel || {}).hotels)
@@ -667,6 +677,7 @@ function planInvoiceStays({ booking, invoice, number, doc = "", mode = "live",
   const follow = (c, x, old) => {
     const says = {}; const now = said(x.s); const base = seen(c.id);
     const inWork = !!work(c.id); const before = (links[c.id] || {}).says || {};
+    const hotelWas = read(c, "hotelName");
     for (const k of FIELDS) {
       const v = now[k] || ""; const cur = read(c, k);
       if (PEOPLE.includes(k) || !v || v === cur) continue; // empty never erases
@@ -675,6 +686,16 @@ function planInvoiceStays({ booking, invoice, number, doc = "", mode = "live",
       else if (v === (base[k] || "")) { if (before[k]) says[k] = v; }
       else if (cur === (base[k] || "") && !(inWork && BOOKED.has(k))) change(c, k, v);
       else says[k] = v;
+    }
+    // A confirmation number is the first hotel's, and the first guests': it
+    // goes with them when the stay becomes another hotel's, or comes back for
+    // other guests. A title alone never says a number: there only a name that
+    // is surely another hotel's counts.
+    const moved = (x.s.lost ? otherHotel : (a, b) => !sameHotel(a, b))(
+      hotelWas, read(c, "hotelName"));
+    if (old && !now.hcn && read(c, "hcn") && ((hotelWas && moved) ||
+        (old.gone && guestsAlike(x.s.travellers, base.travellers) < 0))) {
+      change(c, "hcn", "");
     }
     // The guests are counted as one fact: "3" after "4 adults, 1 child"
     // takes the child away as well.
@@ -735,6 +756,7 @@ function planInvoiceStays({ booking, invoice, number, doc = "", mode = "live",
     }
     c.kind = "hotel";
     const says = follow(c, x, old);
+    if (!read(c, "hcn") && !x.s.hcn) delete link.seen.hcn;
     if (Object.keys(says).length) {
       link.says = says;
       if (!same(says, was.says || {})) event(id, "says");
@@ -1167,6 +1189,6 @@ async function syncInvoiceStays(db, { id = "", number = "", by = "", deleted = f
   });
 }
 
-module.exports = { dayOf, stayOfItem, kindOfLine, staysOfInvoice, read, workedOn,
-  planInvoiceStays, moveTasks, rollUpDates, inWords, timelineEntry, billedStays,
-  decide, syncInvoiceStays, OWNED, FIELDS };
+module.exports = { dayOf, stayOfItem, kindOfLine, staysOfInvoice, otherHotel,
+  read, workedOn, planInvoiceStays, moveTasks, rollUpDates, inWords,
+  timelineEntry, billedStays, decide, syncInvoiceStays, OWNED, FIELDS };

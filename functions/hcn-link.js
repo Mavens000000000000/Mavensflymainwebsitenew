@@ -6,7 +6,7 @@
  */
 "use strict";
 
-const { staysOfInvoice } = require("./invoice-stays.js");
+const { staysOfInvoice, otherHotel } = require("./invoice-stays.js");
 
 const LABEL = "Hotel confirmation no. (HCN)";
 /** The other labels a hotel line carries its number under. */
@@ -60,12 +60,13 @@ const renumber = (it, hcn) => {
 };
 
 /**
- * The invoice lines that are hotels, by their place on the invoice. Not a
- * billed traveller, a price by age or a transfer, which only begin with
- * the word.
+ * The invoice lines that are hotels: {at, hotel}, their place on the invoice
+ * and the hotel each names, "" when it names none. Not a billed traveller, a
+ * price by age or a transfer, which only begin with the word.
  */
 const hotelLines = (inv) => staysOfInvoice({ items: inv.items })
-  .filter((x) => !x.s.weak && /^hotel\b/i.test(x.s.title)).map((x) => x.at);
+  .filter((x) => !x.s.weak && /^hotel\b/i.test(x.s.title))
+  .map((x) => ({ at: x.at, hotel: x.s.hotelName || "" }));
 
 /**
  * The service of line [i], as its place among the booking's services. On
@@ -82,9 +83,16 @@ function serviceOfLine(booking, number, i) {
   return comps.findIndex((c) => (c || {}).id === id);
 }
 
+/** Who wins where two places disagree: where it was just typed first. */
+const ORDER = { booking: ["booking", "quotation", "invoice"],
+  quotation: ["quotation", "booking", "invoice"],
+  invoice: ["invoice", "quotation", "booking"] };
+
 /**
  * [from] names the place the number was just typed: it wins where two
- * places disagree. Empty never overwrites a number.
+ * places disagree. Empty never overwrites a number, and a number never goes
+ * to a place that names another hotel: a quotation changed to another hotel,
+ * or a hotel changed on the booking, has none until it is typed there.
  *
  * The numbers are compared and written in one transaction on fresh data:
  * only the confirmation numbers of the paired hotels are changed, so a
@@ -126,23 +134,23 @@ async function syncHcn(db, { quotation = "", booking = "", invoiceId = "",
     const nextHotels = allHotels.map((h) => ({ ...h }));
     const nextComps = comps.map((c) => ({ ...c }));
     const wrote = { invoice: 0, quotation: 0, booking: 0 };
-    hotelIdx.forEach((i, k) => {
-      const iv = clip((numberFact(items[i]) || {}).v);
-      const qv = paired ? clip(allHotels[priced[k]].confirmationNo) : "";
+    hotelIdx.forEach(({ at: i, hotel }, k) => {
       const ci = serviceOfLine(bk, number, i);
-      const bv = ci >= 0 ? clip(comps[ci].supplierRef) : "";
-      const order = from === "booking" ? [bv, qv, iv]
-        : from === "quotation" ? [qv, bv, iv] : [iv, qv, bv];
-      const hcn = order.find((v) => v) || "";
-      if (!hcn) return;
-      if (iv !== hcn) {
-        nextItems[i] = renumber(items[i], hcn); wrote.invoice += 1;
-      }
-      if (paired && qv !== hcn) {
-        nextHotels[priced[k]].confirmationNo = hcn; wrote.quotation += 1;
-      }
-      if (ci >= 0 && bv !== hcn) {
-        nextComps[ci].supplierRef = hcn; wrote.booking += 1;
+      const places = {
+        invoice: { hotel, v: clip((numberFact(items[i]) || {}).v),
+          put: (hcn) => { nextItems[i] = renumber(items[i], hcn); } },
+        quotation: paired && { hotel: allHotels[priced[k]].hotel,
+          v: clip(allHotels[priced[k]].confirmationNo),
+          put: (hcn) => { nextHotels[priced[k]].confirmationNo = hcn; } },
+        booking: ci >= 0 && { hotel: (comps[ci].fields || {}).hotelName,
+          v: clip(comps[ci].supplierRef),
+          put: (hcn) => { nextComps[ci].supplierRef = hcn; } } };
+      const order = (ORDER[from] || ORDER.invoice).filter((p) => places[p]);
+      for (const p of order) {
+        const said = order.find((o) => places[o].v &&
+          !otherHotel(places[o].hotel, places[p].hotel));
+        const hcn = said ? places[said].v : "";
+        if (hcn && hcn !== places[p].v) { places[p].put(hcn); wrote[p] += 1; }
       }
     });
     const changed = wrote.invoice + wrote.quotation + wrote.booking;

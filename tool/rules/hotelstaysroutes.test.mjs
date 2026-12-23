@@ -140,6 +140,42 @@ test('a confirmed quotation, and the same quotation changed', async (t) => {
   assert.equal(w.all('confirmedBookings').length, 1);
 });
 
+test('a confirmed quotation changed to another hotel: the first hotel’s number stays on no paper', async (t) => {
+  const { writeQuotation } = require('../../functions/quotation-native.js');
+  const Q = 'MFLY-HTL-2026-0004'; const now = new Date('2026-12-21T09:00:00.000Z');
+  const item = lines('a confirmed quotation').items[0];
+  const { w, call, stays, history } = await open(t);
+  const quoted = (hotel, confirmationNo) => writeQuotation(w.db, { number: Q, by: mail('sales'), now, quotation: { status: 'Sent',
+    typeCode: 'HTL', clientType: 'B2C', customer: { name: 'Adeel Sample' }, trip: { adults: 5, preparedBy: 'The sales login' }, pricing: { netTotalPkr: 308000 },
+    lines: { hotels: [{ hotel, city: 'Makkah', rateSar: 400, confirmationNo }] } } });
+  const line = (hotel, number) => JSON.parse(JSON.stringify(item).replaceAll('Sample Towers', hotel), (k, v) =>
+    (k === 'details' ? v.map((d) => (/HCN/.test(d.l) ? { ...d, v: number } : d)).filter((d) => d.v) : v));
+  await quoted('Sample Towers', 'HCN-1');
+  let r = await call('sales', '/admin/quotation-confirm', { number: Q,
+    invoice: { customerName: 'Adeel Sample', dept: 'hotels', items: [line('Sample Towers', 'HCN-1')], discountPkr: 0 } });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  const [{ id: bk }] = w.all('confirmedBookings'); const [{ id: inv }] = w.all('invoices');
+  const numbers = () => [w.at(`quotations/${Q}`).quotation.lines.hotels[0].confirmationNo || '',
+    (w.at(`invoices/${inv}`).items[0].details.find((d) => /HCN/.test(d.l)) || {}).v || '', stays(bk)[0].supplierRef];
+  assert.deepEqual(numbers(), ['HCN-1', 'HCN-1', 'HCN-1']);
+
+  await quoted('Sample Garden', '');
+  assert.deepEqual(numbers(), ['', 'HCN-1', 'HCN-1'], 'the invoice and the booking still name the first hotel');
+  r = await call('sales', '/admin/quotation-amend', { number: Q, reason: 'another hotel',
+    invoice: { items: [line('Sample Garden', '')], discountPkr: 0 } });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal(told(stays(bk)[0]).hotel, 'Sample Garden');
+  assert.deepEqual(numbers(), ['', '', ''], 'the board asks for the new hotel’s number');
+  assert.match(history(bk).at(-1).detail, /Confirmation no\. HCN-1 › none/);
+  await call('desk', '/admin/hcn-sync', { booking: bk });
+  assert.deepEqual(numbers(), ['', '', '']);
+
+  // The desk gets it and types it once: it stands on all three.
+  stays(bk)[0].supplierRef = 'GARDEN-5';
+  r = await call('desk', '/admin/hcn-sync', { booking: bk });
+  assert.deepEqual([r.status, numbers()], [200, ['GARDEN-5', 'GARDEN-5', 'GARDEN-5']]);
+});
+
 test('a confirmed quotation names the presser on the booking it makes, by the same path as every other route', async (t) => {
   // The call that makes the booking inside postSale carries the login; the
   // listener's own sync afterwards does too. Watched on the module the

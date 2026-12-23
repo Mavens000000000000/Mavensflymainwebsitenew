@@ -1395,3 +1395,45 @@ test('two equal rooms priced by age, the second family’s adults corrected in t
     }
   }
 });
+
+test('a confirmation number is its hotel’s and its guests’: it does not stay behind for others', () => {
+  const [towers, garden] = [hotelLine({ hcn: 'HCN-7' }), hotelLine({ hotel: 'Sample Garden' })];
+  for (const start of [desk, staffOf]) {
+    for (const saves of [[[garden]], ...(start === desk ? [[[], [garden]]] : [])]) { // in one save, in two
+      const d = start([towers]);
+      for (const s of saves) d.save(s);
+      assert.deepEqual(d.stays.map((c) => [told(c).hotel, told(c).hcn]), [['Sample Garden', '']]);
+      assert.deepEqual(d.last.plan.changes.filter((c) => c.field === 'hcn').map((c) => [c.from, c.to]), [['HCN-7', '']]);
+      assert.match(hs.timelineEntry({ number: N, plan: d.last.plan, by: 'x', at: 'y' }).detail, /Confirmation no\. HCN-7 › none/);
+      assert.equal(d.sync().changed, false, 'once');
+      d.save([hotelLine({ hotel: 'Sample Garden', hcn: 'G-1' })]);
+      assert.equal(told(d.stays[0]).hcn, 'G-1', 'its own number, when it comes');
+    }
+  }
+  // The guest left and another one is sold his room: the hotel has not confirmed him.
+  const d = desk([hotelLine({ guests: ['Adeel Sample'], hcn: 'H-A' })]);
+  d.save([]);
+  d.save([hotelLine({ guests: ['Bilal Example'] })]);
+  assert.deepEqual(d.stays.map((c) => [told(c).guests, told(c).hcn]), [['Bilal Example', '']]);
+});
+
+test('a confirmation number stays while the hotel does: the number left out, the name written longer, a guest in the house', () => {
+  const at = (name) => `Hotel · ${name}, Makkah · Quad · 10 Jan 2027 › 15 Jan 2027 · 5 nights × 1 room`;
+  const old = hotelLine({ hotel: 'Swiss Sample', hcn: 'HCN-7' });
+  for (const [why, now, want] of [
+    ['the number is left out', hotelLine({ hotel: 'Swiss Sample' }), 'HCN-7'],
+    ['the name typed with other small words', hotelLine({ hotel: 'The Swiss Sample Hotel Makkah' }), 'HCN-7'],
+    ['the new hotel with that number, as somebody typed it', hotelLine({ hotel: 'Sample Garden', hcn: 'HCN-7' }), 'HCN-7'],
+    // A description typed anew has lost its facts: a title never says a number.
+    ['a longer name in a retyped description', { title: at('Swiss Sample Al Maqam'), qty: 5, unitPkr: 30000 }, 'HCN-7'],
+    ['another hotel in a retyped description', { title: at('Sample Garden'), qty: 5, unitPkr: 30000 }, '']]) {
+    const d = desk([old]);
+    d.save([now]);
+    assert.deepEqual(d.stays.map((c) => told(c).hcn), [want], why);
+  }
+  // The guest is in the first hotel: the invoice's new hotel is only said, and the number is still his.
+  const d = desk([old]);
+  d.checkIn('inv1');
+  d.save([hotelLine({ hotel: 'Sample Garden' })]);
+  assert.deepEqual([told(d.stay('inv1')).hotel, told(d.stay('inv1')).hcn, d.link('inv1').says], ['Swiss Sample', 'HCN-7', { hotelName: 'Sample Garden' }]);
+});
