@@ -166,6 +166,13 @@ EntryNames _namesFrom(List<FinAccount> accounts, List<Party> parties) {
 /// nothing is shown; refused, the words in the box ([showEntryRefused]);
 /// else the confirm with every line, and the one write. True when the
 /// write landed.
+///
+/// [working] is called once the question is answered yes, before the
+/// write: the button that asked may say "Voiding…" from then until the
+/// write comes back, and nothing is voiding while the question stands.
+/// [confirmKey], when given, is the key of the confirm's yes button (the
+/// Posting Center's entry list keeps `entry-void-confirm`, which its test
+/// presses); without it the confirm is release 24's `confirmDialog`.
 Future<bool> voidEntry(
   BuildContext context,
   WidgetRef ref,
@@ -173,6 +180,8 @@ Future<bool> voidEntry(
   required List<FinTxn> ledger,
   required List<InvoiceDoc> invoices,
   String from = '',
+  void Function()? working,
+  Key? confirmKey,
 }) async {
   final found = await _resolved(
     context,
@@ -232,12 +241,15 @@ Future<bool> voidEntry(
     success: _voidedWords,
     lines: live,
     invoices: named,
+    working: working,
+    confirmKey: confirmKey,
   );
 }
 
 /// Approve, from the Register (R-4; P6): every pending live line of the
 /// entry in one write, or the refusal (a line a person voided, a closed
-/// month, nothing pending). True when the write landed.
+/// month, nothing pending). True when the write landed. [working] and
+/// [confirmKey] as on [voidEntry].
 Future<bool> approveEntry(
   BuildContext context,
   WidgetRef ref,
@@ -245,6 +257,8 @@ Future<bool> approveEntry(
   required List<FinTxn> ledger,
   required List<InvoiceDoc> invoices,
   String from = '',
+  void Function()? working,
+  Key? confirmKey,
 }) async {
   final entry = ledgerEntryOf(pressed, ledger, invoices);
   final books = await ref.read(entryActionReadsProvider).books();
@@ -260,6 +274,8 @@ Future<bool> approveEntry(
     plan,
     write: (go, writer) => writer.approve(go.lines, logAs: go.activity + from),
     success: _approvedWords,
+    working: working,
+    confirmKey: confirmKey,
   );
 }
 
@@ -268,7 +284,8 @@ Future<bool> approveEntry(
 /// Paid with them. Hidden ([EntryHidden]: the system took the line off, or
 /// it is the sale, tax or advance of a cancelled invoice): nothing is shown
 /// and false comes back, the window shows [unvoidHiddenReason] instead of
-/// the button. True when the write landed.
+/// the button. True when the write landed. [working] and [confirmKey] as
+/// on [voidEntry].
 Future<bool> unvoidEntry(
   BuildContext context,
   WidgetRef ref,
@@ -276,6 +293,8 @@ Future<bool> unvoidEntry(
   required List<FinTxn> ledger,
   required List<InvoiceDoc> invoices,
   String from = '',
+  void Function()? working,
+  Key? confirmKey,
 }) async {
   // What the rows alone decide (the system took the line off) needs no
   // read; the cancelled-invoice rule may need the invoice read first.
@@ -315,6 +334,8 @@ Future<bool> unvoidEntry(
     ),
     success: _unvoidedWords,
     lines: entry.personVoided,
+    working: working,
+    confirmKey: confirmKey,
   );
 }
 
@@ -701,7 +722,9 @@ bool _refundStands(LedgerEntry entry, List<FinTxn> ledger) {
 /// for a refusal, else the confirm and then [write] through the writer
 /// under `runGuarded` (a `StateError` from the writer is the sentence to
 /// show: nothing was written; a database denial says
-/// [EntryWords.denied]). True when the write landed.
+/// [EntryWords.denied]). True when the write landed. [working] is called
+/// once the question is answered yes; [confirmKey] keys the yes button
+/// ([_keyedConfirm]) when a screen's test needs it.
 Future<bool> _carryOut(
   BuildContext context,
   WidgetRef ref,
@@ -710,6 +733,8 @@ Future<bool> _carryOut(
   required String Function(EntryGo go) success,
   Iterable<FinTxn> lines = const [],
   Iterable<InvoiceDoc>? invoices,
+  void Function()? working,
+  Key? confirmKey,
 }) async {
   switch (plan) {
     case EntryHidden():
@@ -724,15 +749,18 @@ Future<bool> _carryOut(
       );
       return false;
     case EntryGo():
-      final ok = await confirmDialog(
-        context,
-        title: plan.title,
-        message: plan.message,
-        confirmLabel: plan.confirmLabel,
-        destructive: plan.destructive,
-        maxWidth: kEntryDialogWidth,
-      );
+      final ok = confirmKey == null
+          ? await confirmDialog(
+              context,
+              title: plan.title,
+              message: plan.message,
+              confirmLabel: plan.confirmLabel,
+              destructive: plan.destructive,
+              maxWidth: kEntryDialogWidth,
+            )
+          : await _keyedConfirm(context, plan, confirmKey);
       if (!ok || !context.mounted) return false;
+      working?.call();
       final writer = ref.read(ledgerEntryWriterProvider);
       return runGuarded(
         context,
@@ -741,6 +769,69 @@ Future<bool> _carryOut(
         success: success(plan),
       );
   }
+}
+
+/// Release 24's confirm with the yes button under [confirmKey]: the same
+/// shape as `confirmDialog` (its content scrolls, a long list of lines
+/// fits a phone), for the one screen whose test presses the button by key
+/// (the Posting Center's `entry-void-confirm`).
+Future<bool> _keyedConfirm(
+  BuildContext context,
+  EntryGo plan,
+  Key confirmKey,
+) async {
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(6),
+            decoration: BoxDecoration(
+              color: plan.destructive
+                  ? cc.error.withValues(alpha: .1)
+                  : cc.gold100,
+              borderRadius: BorderRadius.circular(AppRadius.xs),
+            ),
+            child: Icon(
+              plan.destructive
+                  ? Icons.warning_amber_outlined
+                  : Icons.help_outline,
+              size: 17,
+              color: plan.destructive ? cc.error : cc.gold600,
+            ),
+          ),
+          const SizedBox(width: AppSpace.sm),
+          Expanded(child: Text(plan.title)),
+        ],
+      ),
+      content: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: kEntryDialogWidth),
+        child: SingleChildScrollView(
+          child: Text(plan.message, style: AppType.body()),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context, false),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          key: confirmKey,
+          style: plan.destructive
+              ? FilledButton.styleFrom(backgroundColor: cc.error)
+              : FilledButton.styleFrom(
+                  backgroundColor: cc.ink800,
+                  foregroundColor: cc.onAccent,
+                ),
+          autofocus: !plan.destructive,
+          onPressed: () => Navigator.pop(context, true),
+          child: Text(plan.confirmLabel),
+        ),
+      ],
+    ),
+  );
+  return ok ?? false;
 }
 
 /// The posted card after a void: L-1's sentence for a receipt whose
