@@ -3,7 +3,7 @@
  * (22 December: the new import and the new prices were built on both sides at
  * once, each tested against a made-up other).
  *
- * fixtures/posting-wire.json is a conversation of two made-up days, step by
+ * fixtures/posting-wire.json is a conversation of three made-up days, step by
  * step: every request of the console's own windows and api classes, and what
  * the server answered.
  *
@@ -15,11 +15,16 @@
  *           given its rooms with the pencil, and posted
  *   ceo     the workbook of the approved picture: checked, an account chosen,
  *           refused because the rate of the day has moved, and posted
+ *   again   visas that come a second time, each asked about once and answered:
+ *           a fuller sheet of one that waits, a passport number typed with the
+ *           pencil and one with Edit that make a row somebody else's booking,
+ *           a traveller whose name is on another invoice already, and the
+ *           CEO's file with two that are posted without a day of travel
  *
  * This rig says the console's half to the server and holds every answer, and
  * the books at the end, against the file. test/posting_wire_test.dart holds
- * the console to the same file. So a name that one side changes alone turns
- * one of the two red.
+ * the console to the same file, test/posting_wire_again_test.dart to the third
+ * day. So a name that one side changes alone turns one of the two red.
  *
  *   NODE_PATH=$PWD/server/node_modules node tool/rules/postingwire.test.mjs
  *   … --write         the server answers otherwise on purpose: writes its
@@ -28,7 +33,8 @@
  *                     that port and writes both halves anew while
  *                     flutter test --dart-define=POSTING_WIRE=8123 \
  *                       test/posting_wire_test.dart
- *                     runs beside it
+ *                     runs beside it (or the test of the third day: only the
+ *                     days it plays are written)
  *
  * Every name, hotel, passport and amount is made up, and the CEO is
  * ceo@example.test in it.
@@ -38,7 +44,7 @@ import { createRequire } from 'node:module';
 import { CEO, HOTEL_DESK, serveWire, wireWorld } from './posting-wire.mjs';
 
 const FILE = new URL('./fixtures/posting-wire.json', import.meta.url);
-const ABOUT = 'What the console and the server said to each other on two made-up days, step by step. Written by tool/rules/postingwire.test.mjs, which says how; read by it and by test/posting_wire_test.dart. What was said before to the letter stands once: { "sameAs": "16/answer/rows/0" } is that part of step 16.';
+const ABOUT = 'What the console and the server said to each other on three made-up days, step by step. Written by tool/rules/postingwire.test.mjs, which says how; read by it and by test/posting_wire_test.dart. What was said before to the letter stands once: { "sameAs": "16/answer/rows/0" } is that part of step 16.';
 
 // ── The file ───────────────────────────────────────────────────────────
 
@@ -134,10 +140,13 @@ const docs = (w, col) => [...w.db.store].filter(([k]) => k.startsWith(`${col}/`)
 const cents = (n) => Math.round(n * 100) / 100;
 const sum = (list) => cents(list.reduce((a, n) => a + n, 0));
 const total = (inv) => sum(inv.items.map((i) => i.qty * i.unitPkr));
-/** What does not agree between the invoices, the ledger, the rows and the bills of [w]; "" when all does. */
-function off(w) {
+/**
+ * What does not agree between the invoices, the ledger, the rows and the bills of [w]; "" when all does. [typed]: the
+ * invoices somebody wrote in the editor. Their sale entry comes from a route that is no part of this.
+ */
+function off(w, typed = []) {
   const fin = docs(w, 'finTxns'), rows = docs(w, 'postingRows');
-  for (const inv of docs(w, 'invoices')) {
+  for (const inv of docs(w, 'invoices').filter((i) => !typed.includes(i.number))) {
     const sale = fin.find((t) => t.id === `sale_${inv.number}`) || {};
     const mine = rows.filter((r) => (r.posting || {}).invoice === inv.number);
     const bills = fin.filter((t) => t.voucher === 'bill' && t.invoiceId === inv.number && !t.voided);
@@ -179,6 +188,21 @@ console.log('\nthe books, worked out by hand');
   check('ceo: four invoices at the new rate, beside the one the team had posted', same(books(w), [['0001', 'Test Tours One', 1, 289520, 0, 0], ['0002', 'Test Tours One', 8, 7 * stay + 3800 * 78, 8, 8 * bed],
     ['0003', 'Test Travels Two', 2, 2 * stay, 2, 2 * bed], ['0004', 'Test Tours One', 20, 900000, 20, 700000], ['0005', 'Test Travels Two', 10, 450000, 10, 350000]]), books(w));
   check('ceo: his choice for "Demo Travels" is remembered as his', memory(w, 'agents').some((m) => same(m, ['demo travels', 'AG9', true])), memory(w, 'agents'));
+}
+
+{
+  const w = worlds.again;
+  const typed = ['MF-INV-20261222-0901', 'MF-INV-20261222-0902'];
+  check('again: invoice, ledger, row and bill are one figure', !off(w, typed), off(w, typed));
+  // Two, Four and Five at 45,000, One at 46,000; then Five a second time at 47,000 and Seven at 48,000. Three is billed
+  // by the sales people, the one of his name to a customer. Six was never priced.
+  check('again: five invoices, and nobody is billed twice for one booking', same(books(w), [['0001', 'Test Agent One', 3, 135000, 1, 35000],
+    ['0002', 'Test Agent One', 1, 46000, 0, 0], ['0003', 'Test Agent One', 2, 95000, 0, 0], ['0901', 'Test Customer', 1, 44000, 0, 0], ['0902', 'Test Agent Two', 1, 45500, 0, 0]]), books(w));
+  const rows = docs(w, 'postingRows').map((r) => [r.fields.name.split(' ').pop(), r.fields.passportNumber.slice(-1), r.posting ? r.posting.invoice.slice(-4) : '',
+    r.fields.travelDate, r.fields.returnDate, (r.history || []).map((h) => h.byName).join()].join(' ')).sort();
+  check('again: eight rows, each with the days and the answer that was given of it', same(rows, ['Five 5 0001   ', 'Five 5 0003 2027-01-10 2027-01-24 CEO', 'Four 4 0001   CEO',
+    'One 1 0002 2027-01-10 2027-01-25 Test Visa Desk', 'Seven 7 0003 2027-01-10 2027-01-24 ', 'Six 1  2027-01-10 2027-01-24 Test Visa Desk',
+    'Three 3 0902 2027-01-10 2027-01-24 Test Sales', 'Two 3 0001 2027-01-10 2027-01-24 Test Accounts']), rows);
 }
 
 // The file is read by anyone: nobody in it is real, and no login but ours is in it.

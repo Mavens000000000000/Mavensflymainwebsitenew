@@ -63,6 +63,8 @@ const WORLDS = {
         chosen('demo visa services', 'VN9', 'Test Vendor Two', CEO, 'CEO', '2026-12-20T08:00:00.000Z', true)],
     });
   },
+  /** A day on which the same bookings come a second time. */
+  again: (w) => WORLDS.clerks(w),
 };
 
 /**
