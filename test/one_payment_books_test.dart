@@ -113,6 +113,25 @@ void main() {
     expect((r.debit, r.credit, r.closing), (200000, 0, 200000));
   });
 
+  test('the owner\'s own figures: 15,252 and 110,880 and 73,868 are the one '
+      'deposit of Rs 200,000', () async {
+    await seedExample(first: 15252);
+    await payExample(on: {kNoorA: 15252, kNoorB: 110880, kNoorC: 73868});
+    for (final (account, side) in [('bank', 200000), ('ar', -200000)]) {
+      final last = buildLedger(
+        txns: txns(),
+        accounts: _accounts,
+        accountId: account,
+      ).lines.last;
+      expect(last.debit - last.credit, side);
+      expect(
+        [for (final t in last.row.txns) t.amountPkr],
+        [15252, 110880, 73868],
+      );
+    }
+    expect(bank(), 200000);
+  });
+
   test('the agent\'s ledger: three invoices, one payment, Rs 16,130 left', () {
     final r = buildPartyLedger(txns: txns(), party: alNoor);
     expect(
@@ -156,6 +175,7 @@ void main() {
       '73870',
       kNoorPaid,
       '554821',
+      kNoorB,
       kNoorB.replaceFirst('INV', 'RCP'),
       'al noor',
       'kamran',
@@ -490,7 +510,7 @@ void main() {
         await t.tapAt(t.getTopLeft(_line(0)) + const Offset(30, 12));
         await settle(t);
         final window = wordsOf(t, key('payment-entry-dialog'));
-        expect(window, startsWith('Payment $kNoorPaid'));
+        expect(window, startsWith('Payment | $kNoorPaid'));
         expect(window, contains('Rs 200,000'));
         await press(t, find.text('Close').last);
       });

@@ -162,7 +162,10 @@ void main() {
         final i = _recent().indexWhere((e) => e.ref == kNoorPaid);
         await t.tap(_key('$press$i'));
         await settle(t);
-        expect(find.text('Payment $kNoorPaid'), findsOneWidget);
+        expect(
+          wordsOf(t, _key('payment-entry-dialog')),
+          startsWith('Payment | $kNoorPaid'),
+        );
         expect(
           find.descendant(
             of: _key('payment-entry-dialog'),
@@ -185,7 +188,7 @@ void main() {
       await _open(t, laptop);
       await t.tap(_key('payment-tag-$kNoorB'));
       await settle(t);
-      expect(find.text('Payment $kNoorPaid'), findsNothing);
+      expect(_key('payment-entry-dialog'), findsNothing);
       expect(
         find.descendant(
           of: find.byType(AlertDialog),

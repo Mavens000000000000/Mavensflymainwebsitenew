@@ -179,8 +179,7 @@ void main() {
         await t.tapAt(t.getTopLeft(key('bank-move-0')) + const Offset(24, 14));
         await settle(t);
         final window = wordsOf(t, key('payment-entry-dialog'));
-        expect(window, startsWith('Payment'));
-        expect(window, contains(kNoorPaid));
+        expect(window, startsWith('Payment | $kNoorPaid'));
         expect(window, contains('Rs 200,000'));
       });
     });
