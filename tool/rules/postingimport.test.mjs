@@ -462,6 +462,9 @@ console.log('\n2. the same row is the same row');
   check('put right, it is saved with everything else that was typed', good.status === 200 && same(good.errors, []) && same([now.fields.city, now.fields.checkOut, now.fields.rooms, now.agentId, now.state], ['Madinah', '2027-01-15', 3, 'AG1', 'imported']), JSON.stringify([good, now]));
   const aside = await save(3, { checkIn: '' , name: '' });
   check('a row that was set aside stays set aside', aside.status === 400 && aside.error === 'Guest name is missing. Nothing was saved.' && w.rows().find((x) => x.fields.name === 'Traveller 3').state === 'rejected', JSON.stringify(aside));
+  const came = (await w.call(HOTEL_DESK, '/admin/posting/import', { service: 'hotel', source: 'again.xlsx', dryRun: true, table: [HEAD, ...[2, 3].map((n) => [`Traveller ${n}`, 'Sample Tower Makkah', 'Makkah', '2027-01-10', '2027-01-14', '2']),
+    ['Traveller 4', 'Sample Tower Makkah', 'Makkah', 'soon', '2027-01-14', '2']] })).body.rows.map((r) => r.already);
+  check('the same sheet again says of each how it stands: there, set aside, or failed', same(came, ['Already imported.', 'Already imported, and set aside.', 'Already imported, and still failed.']), JSON.stringify(came));
   const step = await save(4, { checkIn: '2027-01-20' }), half = w.rows().find((x) => x.fields.name === 'Traveller 4');
   check('one that failed is put right step by step: what is right by now stays, and what is still wrong is said', step.status === 200 && same(step.errors, ['Check-out is before check-in.']) && half.state === 'failed' && half.fields.checkIn === '2027-01-20' && half.agentId === '', JSON.stringify([step, half]));
   const last = await save(4, { checkOut: '2027-01-24' });

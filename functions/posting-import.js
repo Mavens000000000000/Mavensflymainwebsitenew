@@ -581,7 +581,8 @@ function importRows({ service, sheet, docs, accounts, agencies, who, at,
   const there = (row) => (posted(row)
     ? `Already imported and posted (${row.posting.invoice}).`
     : row.state === "imported" ? "Already imported."
-      : "Already imported, and still failed.");
+      : `Already imported, and ${row.state === "rejected" ? "set aside"
+        : "still failed"}.`);
   for (const r of sheet.rows) {
     const errors = [...r.errors];
     if (r.duplicate) errors.push("This row is in the file twice.");
