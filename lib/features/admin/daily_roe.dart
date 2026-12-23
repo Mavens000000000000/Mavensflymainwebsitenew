@@ -15,6 +15,7 @@ import '../../core/utils/app_messenger.dart';
 import '../../core/utils/export/csv_download_stub.dart'
     if (dart.library.js_interop) '../../core/utils/export/csv_download_web.dart';
 import '../../data/fx_api.dart';
+import 'quotation/quotation_detail.dart' show pkStamp;
 
 Future<void> showDailyRoe(BuildContext context) => showDialog<void>(
     context: context, builder: (_) => const DailyRoeDialog());
@@ -155,9 +156,7 @@ class _RoeState extends ConsumerState<DailyRoeDialog> {
   Text _c(String t) =>
       Text(t, style: AppType.bodySmall(color: cc.textPrimary));
 
-  String _when(String iso) => iso.length >= 16
-      ? '${iso.substring(0, 10)} ${iso.substring(11, 16)}'
-      : iso;
+  String _when(String iso) => pkStamp(iso);
 
   Widget _rates(FxOverview o) {
     final rows = [

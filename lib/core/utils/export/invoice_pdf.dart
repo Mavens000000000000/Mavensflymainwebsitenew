@@ -21,6 +21,19 @@ import 'pdf_deliver.dart';
 final _money = MoneyFormat();
 final _date = DateFormat('d MMMM y');
 
+/// A receipt's foreign total as its line writes it: the decimals the
+/// amount was kept with, up to four, and never fewer than two. `200` is
+/// `200.00`, `276.44` stays, and `177.7146` is not cut to `177.71` beside
+/// a line that says `177.7146`.
+String fxTotalText(num v) {
+  var s = v.toStringAsFixed(4);
+  final dot = s.indexOf('.');
+  while (s.endsWith('0') && s.length - dot - 1 > 2) {
+    s = s.substring(0, s.length - 1);
+  }
+  return s;
+}
+
 const _band = PdfColor.fromInt(0xFFE8F2FC);
 
 /// Branded A4 invoice/receipt → browser print & save-as-PDF dialog.
@@ -355,6 +368,15 @@ Future<Uint8List> buildInvoicePdfBytes(
                   'Date: ${_date.format(doc.createdAt ?? DateTime.now())}',
                   style: const pw.TextStyle(fontSize: 9.5),
                 ),
+                // The day the money came in, which a correction can move;
+                // the date of issue above stays what it was. Without this
+                // line a receipt recorded late, or corrected to another day,
+                // printed only the day it was typed.
+                if (isReceipt && doc.paidAt != null)
+                  pw.Text(
+                    'Received on: ${_date.format(doc.paidAt!)}',
+                    style: const pw.TextStyle(fontSize: 9.5),
+                  ),
                 pw.Text(
                   'Department: ${Department.byId(doc.dept).label}',
                   style: const pw.TextStyle(fontSize: 9.5),
@@ -615,7 +637,12 @@ Future<Uint8List> buildInvoicePdfBytes(
                             pw.Align(
                               alignment: pw.Alignment.centerRight,
                               child: pw.Text(
-                                '${doc.currency} ${_money.format(doc.totalFx)} '
+                                // A receipt's line carries the dollars as
+                                // they were kept (up to four decimals, as
+                                // amountInCurrency gives them); the total
+                                // under it shows the same figure, not a
+                                // second one rounded to two.
+                                '${doc.currency} ${isReceipt ? fxTotalText(doc.totalFx) : _money.format(doc.totalFx)} '
                                 'at 1 ${doc.currency} = PKR ${doc.fxRate}',
                                 style: const pw.TextStyle(
                                   fontSize: 8.5,

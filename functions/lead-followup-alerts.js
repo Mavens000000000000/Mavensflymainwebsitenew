@@ -195,7 +195,9 @@ function leadView(collection, data) {
     phone: str(m.phone),
     service,
     dept,
-    assignedTo: str(m.assignedTo),
+    // A lead somebody typed in or claimed is his: handledBy says so, also
+    // on the leads of before assignedTo was written.
+    assignedTo: str(m.assignedTo) || str(m.handledBy),
     open: statusId !== "won" && statusId !== "lost",
   };
 }

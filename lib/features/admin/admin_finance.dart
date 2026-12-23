@@ -15,6 +15,7 @@ import 'package:intl/intl.dart';
 import '../../core/design/console_palette.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
+import '../../core/utils/app_messenger.dart' show showRootSnack;
 import '../../core/utils/export/csv_import.dart';
 import '../../core/utils/format.dart';
 import '../../core/utils/export/exporter.dart';
@@ -26,14 +27,18 @@ import '../../data/invoice_service_lines.dart'
         isTransportLine;
 import '../../data/invoice_costs.dart'
     show
+        costEntryWords,
         costLineIndexOf,
         costLineIndexesOf,
-        costStatementDetails,
-        costWorkingWords,
+        enteredCostWorking,
         kCostServices,
         linkedInvoiceOf,
         perPersonCostWords,
-        perVehicleCostWords;
+        perVehicleCostWords,
+        saysOurPrice,
+        staffCostDetails,
+        withoutOurRate;
+import '../../data/cost_steps.dart' show costBillRef;
 import '../../data/doc_numbers.dart';
 import '../../data/document_vault.dart';
 import 'documents/document_widgets.dart';
@@ -46,6 +51,7 @@ import '../../data/models/cms_models.dart';
 import '../../data/models/permissions.dart' show StaffRole;
 import '../../data/models/finance_models.dart';
 import 'admin_invoices.dart' show invoiceCategoryLabel, showInvoiceEditor;
+import 'excess_allocation_dialog.dart' show refuseIfApplied;
 import 'receipt_edit_dialog.dart' show showReceiptEditor;
 import 'admin_providers.dart';
 import 'vendor_spend_report.dart';
@@ -57,6 +63,7 @@ import '../../data/service_posting.dart' show kVendorLocations;
 import 'widgets/admin_responsive.dart';
 import 'widgets/admin_ui.dart';
 import 'widgets/entry_shell.dart';
+import 'widgets/file_viewer.dart' show noPicture;
 import 'widgets/console_components.dart';
 import 'widgets/console_hero.dart';
 import '../../core/utils/export/report_pdf.dart';
@@ -65,6 +72,7 @@ import 'widgets/account_picker.dart';
 import 'widgets/pdf_menu_button.dart';
 import 'widgets/posting_ui.dart';
 import 'widgets/voucher_pdf_button.dart';
+import 'cost_register.dart';
 import 'invoice_costs_dialog.dart' show canAllocateCosts, showInvoiceCosts;
 
 /// Accounts department: full travel-agency accounting — chart of
@@ -301,6 +309,7 @@ class BankCashScreen extends ConsumerWidget {
                     'Pay out',
                     () => showDialog<void>(
                         context: context,
+                        barrierDismissible: false,
                         builder: (_) =>
                             const _VoucherDialog(type: VoucherType.payment))),
                 heroButton(
@@ -309,6 +318,7 @@ class BankCashScreen extends ConsumerWidget {
                     'Transfer',
                     () => showDialog<void>(
                         context: context,
+                        barrierDismissible: false,
                         builder: (_) =>
                             const _VoucherDialog(type: VoucherType.transfer))),
               ]),
@@ -880,9 +890,12 @@ class _OverviewTab extends ConsumerWidget {
   Widget _row(String label, String value) => Padding(
         padding: const EdgeInsets.symmetric(vertical: AppSpace.xs),
         child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(label, style: AppType.bodySmall()),
+            // The name wraps and the figure keeps its width: a long
+            // bank account name pushed its balance off a 360 px phone.
+            Expanded(child: Text(label, style: AppType.bodySmall())),
+            const SizedBox(width: AppSpace.sm),
             Text(value,
                 style: AppType.h3().copyWith(fontSize: 14,
                     fontFeatures: const [
@@ -1001,7 +1014,7 @@ class _VouchersTabState extends ConsumerState<_VouchersTab> {
               t.description.toLowerCase().contains(q) ||
               (partyById[t.partyId]?.name.toLowerCase().contains(q) ??
                   false) ||
-              '${t.amountPkr}'.contains(q))
+              amountMatches(t.amountPkr, q))
           .toList();
     }
 
@@ -1147,8 +1160,8 @@ class _VouchersTabState extends ConsumerState<_VouchersTab> {
                     ? const EmptyState.noneExist(
                         icon: Icons.receipt_long_outlined,
                         title: 'No vouchers yet',
-                        message: 'Use "New Voucher" to record sales, '
-                            'receipts, bills, payments and expenses.',
+                        message: 'Use "New Voucher" to record receipts, '
+                            'bills, payments and expenses.',
                       )
                     : const EmptyState.noMatch())
                 : LayoutBuilder(builder: (context, box) {
@@ -1261,7 +1274,11 @@ class _VouchersTabState extends ConsumerState<_VouchersTab> {
           _n.format(t.amountPkr),
           t.dept ?? '',
           t.description,
-          t.voided ? 'VOID' : '',
+          t.voided
+              ? 'VOID'
+              : t.approved
+                  ? ''
+                  : 'AWAITING APPROVAL',
         ]
     ];
     return csv
@@ -1350,7 +1367,10 @@ Future<void> _viewAttachment(BuildContext context, FinTxn txn) async {
         const Divider(height: 1),
         if (isImage && bytes != null)
           Flexible(
-              child: InteractiveViewer(child: Image.memory(bytes)))
+              child: InteractiveViewer(
+                  child: Image.memory(bytes,
+                      errorBuilder:
+                          noPicture(name: txn.attachmentName, bytes: bytes))))
         else
           Padding(
             padding: const EdgeInsets.all(AppSpace.md),
@@ -1418,6 +1438,10 @@ Color _voucherColor(VoucherType t) => switch (t) {
       VoucherType.journal => cc.textTertiary,
     };
 
+// The party's name has the width these columns leave it: 58 px more for
+// Voucher # and Type cut "ZZ Makkah Towers Hotel" on a 1280 px laptop and
+// gained nothing. A cost reference (`MF-INV-20261218-0001-COST-1`) folds in
+// either width, and the type's tag fits itself to its column.
 const kVoucherCols = [
   LedgerCol('Date', width: 88),
   LedgerCol('Voucher #', width: 184),
@@ -1562,64 +1586,28 @@ class _VoucherTile extends ConsumerWidget {
               !txn.voided &&
               ref.watch(finPermsProvider).can('approve'))
             IconButton(
+              key: ValueKey('voucher-approve-${txn.id}'),
               iconSize: 18,
               tooltip: 'Approve entry',
               // Confirmed, then awaited through runGuarded: the old
               // fire-and-forget write gave no feedback either way —
               // a denial was invisible and the badge just stayed
               // (audit H-8), and approval is an irreversible post
-              // that never asked (M-2).
-              onPressed: () async {
-                final sure = await confirmDialog(context,
-                    title: 'Approve voucher ${txn.refNo}?',
-                    message:
-                        '${txn.voucher.label} of ${_rs(txn.amountPkr)} '
-                        'will count in balances and reports.',
-                    confirmLabel: 'Approve',
-                    destructive: false);
-                if (!sure || !context.mounted) return;
-                await runGuarded(
-                    context,
-                    () => ref.read(adminRepoProvider).saveDoc(
-                        'finTxns', txn.id, {'approved': true},
-                        logAs: 'Voucher ${txn.refNo} approved'),
-                    success: 'Voucher ${txn.refNo} approved.');
-              },
+              // that never asked (M-2). Every line of a journal goes
+              // together (22 Dec): this row alone left one leg live
+              // and the other pending.
+              onPressed: () => _approveVoucherEntry(context, ref, txn),
               icon: Icon(Icons.task_alt, color: cc.success),
             ),
           if (!txn.voided && ref.watch(finPermsProvider).can('void'))
             IconButton(
+              key: ValueKey('voucher-void-${txn.id}'),
               iconSize: 16,
               tooltip: 'Void voucher (kept for audit)',
-              onPressed: () => showDialog<void>(
-                context: context,
-                builder: (context) => AlertDialog(
-                  title: const Text('Void this voucher?'),
-                  content: Text(
-                      '${txn.voucher.label} of ${_rs(txn.amountPkr)} will '
-                      'be excluded from all balances and reports, but '
-                      'stays visible for the audit trail.'),
-                  actions: [
-                    TextButton(
-                        onPressed: () => Navigator.pop(context),
-                        child: const Text('Cancel')),
-                    FilledButton(
-                      onPressed: () async {
-                        final voided = await runGuarded(
-                            context,
-                            () => ref.read(adminRepoProvider).saveDoc(
-                                'finTxns', txn.id, {'voided': true},
-                                logAs: 'Voucher ${txn.refNo} voided'),
-                            success: 'Voucher ${txn.refNo} voided.');
-                        if (voided && context.mounted) {
-                          Navigator.pop(context);
-                        }
-                      },
-                      child: const Text('Void'),
-                    ),
-                  ],
-                ),
-              ),
+              // The same whole-entry void as the entry window's (22 Dec):
+              // the row's own dialog wrote this row alone, half-voiding a
+              // journal of two lines.
+              onPressed: () => _setVoucherVoided(context, ref, txn, true),
               icon: Icon(Icons.block, color: cc.error),
             ),
     ];
@@ -1636,12 +1624,20 @@ class _VoucherTile extends ConsumerWidget {
         onTap: () => showVoucherDetail(context, txn),
         cells: [
           cell(_d(txn.date), c: cc.textPrimary),
+          // A cost reference (`…-0001-COST-1`) is longer than the
+          // column: it folds onto a second line, and with large text a
+          // third, instead of ending in an ellipsis.
           Text(txn.refNo,
-              maxLines: 1,
+              maxLines: 3,
               overflow: TextOverflow.ellipsis,
               style: moneyStyle(
                   color: cc.textSecondary, size: 12, weight: FontWeight.w500)),
-          TypeTag(txn.voucher.label, color),
+          // Whole at every text size: "CUSTOMER RECEIPT" shrinks to the
+          // column, a hair at the normal size.
+          FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: TypeTag(txn.voucher.label, color)),
           Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
@@ -1661,11 +1657,17 @@ class _VoucherTile extends ConsumerWidget {
               ]),
           if (!compact) cell(debit, lines: 2),
           if (!compact) cell(credit, lines: 2),
-          Text(_n.format(txn.amountPkr),
-              style: moneyStyle(
-                      color: txn.voided ? cc.textTertiary : cc.textPrimary,
-                      weight: FontWeight.w700)
-                  .copyWith(decoration: strike)),
+          // One line at every size: "12,345,678.5" with a "0" under it is
+          // no amount.
+          FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerRight,
+              child: Text(_n.format(txn.amountPkr),
+                  style: moneyStyle(
+                          color:
+                              txn.voided ? cc.textTertiary : cc.textPrimary,
+                          weight: FontWeight.w700)
+                      .copyWith(decoration: strike))),
           txn.voided
               ? const StatusChip.cancelled('VOID')
               : txn.approved
@@ -1700,9 +1702,15 @@ class _VoucherTile extends ConsumerWidget {
             Padding(
               padding: const EdgeInsets.only(right: 8),
               child: Row(children: [
-                Flexible(child: TypeTag(txn.voucher.label, color)),
+                // Flexible beside a Spacer shared the free width in
+                // halves, so "CUSTOMER RECEIPT" was cut to "CUSTOMER
+                // RECE…" on a phone: the tag has the line, the
+                // amount keeps its width.
+                Expanded(
+                    child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: TypeTag(txn.voucher.label, color))),
                 const SizedBox(width: 8),
-                const Spacer(),
                 Text(_rs(txn.amountPkr),
                     softWrap: false,
                     style: AppType.h3().copyWith(
@@ -1722,8 +1730,7 @@ class _VoucherTile extends ConsumerWidget {
                   if (partyName == null && txn.description.isEmpty)
                     '$debit ‹ $credit',
                 ].join(' · '),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
+                // A narration is read whole on the card, however long.
                 style:
                     AppType.h3().copyWith(fontSize: 14, decoration: strike),
               ),
@@ -1805,18 +1812,22 @@ class _VoucherTile extends ConsumerWidget {
 /// Owner, 21 Dec: click / (i) on any voucher opens the whole entry —
 /// debit account, credit account, the proper double entry, every
 /// entered detail, Edit, and Un-void when the entry was voided.
-void showVoucherDetail(BuildContext context, FinTxn txn) {
-  showDialog<void>(
-    context: context,
-    builder: (_) => _VoucherDetailDialog(txn: txn),
-  );
-}
+Future<void> showVoucherDetail(BuildContext context, FinTxn txn) =>
+    showDialog<void>(
+      context: context,
+      builder: (_) => _VoucherDetailDialog(txn: txn),
+    );
 
 /// The same entry actions from any list (Recent 10 entries, owner
 /// 22 Dec): edit on its own document where it has one, void with
 /// confirm, print the voucher. Role checks stay with the caller
 /// showing the buttons, exactly as inside the popup.
-void editVoucherEntry(BuildContext context, WidgetRef ref, FinTxn txn) {
+///
+/// True when the edit ended in a void: a journal of several lines is
+/// refused, and that box offers to void it (the caller may then close
+/// its own window).
+Future<bool> editVoucherEntry(
+    BuildContext context, WidgetRef ref, FinTxn txn) {
   final docs = ref.read(invoicesProvider).value ?? const <InvoiceDoc>[];
   final doc = linkedInvoiceOf(txn, docs) ??
       docs.where((x) => x.number == txn.refNo).firstOrNull;
@@ -1826,11 +1837,14 @@ void editVoucherEntry(BuildContext context, WidgetRef ref, FinTxn txn) {
     showInvoiceEditor(context, ProviderScope.containerOf(context),
         existing: doc, partyType: doc.partyType);
   } else {
-    _editVoucherEntry(context, ref, txn);
+    return _editVoucherEntry(context, ref, txn);
   }
+  return Future.value(false);
 }
 
-void voidVoucherEntry(BuildContext context, WidgetRef ref, FinTxn txn) =>
+/// True when the void landed (the caller may then close its own window).
+Future<bool> voidVoucherEntry(
+        BuildContext context, WidgetRef ref, FinTxn txn) =>
     _setVoucherVoided(context, ref, txn, true);
 
 void printVoucherEntry(BuildContext context, WidgetRef ref, FinTxn txn) {
@@ -1904,6 +1918,18 @@ class _VoucherDetailDialog extends ConsumerWidget {
     final d = DateFormat('d MMM yyyy');
     String accName(String id) => accounts[id]?.name ?? id;
     final color = _voucherColor(t.voucher);
+    // On a phone (22 Dec) the type tag, the status chip and the cross left
+    // the title a column 40 px wide, which wrapped letter by letter and
+    // left the table no height; the two 130 px amount columns overflowed
+    // the window. There the tags go under the title and each line carries
+    // its one amount under its account. Up to 560 px, not only on a phone:
+    // at 480 the two amount columns left the account 18 px.
+    final phone = MediaQuery.sizeOf(context).width < 560;
+    final statusChip = t.voided
+        ? const StatusChip.cancelled('VOID')
+        : t.approved
+            ? const StatusChip.confirmed('POSTED')
+            : const StatusChip.followUp('PENDING');
 
     Widget section(String title) => Padding(
           padding: const EdgeInsets.only(top: 16, bottom: 6),
@@ -1915,6 +1941,13 @@ class _VoucherDetailDialog extends ConsumerWidget {
     // The proper double entry: one debit line, one credit line,
     // amounts in their own columns, totals equal.
     Widget entryTable() {
+      final amountStyle =
+          moneyStyle(color: cc.textPrimary, weight: FontWeight.w700);
+      Widget amountCell(String text, {TextStyle? style}) => SizedBox(
+            width: 130,
+            child: Text(text,
+                textAlign: TextAlign.right, style: style ?? amountStyle),
+          );
       Widget line(String side, String account, String? sub,
               {required bool debit}) =>
           Padding(
@@ -1950,24 +1983,26 @@ class _VoucherDetailDialog extends ConsumerWidget {
                             style: AppType.bodySmall(
                                     color: cc.textSecondary)
                                 .copyWith(fontSize: 12)),
+                      // One amount per line on a phone, under its account.
+                      if (phone)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 2),
+                          child: Text(
+                              '${debit ? 'Debit' : 'Credit'} PKR '
+                              '${_n.format(t.amountPkr)}',
+                              style: amountStyle),
+                        ),
                     ]),
               ),
-              SizedBox(
-                width: 130,
-                child: Text(debit ? _n.format(t.amountPkr) : '—',
-                    textAlign: TextAlign.right,
-                    style: moneyStyle(
-                        color: cc.textPrimary, weight: FontWeight.w700)),
-              ),
-              SizedBox(
-                width: 130,
-                child: Text(debit ? '—' : _n.format(t.amountPkr),
-                    textAlign: TextAlign.right,
-                    style: moneyStyle(
-                        color: cc.textPrimary, weight: FontWeight.w700)),
-              ),
+              if (!phone) ...[
+                amountCell(debit ? _n.format(t.amountPkr) : '—'),
+                amountCell(debit ? '—' : _n.format(t.amountPkr)),
+              ],
             ]),
           );
+      final headStyle =
+          AppType.eyebrow(color: cc.textTertiary).copyWith(fontSize: 10.5);
+      final totalStyle = moneyStyle(color: cc.ink800, weight: FontWeight.w800);
       return Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
         decoration: BoxDecoration(
@@ -1980,22 +2015,11 @@ class _VoucherDetailDialog extends ConsumerWidget {
             padding: const EdgeInsets.only(top: 8, bottom: 2),
             child: Row(children: [
               const SizedBox(width: 44),
-              Expanded(
-                  child: Text('ACCOUNT',
-                      style: AppType.eyebrow(color: cc.textTertiary)
-                          .copyWith(fontSize: 10.5))),
-              SizedBox(
-                  width: 130,
-                  child: Text('DEBIT (PKR)',
-                      textAlign: TextAlign.right,
-                      style: AppType.eyebrow(color: cc.textTertiary)
-                          .copyWith(fontSize: 10.5))),
-              SizedBox(
-                  width: 130,
-                  child: Text('CREDIT (PKR)',
-                      textAlign: TextAlign.right,
-                      style: AppType.eyebrow(color: cc.textTertiary)
-                          .copyWith(fontSize: 10.5))),
+              Expanded(child: Text('ACCOUNT', style: headStyle)),
+              if (!phone) ...[
+                amountCell('DEBIT (PKR)', style: headStyle),
+                amountCell('CREDIT (PKR)', style: headStyle),
+              ],
             ]),
           ),
           const Divider(height: 1),
@@ -2015,54 +2039,75 @@ class _VoucherDetailDialog extends ConsumerWidget {
                   child: Text('Total — entry balances',
                       style: AppType.bodySmall(color: cc.textSecondary)
                           .copyWith(fontWeight: FontWeight.w700))),
-              SizedBox(
-                  width: 130,
-                  child: Text(_n.format(t.amountPkr),
-                      textAlign: TextAlign.right,
-                      style: moneyStyle(
-                          color: cc.ink800, weight: FontWeight.w800))),
-              SizedBox(
-                  width: 130,
-                  child: Text(_n.format(t.amountPkr),
-                      textAlign: TextAlign.right,
-                      style: moneyStyle(
-                          color: cc.ink800, weight: FontWeight.w800))),
+              if (phone)
+                Text('PKR ${_n.format(t.amountPkr)}', style: totalStyle)
+              else ...[
+                amountCell(_n.format(t.amountPkr), style: totalStyle),
+                amountCell(_n.format(t.amountPkr), style: totalStyle),
+              ],
             ]),
           ),
         ]),
       );
     }
 
+    // On a phone the reference stands on its own line, so it is never
+    // broken mid-token ("MF-IN / V-2026…") beside the voucher type.
+    final heading = Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (phone) ...[
+            Text(t.voucher.label, style: AppType.h2Page()),
+            Text(t.refNo,
+                key: const ValueKey('voucher-detail-ref'),
+                style: AppType.h3().copyWith(fontSize: 15)),
+          ] else
+            Text('${t.voucher.label} · ${t.refNo}', style: AppType.h2Page()),
+          Text(
+              '${d.format(t.date)}'
+              '${party == null ? '' : '  ·  ${party.name}'}'
+              '${canEdit ? '' : '  ·  View only'}',
+              style: AppType.bodySmall(color: cc.textSecondary)),
+        ]);
+    final tags = <Widget>[TypeTag(t.voucher.label, color), statusChip];
+    final closeButton = IconButton(
+      tooltip: 'Close',
+      icon: const Icon(Icons.close),
+      onPressed: () => Navigator.pop(context),
+    );
+    // On a phone the two tags beside the heading squeezed it to a
+    // sliver that wrapped letter by letter down the whole screen and
+    // pushed the buttons off the bottom: there the tags sit under it.
     return AlertDialog(
       key: const ValueKey('voucher-detail-dialog'),
-      title: Row(children: [
-        Expanded(
-          child: Column(
+      // The window takes the phone's width but for 12 px a side.
+      insetPadding: phone
+          ? const EdgeInsets.symmetric(horizontal: 12, vertical: 24)
+          : null,
+      title: phone
+          ? Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text('${t.voucher.label} · ${t.refNo}',
-                    style: AppType.h2Page()),
-                Text(
-                    '${d.format(t.date)}'
-                    '${party == null ? '' : '  ·  ${party.name}'}'
-                    '${canEdit ? '' : '  ·  View only'}',
-                    style: AppType.bodySmall(color: cc.textSecondary)),
-              ]),
-        ),
-        TypeTag(t.voucher.label, color),
-        const SizedBox(width: 8),
-        t.voided
-            ? const StatusChip.cancelled('VOID')
-            : t.approved
-                ? const StatusChip.confirmed('POSTED')
-                : const StatusChip.followUp('PENDING'),
-        IconButton(
-          tooltip: 'Close',
-          icon: const Icon(Icons.close),
-          onPressed: () => Navigator.pop(context),
-        ),
-      ]),
+                Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Expanded(child: heading),
+                  closeButton,
+                ]),
+                const SizedBox(height: 6),
+                Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: tags),
+              ])
+          : Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Expanded(child: heading),
+              tags[0],
+              const SizedBox(width: 8),
+              tags[1],
+              closeButton,
+            ]),
       content: SizedBox(
         width: dialogWidth(context, 760),
         child: SingleChildScrollView(
@@ -2093,9 +2138,9 @@ class _VoucherDetailDialog extends ConsumerWidget {
                   DetailRow('In ${t.currency}',
                       '${t.currency} ${_n.format(t.amountFx)} at '
                       '${t.fxRate} = ${_rs(t.amountPkr)}'),
-                if (costStatementDetails(t, docs).isNotEmpty) ...[
+                if (staffCostDetails(t, docs).isNotEmpty) ...[
                   section('VENDOR COST — TO PAY'),
-                  for (final line in costStatementDetails(t, docs))
+                  for (final line in staffCostDetails(t, docs))
                     Padding(
                       padding: const EdgeInsets.only(bottom: 4),
                       child: Text(line,
@@ -2116,8 +2161,8 @@ class _VoucherDetailDialog extends ConsumerWidget {
                       '${party.phone.isEmpty ? '' : ' · ${party.phone}'}'),
                 DetailRow(
                     'Narration',
-                    costStatementDetails(t, docs).isNotEmpty
-                        ? costStatementDetails(t, docs).join('\n')
+                    staffCostDetails(t, docs).isNotEmpty
+                        ? staffCostDetails(t, docs).join('\n')
                         : t.description),
                 if (t.serviceLabel.isNotEmpty)
                   DetailRow('Service', t.serviceLabel),
@@ -2204,15 +2249,20 @@ class _VoucherDetailDialog extends ConsumerWidget {
           ),
         // Owner, 22 Dec: the same current costing layout from a
         // voucher as from the invoice itself.
+        // An invoice older than the loaded ones is fetched by the number
+        // in the bill's own reference.
         if (!t.voided &&
-            doc != null &&
-            doc.kind != 'receipt' &&
+            (doc == null
+                ? _costRef.hasMatch(t.refNo)
+                : doc.kind != 'receipt') &&
             canAllocateCosts(ref.watch(staffSelfProvider).value))
           FilledButton.icon(
             key: const ValueKey('voucher-detail-costs'),
             icon: const Icon(Icons.price_change_outlined, size: 16),
             label: const Text('Costs and vendors'),
-            onPressed: () => showInvoiceCosts(context, doc!),
+            onPressed: () => doc == null
+                ? _costsOfOlderInvoice(context, t.refNo)
+                : showInvoiceCosts(context, doc),
           ),
         if (canEdit && !t.voided && doc != null && doc.kind != 'receipt')
           OutlinedButton.icon(
@@ -2241,13 +2291,7 @@ class _VoucherDetailDialog extends ConsumerWidget {
             onPressed: () => _editVoucherEntry(context, ref, t),
           ),
         if (!t.voided && (canEdit || perms.can('void')))
-          TextButton.icon(
-            key: const ValueKey('voucher-detail-void'),
-            icon: Icon(Icons.block_outlined, size: 16, color: cc.error),
-            label: Text('Void entry',
-                style: TextStyle(color: cc.error)),
-            onPressed: () => _setVoucherVoided(context, ref, t, true),
-          ),
+          _VoidEntryButton(txn: t),
         if (t.voided && canEdit)
           FilledButton.icon(
             key: const ValueKey('voucher-detail-unvoid'),
@@ -2260,139 +2304,455 @@ class _VoucherDetailDialog extends ConsumerWidget {
   }
 }
 
+/// The rows an entry stands on. A journal of several lines is one row per
+/// line against Journal Clearing, so one row never tells the whole entry:
+/// every row of the number comes back, voided ones too (a half-voided
+/// journal is still one entry). Any other voucher is its own row: the
+/// shares of a vendor payment group write one `payment` row each under the
+/// group's number, and each share is its own balanced entry (Dr payable /
+/// Cr bank), so one share is still edited or voided alone, as before.
+/// Null when a journal's other lines could not be read.
+Future<List<FinTxn>?> _entryRows(WidgetRef ref, FinTxn t) =>
+    t.voucher == VoucherType.journal
+        ? _rowsOfNumber(ref, t)
+        : Future.value([t]);
+
+/// Every row a voucher number has in the ledger: from the ledger stream
+/// when a screen is watching it, else asked of the database by number (a
+/// stream nobody listens to never answers). Null when the database could
+/// not be asked.
+Future<List<FinTxn>?> _rowsOfNumber(WidgetRef ref, FinTxn t) async {
+  if (t.refNo.isEmpty) return [t];
+  final known = ref.read(finTxnsProvider).value;
+  if (known != null) {
+    return [
+      for (final x in known)
+        if (x.refNo == t.refNo && x.voucher == t.voucher) x,
+    ];
+  }
+  try {
+    final got = await FirebaseFirestore.instance
+        .collection('finTxns')
+        .where('refNo', isEqualTo: t.refNo)
+        .where('voucher', isEqualTo: t.voucher.name)
+        .get();
+    return [for (final d in got.docs) FinTxn.fromMap(d.id, d.data())];
+  } catch (_) {
+    return null;
+  }
+}
+
+/// The one-row editor is refused for a journal of several lines (22 Dec):
+/// one leg changed in place left the other leg and Journal Clearing out of
+/// balance (an agent's balance moved by 5,000 while the bank's did not).
+/// The door stays, with the reason and the right way: void every line
+/// together, then post the entry again. Release 3 edits a whole entry.
+/// [rows] are the journal's rows, or null when they could not be read; a
+/// line already voided is counted and named, and the offered void then
+/// takes the remaining line(s) only. True when that void landed.
+Future<bool> _refuseLegEdit(BuildContext context, WidgetRef ref, FinTxn t,
+    List<FinTxn>? rows) async {
+  final lines = rows?.length;
+  final live = rows?.where((x) => !x.voided).length;
+  final gone = lines == null || live == null ? 0 : lines - live;
+  final has = lines == null
+      ? 'more than one line'
+      : '$lines lines${gone > 0 ? ' ($gone already voided)' : ''}';
+  final way = gone > 0
+      ? 'void its remaining ${live == 1 ? 'line' : 'lines'} too'
+      : 'void all its lines together';
+  final voidLabel = lines == null
+      ? 'Void all its lines'
+      : gone > 0
+          ? 'Void the remaining ${live == 1 ? 'line' : '$live lines'}'
+          : 'Void all $lines lines';
+  final wanted = await showDialog<bool>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      key: const ValueKey('voucher-edit-refused'),
+      title: Text('${t.refNo} is not edited line by line'),
+      content: Text(
+          'This voucher has $has. A posted journal is voided or '
+          'reversed as a whole, never edited line by line (Release 3 '
+          'brings whole-entry editing). To change it, $way and post the '
+          'entry again.'),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(dialogContext),
+          child: const Text('Close'),
+        ),
+        if (!t.voided)
+          TextButton.icon(
+            key: const ValueKey('voucher-edit-refused-void'),
+            icon: Icon(Icons.block_outlined, size: 16, color: cc.error),
+            label: Text(voidLabel, style: TextStyle(color: cc.error)),
+            onPressed: () => Navigator.pop(dialogContext, true),
+          ),
+      ],
+    ),
+  );
+  if (wanted != true || !context.mounted) return false;
+  return _setVoucherVoided(context, ref, t, true);
+}
+
 /// Void / un-void with a clear confirm either way. Un-void is the
+/// Void entry in the voucher's window. Off while it works: a second tap
+/// on a slow line asked the question twice and could void twice. The key
+/// stays the one the tests press.
+class _VoidEntryButton extends ConsumerStatefulWidget {
+  const _VoidEntryButton({required this.txn});
+  final FinTxn txn;
+
+  @override
+  ConsumerState<_VoidEntryButton> createState() => _VoidEntryButtonState();
+}
+
+class _VoidEntryButtonState extends ConsumerState<_VoidEntryButton> {
+  bool _busy = false;
+
+  /// True from the answer to the question until the write comes back:
+  /// only then does the button read "Voiding…"; nothing is voiding while
+  /// the question stands.
+  bool _working = false;
+
+  Future<void> _void() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      await _setVoucherVoided(context, ref, widget.txn, true, working: () {
+        if (mounted) setState(() => _working = true);
+      });
+    } finally {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _working = false;
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => TextButton.icon(
+        key: const ValueKey('voucher-detail-void'),
+        icon: Icon(Icons.block_outlined, size: 16, color: cc.error),
+        label: Text(_working ? 'Voiding…' : 'Void entry',
+            style: TextStyle(color: cc.error)),
+        onPressed: _busy ? null : _void,
+      );
+}
+
 /// CEO / Finance Manager's correction (owner, 21 Dec): the entry
-/// comes back exactly as posted and counts everywhere again.
-Future<void> _setVoucherVoided(
-    BuildContext context, WidgetRef ref, FinTxn t, bool voided) async {
+/// comes back exactly as posted and counts everywhere again. An entry
+/// of several rows (a journal: one row per line) goes as a whole, in
+/// one batch, never one leg (22 Dec): a half-voided journal left 45,000
+/// in Journal Clearing and the books out of balance. True when the
+/// write landed.
+Future<bool> _setVoucherVoided(
+    BuildContext context, WidgetRef ref, FinTxn t, bool voided,
+    {void Function()? working}) async {
+  if (costBillRef(t) != null) {
+    return setCostEntryVoided(context, ref, t, voided);
+  }
+  final rows = await _entryRows(ref, t);
+  if (!context.mounted) return false;
+  if (rows == null) {
+    // Inside the voucher's window the words come on top of it; on the
+    // register they are the red bar, readable at night too.
+    await showFailure(
+        context,
+        'Could not read the other lines of ${t.refNo}. A journal is '
+        '${voided ? 'voided' : 'un-voided'} as a whole, never one line. Try '
+        'again in a moment.');
+    return false;
+  }
+  var targets = [
+    for (final x in rows)
+      if (x.voided != voided) x,
+  ];
+  if (targets.isEmpty) targets = [t];
+  // Money an invoice shows as paid (Excess Amount) comes off it first.
+  if (voided && await refuseIfApplied(context, ref, targets)) return false;
+  if (!context.mounted) return false;
+  final several = targets.length > 1;
+  // A journal carries each line once, against Journal Clearing: its total
+  // is one side of the entry, not both.
+  final sum = targets.fold<num>(0, (s, x) => s + x.amountPkr);
+  final total =
+      several && t.voucher == VoucherType.journal ? money2(sum / 2) : sum;
   final ok = await confirmDialog(context,
       title: voided ? 'Void ${t.refNo}?' : 'Un-void ${t.refNo}?',
-      message: voided
-          ? '${_rs(t.amountPkr)} will be excluded from every balance, '
-              'statement and report, but stays visible for the audit '
-              'trail. Entries are voided, never deleted.'
-          : '${_rs(t.amountPkr)} will count again in every balance, '
-              'statement and report, exactly as originally posted.',
+      message: (several
+              ? 'This voucher has ${targets.length} lines; they are '
+                  '${voided ? 'voided' : 'brought back'} together, never '
+                  'one leg. '
+              : '') +
+          (voided
+              ? '${_rs(total)} will be excluded from every balance, '
+                  'statement and report, but stays visible for the audit '
+                  'trail. Entries are voided, never deleted.'
+              : '${_rs(total)} will count again in every balance, '
+                  'statement and report, exactly as originally posted.'),
       confirmLabel: voided ? 'Void entry' : 'Un-void entry',
       destructive: voided);
-  if (!ok || !context.mounted) return;
+  if (!ok || !context.mounted) return false;
+  // Answered: the button that asked may say it is working now.
+  working?.call();
+  final said = 'Voucher ${t.refNo} ${voided ? 'voided' : 'un-voided'}';
+  if (!several) {
+    return runGuarded(
+        context,
+        () => ref.read(adminRepoProvider).saveDoc(
+            'finTxns', targets.single.id, {'voided': voided},
+            logAs: said),
+        success:
+            'Voucher ${t.refNo} ${voided ? 'voided' : 'un-voided — live again'}.');
+  }
+  return runGuarded(
+      context,
+      () => _writeLinesTogether(ref, targets, {'voided': voided},
+          said: said),
+      success: 'Voucher ${t.refNo} ${voided ? 'voided' : 'un-voided — live '
+          'again'} (${targets.length} lines).');
+}
+
+/// ONE batch over every line of an entry: all of them land together, or
+/// none does. The change note is best effort, as it is for every other
+/// save: the change is in the ledger either way.
+Future<void> _writeLinesTogether(
+    WidgetRef ref, List<FinTxn> lines, Map<String, Object?> fields,
+    {required String said}) async {
+  if (fields['voided'] == true) {
+    // The check saveDoc makes for one line.
+    await ref.read(adminRepoProvider).refuseVoidWhileApplied(lines);
+  } else if (fields['voided'] == false) {
+    // Bringing the lines of a closed month back is refused the same way,
+    // in words, before the database refuses the batch as a missing
+    // permission (the check saveDoc makes for one line).
+    await ref
+        .read(adminRepoProvider)
+        .refuseVoidInClosedMonth(lines, voided: false);
+  }
+  final db = FirebaseFirestore.instance;
+  final batch = db.batch();
+  for (final x in lines) {
+    batch.update(db.collection('finTxns').doc(x.id), fields);
+  }
+  await batch.commit();
+  try {
+    await ref.read(adminRepoProvider).logChange(
+        action: 'save', summary: '$said (${lines.length} lines)');
+  } catch (_) {
+    // The change is in the ledger; the note is best effort.
+  }
+}
+
+/// Approval is what makes an entry count in the books, so every line of
+/// a journal is approved together, in one batch (22 Dec): the register's
+/// row approved one leg alone, and until the other was found the trial
+/// balance was off by the amount. A journal whose other lines cannot be
+/// read is not approved by the one row.
+Future<void> _approveVoucherEntry(
+    BuildContext context, WidgetRef ref, FinTxn t) async {
+  if (costBillRef(t) != null) return approveCostEntry(context, ref, t);
+  final rows = await _entryRows(ref, t);
+  if (!context.mounted) return;
+  if (rows == null) {
+    await showFailure(
+        context,
+        'Could not read the other lines of ${t.refNo}. A journal is approved '
+        'as a whole, never one line. Try again in a moment.');
+    return;
+  }
+  // A voided line counts nowhere, approved or not: the live lines go.
+  var targets = [
+    for (final x in rows)
+      if (!x.approved && !x.voided) x,
+  ];
+  if (targets.isEmpty) targets = [t];
+  final several = targets.length > 1;
+  final sum = targets.fold<num>(0, (s, x) => s + x.amountPkr);
+  final total =
+      several && t.voucher == VoucherType.journal ? money2(sum / 2) : sum;
+  final together = several
+      ? 'This voucher has ${targets.length} lines; they are approved '
+          'together, never one leg. '
+      : '';
+  final sure = await confirmDialog(context,
+      title: 'Approve voucher ${t.refNo}?',
+      message: '$together${t.voucher.label} of ${_rs(total)} will count in '
+          'balances and reports.',
+      confirmLabel: 'Approve',
+      destructive: false);
+  if (!sure || !context.mounted) return;
+  final said = 'Voucher ${t.refNo} approved';
+  if (!several) {
+    await runGuarded(
+        context,
+        () => ref.read(adminRepoProvider).saveDoc(
+            'finTxns', targets.single.id, {'approved': true},
+            logAs: said),
+        success: 'Voucher ${t.refNo} approved.');
+    return;
+  }
   await runGuarded(
       context,
-      () => ref.read(adminRepoProvider).saveDoc(
-          'finTxns', t.id, {'voided': voided},
-          logAs: 'Voucher ${t.refNo} ${voided ? 'voided' : 'un-voided'}'),
-      success:
-          'Voucher ${t.refNo} ${voided ? 'voided' : 'un-voided — live again'}.');
+      () => _writeLinesTogether(ref, targets, {'approved': true}, said: said),
+      success: 'Voucher ${t.refNo} approved (${targets.length} lines).');
 }
 
 /// CEO / Finance Manager correction of a hand-posted entry: date,
-/// narration, amount. A sale/receipt is edited on its document.
-Future<void> _editVoucherEntry(
+/// narration, amount. A sale/receipt is edited on its document. A
+/// journal of several rows is never edited one row at a time (22 Dec):
+/// the door refuses with the reason and the right way. True when the
+/// entry was voided from there.
+Future<bool> _editVoucherEntry(
     BuildContext context, WidgetRef ref, FinTxn t) async {
+  final rows = await _entryRows(ref, t);
+  if (!context.mounted) return false;
+  // Voided lines count: a journal with one leg voided is still an entry
+  // of two lines, and the live leg changed in place moved the party's
+  // balance while Journal Clearing kept the difference. When the other
+  // lines of a journal could not be read, the one-row editor does not
+  // open on one of them either.
+  if (rows == null || rows.length > 1) {
+    return _refuseLegEdit(context, ref, t, rows);
+  }
   final narration = TextEditingController(text: t.description);
-  final amount = TextEditingController(text: '${t.amountPkr.round()}');
+  final amount = TextEditingController(text: '${t.amountPkr}');
   var date = t.date;
+  final scroll = ScrollController();
   String? error;
   var saving = false;
   await showDialog<void>(
     context: context,
+    barrierDismissible: false,
     builder: (context) => StatefulBuilder(
-      builder: (context, setState) => AlertDialog(
-        title: Text('Edit ${t.refNo}'),
-        content: SizedBox(
-          width: dialogWidth(context, 460),
-          child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (error != null) ...[
-                  Text(error!,
-                      style: AppType.bodySmall(color: cc.error)),
-                  const SizedBox(height: AppSpace.sm),
-                ],
-                InkWell(
-                  key: const ValueKey('voucher-edit-date'),
-                  onTap: () async {
-                    final picked = await showDatePicker(
-                        context: context,
-                        initialDate: date,
-                        firstDate: DateTime(2015),
-                        lastDate:
-                            DateTime.now().add(const Duration(days: 1)));
-                    if (picked != null) setState(() => date = picked);
-                  },
-                  child: InputDecorator(
-                    decoration: const InputDecoration(
-                        labelText: 'Date',
-                        isDense: true,
-                        suffixIcon:
-                            Icon(Icons.event_outlined, size: 18)),
-                    child: Text(DateFormat('d MMM yyyy').format(date)),
+      builder: (context, setState) {
+        // At the top, which a phone's keyboard may have pushed out of sight.
+        void say(String why) {
+          setState(() {
+            saving = false;
+            error = why;
+          });
+          if (scroll.hasClients) scroll.jumpTo(0);
+        }
+
+        return AlertDialog(
+          title: Text('Edit ${t.refNo}'),
+          content: SizedBox(
+            width: dialogWidth(context, 460),
+            child: SingleChildScrollView(
+              controller: scroll,
+              // Room for the label of the first field.
+              padding: const EdgeInsets.only(top: AppSpace.xs),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (error != null) ...[
+                    Text(error!,
+                        style: AppType.bodySmall(color: cc.error)),
+                    const SizedBox(height: AppSpace.sm),
+                  ],
+                  InkWell(
+                    key: const ValueKey('voucher-edit-date'),
+                    onTap: () async {
+                      final picked = await showDatePicker(
+                          context: context,
+                          initialDate: date,
+                          firstDate: DateTime(2015),
+                          lastDate:
+                              DateTime.now().add(const Duration(days: 1)));
+                      if (picked != null) setState(() => date = picked);
+                    },
+                    child: InputDecorator(
+                      decoration: const InputDecoration(
+                          labelText: 'Date',
+                          isDense: true,
+                          suffixIcon:
+                              Icon(Icons.event_outlined, size: 18)),
+                      child: Text(DateFormat('d MMM yyyy').format(date)),
+                    ),
                   ),
-                ),
-                const SizedBox(height: AppSpace.smd),
-                TextField(
-                  key: const ValueKey('voucher-edit-narration'),
-                  controller: narration,
-                  decoration:
-                      const InputDecoration(labelText: 'Narration'),
-                ),
-                const SizedBox(height: AppSpace.smd),
-                TextField(
-                  key: const ValueKey('voucher-edit-amount'),
-                  controller: amount,
-                  keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true),
-                  decoration: const InputDecoration(
-                      labelText: 'Amount (PKR)'),
-                ),
-              ]),
-        ),
-        actions: [
-          TextButton(
-              onPressed: saving ? null : () => Navigator.pop(context),
-              child: const Text('Cancel')),
-          FilledButton(
-            key: const ValueKey('voucher-edit-save'),
-            onPressed: saving
-                ? null
-                : () async {
-                    final value = double.tryParse(
-                        amount.text.replaceAll(',', '').trim());
-                    if (value == null || value <= 0) {
-                      setState(() =>
-                          error = 'Enter an amount above zero.');
-                      return;
-                    }
-                    setState(() {
-                      saving = true;
-                      error = null;
-                    });
-                    try {
-                      await ref.read(adminRepoProvider).saveDoc(
-                          'finTxns', t.id, {
-                        'date': date.toIso8601String(),
-                        'description': narration.text.trim(),
-                        'amountPkr': value,
-                      }, logAs: 'Voucher ${t.refNo} edited');
-                      if (context.mounted) Navigator.pop(context);
-                    } catch (e) {
-                      if (context.mounted) {
-                        setState(() {
-                          saving = false;
-                          error = 'Could not save: $e';
-                        });
-                      }
-                    }
-                  },
-            child: Text(saving ? 'Saving…' : 'Save entry'),
+                  const SizedBox(height: AppSpace.smd),
+                  TextField(
+                    key: const ValueKey('voucher-edit-narration'),
+                    controller: narration,
+                    decoration:
+                        const InputDecoration(labelText: 'Narration'),
+                  ),
+                  const SizedBox(height: AppSpace.smd),
+                  TextField(
+                    key: const ValueKey('voucher-edit-amount'),
+                    controller: amount,
+                    keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true),
+                    decoration: const InputDecoration(
+                        labelText: 'Amount (PKR)'),
+                  ),
+                ]),
+            ),
           ),
-        ],
-      ),
+          actions: [
+            TextButton(
+                onPressed: saving ? null : () => Navigator.pop(context),
+                child: const Text('Cancel')),
+            FilledButton(
+              key: const ValueKey('voucher-edit-save'),
+              onPressed: saving
+                  ? null
+                  : () async {
+                      final value = double.tryParse(
+                          amount.text.replaceAll(',', '').trim());
+                      if (value == null || value <= 0) {
+                        return say('Enter an amount above zero.');
+                      }
+                      setState(() {
+                        saving = true;
+                        error = null;
+                      });
+                      // Money an invoice shows as paid stays the money it
+                      // was; the date and the narration still save.
+                      if (money2(value) != money2(t.amountPkr) &&
+                          await refuseIfApplied(context, ref, [t],
+                              amount: true)) {
+                        if (context.mounted) setState(() => saving = false);
+                        return;
+                      }
+                      try {
+                        await ref.read(adminRepoProvider).saveDoc(
+                            'finTxns', t.id, {
+                          'date': date.toIso8601String(),
+                          'description': narration.text.trim(),
+                          if (value != t.amountPkr) 'amountPkr': value,
+                        }, logAs: 'Voucher ${t.refNo} edited');
+                        if (context.mounted) Navigator.pop(context);
+                      } catch (e) {
+                        if (context.mounted) {
+                          // A denial or a lost connection in plain words,
+                          // never the database's own text.
+                          say(e is StateError
+                              ? e.message
+                              : 'Could not save: ${failureText(e)}');
+                        }
+                      }
+                    },
+              child: Text(saving ? 'Saving…' : 'Save entry'),
+            ),
+          ],
+        );
+      },
     ),
   );
-  narration.dispose();
-  amount.dispose();
+  // After the dialog's exit animation, or its fields rebuild against
+  // disposed controllers.
+  Future<void>.delayed(const Duration(milliseconds: 500), () {
+    narration.dispose();
+    amount.dispose();
+    scroll.dispose();
+  });
+  return false;
 }
 
 /// Opens the posting dialog for [type], optionally preset to a
@@ -2430,23 +2790,33 @@ void showVoucherDialog(BuildContext context, VoucherType type,
             child: Scaffold(
               backgroundColor: Colors.transparent,
               body: LayoutBuilder(builder: (context, box) {
-                final close = IconButton(
-                  key: const ValueKey('voucher-journal-close'),
-                  tooltip: 'Close',
-                  icon: const Icon(Icons.close),
-                  onPressed: () => Navigator.pop(context),
-                );
-                // On a phone the cross lay over the buttons of the line
-                // under it, so there it has a strip of its own.
-                if (box.maxWidth < 700) {
-                  return Column(children: [
-                    Align(alignment: Alignment.centerRight, child: close),
-                    const Expanded(child: JournalEntryScreen()),
-                  ]);
-                }
+                // Until the form puts its summary at the side (1080),
+                // its lines reach the right edge and the cross lay over
+                // their own buttons ("Remove line" on a tablet), so there
+                // it has 48 px of its own: a strip above the form, or, on
+                // a phone held sideways, a column beside the lines. There
+                // the strip left nothing of the form once the keyboard was
+                // open. One shape for all sizes: with two, turning the
+                // phone built the form anew and lost every line typed.
+                final room = box.maxWidth < 1080 ? 48.0 : 0.0;
+                final sideways = box.maxWidth >= 600 && box.maxHeight < 420;
                 return Stack(children: [
-                  const Positioned.fill(child: JournalEntryScreen()),
-                  Positioned(top: 6, right: 6, child: close),
+                  Positioned.fill(
+                      top: sideways ? 0 : room,
+                      child: JournalEntryScreen(
+                          inWindow: true, crossBeside: sideways ? room : 0)),
+                  Positioned(
+                    top: room > 0 ? 0 : 6,
+                    right: room > 0 ? 0 : 6,
+                    child: IconButton(
+                      key: const ValueKey('voucher-journal-close'),
+                      tooltip: 'Close',
+                      icon: const Icon(Icons.close),
+                      // maybePop: the form may ask first, or wait for a
+                      // post that is on its way.
+                      onPressed: () => Navigator.maybePop(context),
+                    ),
+                  ),
                 ]);
               }),
             ),
@@ -2458,6 +2828,7 @@ void showVoucherDialog(BuildContext context, VoucherType type,
   }
   showDialog<void>(
     context: context,
+    barrierDismissible: false,
     builder: (_) => _VoucherDialog(
         type: type, initialDept: dept, partyType: partyType, partyId: partyId),
   );
@@ -2504,6 +2875,7 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
   /// A vendor payment only: the service it paid for, '' = not said.
   String _paidFor = '';
   String _cashAccountId = kCashId;
+  bool _accountPicked = false;
   String? _debitId;
   String? _creditId;
   String? _attachmentData;
@@ -2599,6 +2971,18 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
       type == VoucherType.receipt ||
       type == VoucherType.payment ||
       type == VoucherType.expense;
+
+  /// The account the money goes through: the one the box shows, which is
+  /// the first open one when the chosen account is not among them.
+  FinAccount? get _cashAccount {
+    final open = [
+      for (final a in ref.read(finAccountsProvider).value ??
+          const <FinAccount>[])
+        if (a.isCash && a.enabled) a,
+    ];
+    return open.where((a) => a.id == _cashAccountId).firstOrNull ??
+        open.firstOrNull;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -3123,6 +3507,7 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
                         : 'Paid from *',
                     onChanged: (id) => setState(() {
                       _cashAccountId = id;
+                      _accountPicked = true;
                       // The till is cash; a bank is not.
                       _method = id == kCashId
                           ? 'Cash'
@@ -3143,8 +3528,15 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
                       for (final m in kPaymentMethods)
                         DropdownMenuItem(value: m, child: Text(m)),
                     ],
-                    onChanged: (v) =>
-                        setState(() => _method = v ?? _method),
+                    onChanged: (v) => setState(() {
+                      _method = v ?? _method;
+                      // Until an account is chosen by hand, cash leaves
+                      // the till and everything else the bank.
+                      if (!_accountPicked) {
+                        _cashAccountId =
+                            _method == 'Cash' ? kCashId : kBankId;
+                      }
+                    }),
                   );
                   return box.maxWidth >= 440
                       ? Row(children: [
@@ -3522,15 +3914,25 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
                   t.amountPkr == amount)
                 t,
           ];
+    // By which way and through which account, too: a "Bank Transfer" that
+    // left Cash in Hand was read back without a word of it.
+    final said = [
+      'Voucher $refNo',
+      _rs(amount!),
+      ?partyName,
+      if (_needsCash)
+        '$_method, ${type == VoucherType.receipt ? 'into' : 'from'} '
+            '${_cashAccount?.name ?? 'the account shown'}',
+      _d(_date),
+    ].join(' · ');
     final sure = await confirmDialog(context,
         title: 'Post this ${type.label}?',
         message:
             '${dupBills.isEmpty ? '' : 'WARNING: ${partyName ?? 'This vendor'} already has ${dupBills.map((t) => t.refNo).join(', ')} for the same amount — if that is this service\'s costing (entered on the invoice or in Booking CRM), do not post it again here.\n\n'}'
-            'Voucher $refNo · ${_rs(amount!)}'
-            '${partyName == null ? '' : ' · $partyName'} '
-            'will be posted to the ledger. A posted voucher can '
-            'be voided for the audit trail, but never edited '
-            'or deleted.',
+            '$said '
+            'will be posted to the ledger. A posted voucher stays in the '
+            'books: a mistake is corrected or voided, and that stays on '
+            'record.',
         confirmLabel: 'Post voucher',
         destructive: false);
     if (!sure || !mounted) return;
@@ -3551,23 +3953,14 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
       // money landed in another (invisible in Bank & Cash, which
       // lists enabled accounts only). Resolve the same account the
       // dropdown shows, and refuse when there is none.
-      var cashId = _cashAccountId;
-      if (_needsCash) {
-        final cashAccounts =
-            (ref.read(finAccountsProvider).value ?? const <FinAccount>[])
-                .where((a) => a.isCash && a.enabled)
-                .toList();
-        if (cashAccounts.isEmpty) {
-          if (mounted) {
-            setState(() => _error =
-                'No enabled cash or bank account — enable one in '
-                'Chart of Accounts first.');
-          }
-          return;
+      final cashId = _cashAccount?.id ?? '';
+      if (_needsCash && cashId.isEmpty) {
+        if (mounted) {
+          setState(() => _error =
+              'No enabled cash or bank account — enable one in '
+              'Chart of Accounts first.');
         }
-        if (!cashAccounts.any((a) => a.id == cashId)) {
-          cashId = cashAccounts.first.id;
-        }
+        return;
       }
       final (debit, credit) = switch (type) {
         VoucherType.sale => (kAccountsReceivableId, salesAccountFor(_dept)),
@@ -3907,95 +4300,63 @@ class _PartiesTabState extends ConsumerState<_PartiesTab> {
                     itemBuilder: (context, i) {
                       final p = shown[i];
                       final bal = partyBalance(p, txns);
-                      return Container(
-                  decoration: BoxDecoration(
-                    color: cc.surface,
-                    borderRadius:
-                        BorderRadius.circular(AppRadius.md),
-                    border: Border.all(color: cc.line),
-                    boxShadow: AppShadows.e1,
-                  ),
-                  child: Material(
-                    color: Colors.transparent,
-                    child: ListTile(
-                          dense: true,
-                          onTap: bookOnly || accountOnly
-                              ? null
-                              : () => showDialog<void>(
-                                  context: context,
-                                  builder: (_) =>
-                                      _PartyStatementDialog(party: p)),
-                          leading: CircleAvatar(
-                            radius: 16,
-                            backgroundColor: cc.ink100,
-                            child: Text(p.name.isEmpty ? '?' : p.name[0],
-                                style: AppType.h3(color: cc.ink800)
-                                    .copyWith(fontSize: 13)),
-                          ),
-                          title: Text(p.name,
-                              style:
-                                  AppType.h3().copyWith(fontSize: 14)),
-                          subtitle: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                  [
-                                    if (p.code.isNotEmpty) p.code,
-                                    if (p.phone.isNotEmpty) p.phone,
-                                    if (p.address.isNotEmpty) p.address,
-                                    if (p.note.isNotEmpty) p.note,
-                                    if (!bookOnly && !accountOnly)
-                                      subHeadNames[subHeadIdOf(p)] ?? '',
-                                    if (!bookOnly && !accountOnly)
-                                      _type == 'vendor'
-                                          ? 'tap for statement & ledger'
-                                          : 'tap for ledger & aging',
-                                  ].join(' · '),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: AppType.bodySmall()
-                                      .copyWith(fontSize: 11)),
-                              if (_type == 'vendor')
-                                Padding(
-                                  padding: const EdgeInsets.only(top: 4),
-                                  child: _supplyChips(p,
-                                      editable: canEdit),
-                                ),
-                            ],
-                          ),
-                          trailing: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              if (!bookOnly && !accountOnly)
-                              Column(
-                                crossAxisAlignment:
-                                    CrossAxisAlignment.end,
-                                mainAxisAlignment:
-                                    MainAxisAlignment.center,
+                      // A phone row (polish, 22 Dec): the balance, the
+                      // Statement button and the actions menu sat in the
+                      // tile's trailing slot and took almost all of a
+                      // 390px row, so the name was drawn one letter per
+                      // line and the Supplies chips were crushed. On a
+                      // phone they take a line of their own under the
+                      // name; a desktop keeps them on the right. A vendor
+                      // row carries the Statement button too, so it folds
+                      // under 720 (the General Ledger's cut): at 600 the
+                      // desktop row left the name 80px. A list that shows
+                      // no balance has only its menu there and room for it
+                      // beside the name.
+                      final phoneRow = !kMobileBefore &&
+                          !bookOnly &&
+                          !accountOnly &&
+                          MediaQuery.sizeOf(context).width <
+                              (_type == 'vendor' ? 720 : 600);
+                      // Whole in every window and at every text size: it
+                      // shrinks before it is cut, for a balance cut at the
+                      // edge of its room ("Rs 1,158," for Rs 1,158,570)
+                      // is read as another balance.
+                      final money = bookOnly || accountOnly
+                          ? null
+                          : FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Column(
+                                crossAxisAlignment: phoneRow
+                                    ? CrossAxisAlignment.start
+                                    : CrossAxisAlignment.end,
+                                mainAxisAlignment: MainAxisAlignment.center,
                                 children: [
-                                  Text(_rs(bal),
-                                      softWrap: false,
-                                      style: AppType.h3().copyWith(
-                                          fontSize: 15,
-                                          color: bal > 0
-                                              ? (p.isReceivable
-                                                  ? cc.success
-                                                  : cc.error)
-                                              : AppColors
-                                                  .textTertiary,
-                                          fontFeatures: const [
-                                            FontFeature
-                                                .tabularFigures()
-                                          ])),
-                                  Text(
-                                      p.isReceivable
-                                          ? 'owes us'
-                                          : 'we owe',
-                                      style: AppType.bodySmall()
-                                          .copyWith(fontSize: 10)),
+                                    Text(_rs(bal.abs()),
+                                        softWrap: false,
+                                        style: AppType.h3().copyWith(
+                                            fontSize: 15,
+                                            color: bal > 0
+                                                ? (p.isReceivable
+                                                    ? cc.success
+                                                    : cc.error)
+                                                : AppColors
+                                                    .textTertiary,
+                                            fontFeatures: const [
+                                              FontFeature
+                                                  .tabularFigures()
+                                            ])),
+                                    Text(
+                                        partyBalanceWords(
+                                            p.isReceivable, bal),
+                                        style: AppType.bodySmall()
+                                            .copyWith(fontSize: 10)),
                                 ],
                               ),
+                            );
+                      final tools = Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (money != null && !phoneRow) money,
                               // A labelled Statement button on every
                               // vendor row (owner, 22 Dec): the door
                               // was an unlabelled icon and Statements
@@ -4003,8 +4364,8 @@ class _PartiesTabState extends ConsumerState<_PartiesTab> {
                               // statement/ledger could not be found.
                               if (_type == 'vendor' && !bookOnly)
                                 Padding(
-                                  padding: const EdgeInsets.only(
-                                      left: AppSpace.sm),
+                                  padding: EdgeInsets.only(
+                                      left: phoneRow ? 0 : AppSpace.sm),
                                   child: OutlinedButton.icon(
                                     key: ValueKey(
                                         'vendor-statement-${p.id}'),
@@ -4017,7 +4378,7 @@ class _PartiesTabState extends ConsumerState<_PartiesTab> {
                                     label: const Text('Statement'),
                                   ),
                                 ),
-                              for (final a in <(
+                          ...<(
                                 String?,
                                 IconData,
                                 String,
@@ -4063,10 +4424,83 @@ class _PartiesTabState extends ConsumerState<_PartiesTab> {
                                     () => _deleteParty(p, txns),
                                     true
                                   ),
-                              ].asPhoneMenu(context))
-                                a,
+                              ].asPhoneMenu(context),
+                        ],
+                      );
+                      return Container(
+                  decoration: BoxDecoration(
+                    color: cc.surface,
+                    borderRadius:
+                        BorderRadius.circular(AppRadius.md),
+                    border: Border.all(color: cc.line),
+                    boxShadow: AppShadows.e1,
+                  ),
+                  child: Material(
+                    color: Colors.transparent,
+                    child: ListTile(
+                          dense: true,
+                          onTap: bookOnly || accountOnly
+                              ? null
+                              : () => showDialog<void>(
+                                  context: context,
+                                  builder: (_) =>
+                                      _PartyStatementDialog(party: p)),
+                          leading: CircleAvatar(
+                            radius: 16,
+                            backgroundColor: cc.ink100,
+                            child: Text(p.name.isEmpty ? '?' : p.name[0],
+                                style: AppType.h3(color: cc.ink800)
+                                    .copyWith(fontSize: 13)),
+                          ),
+                          title: Text(p.name,
+                              style:
+                                  AppType.h3().copyWith(fontSize: 14)),
+                          subtitle: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                  [
+                                    if (p.code.isNotEmpty) p.code,
+                                    if (p.phone.isNotEmpty) p.phone,
+                                    if (p.address.isNotEmpty) p.address,
+                                    if (p.note.isNotEmpty) p.note,
+                                    if (!bookOnly && !accountOnly)
+                                      subHeadNames[subHeadIdOf(p)] ?? '',
+                                    if (!bookOnly && !accountOnly)
+                                      _type == 'vendor'
+                                          ? 'tap for statement & ledger'
+                                          : 'tap for ledger & aging',
+                                  ].where((s) => s.isNotEmpty).join(' · '),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: AppType.bodySmall()
+                                      .copyWith(fontSize: 11)),
+                              if (_type == 'vendor')
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 4),
+                                  child: _supplyChips(p,
+                                      editable: canEdit),
+                                ),
+                              if (phoneRow)
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 6),
+                                  // The buttons stand under the balance
+                                  // where the two do not fit on one line.
+                                  child: SizedBox(
+                                    width: double.infinity,
+                                    child: Wrap(
+                                        alignment: WrapAlignment.spaceBetween,
+                                        crossAxisAlignment:
+                                            WrapCrossAlignment.center,
+                                        spacing: AppSpace.sm,
+                                        runSpacing: 4,
+                                        children: [?money, tools]),
+                                  ),
+                                ),
                             ],
                           ),
+                          trailing: phoneRow ? null : tools,
                         ),
                       
                     ),
@@ -4328,11 +4762,9 @@ extension on _PartiesTabState {
           .get();
     } catch (_) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-            backgroundColor: cc.error,
-            content: const Text('Import did not start — the '
-                'existing parties could not be loaded. Nothing '
-                'was imported; please try again.')));
+        ScaffoldMessenger.of(context).showSnackBar(failureBar(
+            'Import did not start — the existing parties could not be '
+            'loaded. Nothing was imported; please try again.'));
       }
       return;
     }
@@ -4426,12 +4858,15 @@ Future<String?> showPartyDialog(
   var saving = false;
   String? nameError;
   String? saveError;
+  // The account of the same name this window has already spoken of.
+  String? twinSaid;
   final services = <String>{...existing?.services ?? prefillServices};
   // N-12 (close-out): controllers are disposed once the dialog
   // closes — they used to leak on every open.
   try {
     return await showDialog<String>(
     context: context,
+    barrierDismissible: false,
     builder: (context) => StatefulBuilder(
       builder: (context, setDialogState) => PopScope(
         canPop: !saving,
@@ -4649,6 +5084,10 @@ Future<String?> showPartyDialog(
                         ];
                         return DropdownButtonFormField<String>(
                           key: const ValueKey('party-subhead'),
+                          // As wide as the dialog, like "Dealt by"
+                          // above it: a long sub-head name overflowed
+                          // a 360 px phone.
+                          isExpanded: true,
                           initialValue:
                               heads.any((a) => a.id == subHead) ? subHead : null,
                           decoration: const InputDecoration(
@@ -4700,6 +5139,26 @@ Future<String?> showPartyDialog(
                       saving = false;
                       saveError =
                           'Opening balance: ${openingParsed.error}';
+                    });
+                    return;
+                  }
+                  // A second account of the same name: said once, and
+                  // opened when Save is pressed again.
+                  final twin = existing != null
+                      ? null
+                      : (ref.read(partiesProvider).value ?? const <Party>[])
+                          .where((p) =>
+                              p.type == forceType &&
+                              _plainName(p.name) == _plainName(name.text))
+                          .firstOrNull;
+                  if (twin != null && twinSaid != twin.id) {
+                    setDialogState(() {
+                      saving = false;
+                      twinSaid = twin.id;
+                      saveError = '"${twin.name}" is already in the list'
+                          '${twin.enabled ? '' : ' (disabled)'}. Press '
+                          'Cancel and choose it, or press Save again to '
+                          'open a second account of the same name.';
                     });
                     return;
                   }
@@ -4770,6 +5229,15 @@ Future<String?> showPartyDialog(
   }
 }
 
+/// One ledger row's words: the voucher's name, then what the entry says.
+/// A cost bill's own words begin with that name ("Vendor bill MF-…"), so
+/// it is not said twice (release 23 review, minor 4c).
+String ledgerRowWords(String voucher, String said) {
+  if (said.isEmpty) return voucher;
+  if (said.toLowerCase().startsWith(voucher.toLowerCase())) return said;
+  return '$voucher — $said';
+}
+
 /// Full ledger statement of one party with running balance + aging.
 class _PartyStatementDialog extends ConsumerWidget {
   const _PartyStatementDialog({required this.party});
@@ -4788,12 +5256,18 @@ class _PartyStatementDialog extends ConsumerWidget {
       ..sort((a, b) => a.date.compareTo(b.date));
     final aging = partyAging(party, txns, DateTime.now());
     final balance = partyBalance(party, txns);
+    final docs = ref.watch(invoicesProvider).value ?? const <InvoiceDoc>[];
 
     var running = party.openingPkr;
+    // The same rows twice. On the screen our staff reads whom a vendor's
+    // bill is for; the Excel and the PDF go to the vendor, and there it is
+    // told in the words of his statement: never our customer, a passport
+    // or the rate we sell at.
     final rows = <List<String>>[
       if (party.openingPkr != 0)
         ['—', 'Opening balance', '', _n.format(party.openingPkr)],
     ];
+    final paper = [...rows];
     for (final t in mine) {
       // The ONE signed-amount definition (finance_providers) — the
       // inline switch this replaced returned 0 for journal adjustments
@@ -4802,15 +5276,19 @@ class _PartyStatementDialog extends ConsumerWidget {
       // that needed looking at.
       final signed = partySignedAmount(party, t);
       running += signed;
-      rows.add([
-        _d(t.date),
-        // Named by who is reading it (statementVoucherLabel): the
-        // PDF statement already called a customer refund "Refund"
-        // while this on-screen ledger called it "Vendor Payment".
-        '${statementVoucherLabel(party, t)}${t.description.isEmpty ? '' : ' — ${t.description}'}',
-        signed >= 0 ? '+${_n.format(signed)}' : _n.format(signed),
-        _n.format(running),
-      ]);
+      // Named by who is reading it (statementVoucherLabel): the
+      // PDF statement already called a customer refund "Refund"
+      // while this on-screen ledger called it "Vendor Payment".
+      List<String> row(String said) => [
+            _d(t.date),
+            ledgerRowWords(statementVoucherLabel(party, t), said),
+            signed >= 0 ? '+${_n.format(signed)}' : _n.format(signed),
+            _n.format(running),
+          ];
+      final cost = staffCostDetails(t, docs);
+      rows.add(row(cost.isEmpty ? t.description : cost.join(' · ')));
+      paper.add(
+          row(statementEntryDetails(t, docs, fallback: '').join(' · ')));
     }
 
     return AlertDialog(
@@ -4873,7 +5351,7 @@ class _PartyStatementDialog extends ConsumerWidget {
           onPressed: () => exportSheet(
               'ledger-${party.name.toLowerCase().replaceAll(' ', '-')}.csv',
               const ['Date', 'Voucher', 'Amount', 'Balance'],
-              rows),
+              paper),
           icon: const Icon(Icons.grid_on_outlined, size: 16),
           label: const Text('Excel'),
         ),
@@ -4882,7 +5360,7 @@ class _PartyStatementDialog extends ConsumerWidget {
               'Statement of Account — ${party.name} '
               '(${Party.labelFor(party.type)})',
               const ['Date', 'Voucher', 'Amount', 'Balance'],
-              rows,
+              paper,
               note: 'Closing balance: ${_rs(balance)}',
               signature: true)),
           icon: const Icon(Icons.picture_as_pdf_outlined, size: 16),
@@ -4941,10 +5419,8 @@ class _FilesTabState extends ConsumerState<_FilesTab> {
           .get();
     } catch (_) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-            backgroundColor: cc.error,
-            content: const Text('Could not load the bookings — '
-                'please try again.')));
+        ScaffoldMessenger.of(context).showSnackBar(
+            failureBar('Could not load the bookings — please try again.'));
       }
       return;
     }
@@ -5190,16 +5666,15 @@ class _FilesTabState extends ConsumerState<_FilesTab> {
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-            backgroundColor: cc.error,
-            content: Text(e.toString().contains('permission-denied')
+        ScaffoldMessenger.of(context).showSnackBar(failureBar(
+            e.toString().contains('permission-denied')
                 ? 'Importing a booking needs finance posting rights — '
                     'ask your Accounts Admin (Finance Users).'
                 : fileCreated
                     ? 'File $fileNo was created, but posting failed: $e '
                         'Import the booking again to finish posting — '
                         'the file will not be duplicated.'
-                    : 'Import failed: $e')));
+                    : 'Import failed: $e'));
       }
       return;
     }
@@ -6107,11 +6582,12 @@ class _AccountsTab extends ConsumerWidget {
                       title: Text(a.name),
                       subtitle: Text(a.type.label),
                       trailing: TextButton.icon(
-                        onPressed: () async {
-                          await ref
-                              .read(adminRepoProvider)
-                              .setEnabled('finAccounts', a.id, true);
-                        },
+                        onPressed: () => runGuarded(
+                            context,
+                            () => ref
+                                .read(adminRepoProvider)
+                                .setEnabled('finAccounts', a.id, true),
+                            success: '${a.name} is enabled again.'),
                         icon: const Icon(Icons.check_circle_outline,
                             size: 16),
                         label: const Text('Enable again'),
@@ -6329,6 +6805,9 @@ class _AccountsTab extends ConsumerWidget {
                 if (existing == null) ...[
                   DropdownButtonFormField<String>(
                     key: const ValueKey('account-subhead-of'),
+                    // As wide as the dialog, not as its longest item:
+                    // "Customers and travel agents" overflowed a phone.
+                    isExpanded: true,
                     initialValue: subHeadOf,
                     decoration: const InputDecoration(
                         labelText: 'Sub-head for',
@@ -6350,6 +6829,7 @@ class _AccountsTab extends ConsumerWidget {
                 ],
                 if (subHeadOf.isEmpty)
                 DropdownButtonFormField<AccountType>(
+                  isExpanded: true,
                   initialValue: type,
                   decoration:
                       const InputDecoration(labelText: 'Type'),
@@ -6527,12 +7007,24 @@ class _LedgerDialog extends ConsumerWidget {
     }
     const headers = ['Date', 'Voucher', 'Debit', 'Credit', 'Balance'];
 
+    final balance = Text(_rs(accountDisplayBalance(account, txns)),
+        style: AppType.h3());
     return AlertDialog(
-      title: Row(children: [
-        Expanded(child: Text('${account.name} — Ledger')),
-        Text(_rs(accountDisplayBalance(account, txns)),
-            style: AppType.h3()),
-      ]),
+      // On a phone the name and the balance side by side folded the
+      // name onto four lines: there the balance sits under the name.
+      title: MediaQuery.sizeOf(context).width < 560
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text('${account.name} — Ledger'),
+                const SizedBox(height: 4),
+                balance,
+              ])
+          : Row(children: [
+              Expanded(child: Text('${account.name} — Ledger')),
+              balance,
+            ]),
       content: SizedBox(
         width: dialogWidth(context, 640),
         child: _ReportTable(
@@ -6949,7 +7441,7 @@ class _ReportsTab extends ConsumerWidget {
         [
           _d(r.txn.date),
           r.account.name,
-          '${r.txn.voucher.label}'
+          '${r.txn.refNo} · ${r.txn.voucher.label}'
               '${r.txn.description.isEmpty ? '' : ' — ${r.txn.description}'}',
           r.signed > 0 ? _n.format(r.signed) : '',
           r.signed < 0 ? _n.format(-r.signed) : '',
@@ -7255,28 +7747,94 @@ class _ReportsTab extends ConsumerWidget {
 }
 
 /// Compact scrollable report table used across statements and reports.
-class _ReportTable extends StatelessWidget {
+class _ReportTable extends StatefulWidget {
   const _ReportTable({required this.headers, required this.rows});
 
   final List<String> headers;
   final List<List<String>> rows;
 
+  /// The widest a column of words may grow before it wraps. A
+  /// voucher narration on one line made the whole table wider than
+  /// its window and pushed the money columns out of sight; a figure
+  /// never reaches this width, so figures still stand on one line.
+  static const double maxWordsWidth = 360;
+
+  /// A column of words never wraps narrower than this.
+  static const double minWordsWidth = 120;
+
+  /// What a column of dates or figures is allowed: wider than this,
+  /// unwrapped, it cannot stand beside the words in a 640 px window.
+  static const double figureColumnWidth = 100;
+
+  /// A cell of words, as against a date, a figure, a dash or a short
+  /// label: it is what pushes a table past its window when left on one
+  /// line.
+  static bool isWords(String cell) =>
+      cell.length > 12 && !RegExp(r'^[\d,.\-—()%/\s]*$').hasMatch(cell);
+
+  /// How wide a column of words may be in a window [width] wide when
+  /// [columns] columns hold [wordColumns] of words: the window less a
+  /// figure column's worth for every other column, shared among the
+  /// word columns, between [minWordsWidth] and [maxWordsWidth]. A
+  /// five-column cash book (two of words) then fits a 640 px window
+  /// instead of carrying its In and Out off the right edge.
+  static double wordsWidth(double width, int columns, int wordColumns) {
+    if (!width.isFinite || wordColumns == 0) return maxWordsWidth;
+    final share = (width - (columns - wordColumns) * figureColumnWidth) /
+        wordColumns;
+    return share.clamp(minWordsWidth, maxWordsWidth).toDouble();
+  }
+
+  @override
+  State<_ReportTable> createState() => _ReportTableState();
+}
+
+class _ReportTableState extends State<_ReportTable> {
+  // One controller for the sideways scroll and its bar, so the bar
+  // is drawn and stays visible: a reader on a phone could not tell
+  // that the columns off the right edge were there at all. The bar
+  // stands outside the up-and-down scroller, at the foot of the
+  // window: inside it, it lay under the last row of a long ledger.
+  final _sideways = ScrollController();
+
+  @override
+  void dispose() {
+    _sideways.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
+    final headers = widget.headers;
+    final rows = widget.rows;
+    final wordColumns = [
+      for (var i = 0; i < headers.length; i++)
+        rows.any((r) => i < r.length && _ReportTable.isWords(r[i])),
+    ].where((w) => w).length;
     // Horizontal scroll inside the vertical one: a 5-column ledger
     // table crushed its money columns at 390px. Tabular figures
     // on every cell so amounts line up digit for digit.
     // Columns as wide as their words: a flexible column inside a
     // sideways scroller has no width to share and draws nothing.
-    return LayoutBuilder(builder: (context, box) => SingleChildScrollView(
+    return LayoutBuilder(builder: (context, box) => Scrollbar(
+      controller: _sideways,
+      thumbVisibility: true,
+      notificationPredicate: (n) => n.depth == 1,
       child: SingleChildScrollView(
+        child: SingleChildScrollView(
+        controller: _sideways,
         scrollDirection: Axis.horizontal,
         child: ConstrainedBox(
         constraints: BoxConstraints(
             minWidth: box.maxWidth.isFinite ? box.maxWidth : 0),
         child: Table(
         key: const ValueKey('report-table'),
-        defaultColumnWidth: const IntrinsicColumnWidth(flex: 1),
+        // No flex: with it every column was raised to a fifth of the
+        // window whatever its words needed, so one wide column of
+        // words pushed Credit and Balance out of sight. Without it
+        // each column is as wide as its words and only the slack is
+        // shared; a table wider than its window scrolls sideways.
+        defaultColumnWidth: const IntrinsicColumnWidth(),
         border: TableBorder(
           horizontalInside:
               BorderSide(color: cc.line.withValues(alpha: .7)),
@@ -7303,17 +7861,27 @@ class _ReportTable extends StatelessWidget {
                   Padding(
                     padding: const EdgeInsets.symmetric(
                         horizontal: 8, vertical: 6),
-                    child: Text(i < row.length ? row[i] : '',
-                        softWrap: false,
-                        style: AppType.bodySmall(
-                                color: cc.textPrimary)
-                            .copyWith(fontSize: 12, fontFeatures: const [
-                          FontFeature.tabularFigures()
-                        ])),
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                          // A figure keeps its one line however large
+                          // the text is.
+                          maxWidth: i < row.length &&
+                                  _ReportTable.isWords(row[i])
+                              ? _ReportTable.wordsWidth(
+                                  box.maxWidth, headers.length, wordColumns)
+                              : double.infinity),
+                      child: Text(i < row.length ? row[i] : '',
+                          style: AppType.bodySmall(
+                                  color: cc.textPrimary)
+                              .copyWith(fontSize: 12, fontFeatures: const [
+                            FontFeature.tabularFigures()
+                          ])),
+                    ),
                   ),
               ],
             ),
         ],
+        ),
         ),
         ),
       ),
@@ -7390,9 +7958,10 @@ List<String> voucherDetailLines(FinTxn txn, List<InvoiceDoc> docs,
     ],
     if (invoice != null && txn.refNo != invoice.number)
       'Against invoice ${invoice.number}',
-    if (costWords.isNotEmpty &&
+    if (reversedBill != null &&
+        costWords.isNotEmpty &&
         !txn.description.contains(costWords))
-      costWords,
+      costEntryWords(reversedBill).trim(),
     if (invoice != null) ...[
       'Customer: ${invoice.customerName}',
       if (invoice.agencyName.isNotEmpty)
@@ -7408,7 +7977,8 @@ List<String> voucherDetailLines(FinTxn txn, List<InvoiceDoc> docs,
       // full, passenger names and every fact as the invoice shows
       // them, never the invoice's other services. The amount is
       // the vendor COST, so no selling price or price calculation
-      // is printed here.
+      // is printed here, neither as a fact nor in the title ("@ SAR
+      // 555" on a line made from a quotation).
       if (txn.voucher == VoucherType.bill ||
           txn.refNo.contains('-COST-')) ...[
         for (final i in costLineIndexesOf(
@@ -7418,9 +7988,9 @@ List<String> voucherDetailLines(FinTxn txn, List<InvoiceDoc> docs,
                 : costWords))
           if (i < invoice.items.length) ...[
             '${invoice.items[i].qty > 1 && !isLegacyPerPersonTransport(invoice.items[i]) ? '${invoice.items[i].qty} × ' : ''}'
-                '${invoice.items[i].title}',
+                '${withoutOurRate(invoice.items[i].title)}',
             for (final row in invoice.items[i].detailRows)
-              if (!row.startsWith('Calculation:')) '   $row',
+              if (!saysOurPrice(row)) '   ${withoutOurRate(row)}',
           ],
       ] else if (lineIndex != null && lineIndex < invoice.items.length)
         invoice.items[lineIndex].statementLine
@@ -7429,7 +7999,9 @@ List<String> voucherDetailLines(FinTxn txn, List<InvoiceDoc> docs,
     ],
     // The whole working at the end, unit rate first (per person,
     // or per vehicle for transport), then the total this voucher
-    // posts — for this vendor's service only.
+    // posts — for this vendor's service only. A bill that carries the
+    // working it was entered with is told in those words: a hotel cost
+    // per room per night, or for the whole stay, is no sum per person.
     if (invoice != null &&
         (txn.voucher == VoucherType.bill ||
             txn.refNo.contains('-COST-'))) ...[
@@ -7439,13 +8011,12 @@ List<String> voucherDetailLines(FinTxn txn, List<InvoiceDoc> docs,
         // wrote it: a hotel's room rate × rooms × nights, a per-person
         // stay rate, a total. The paper repeats that, never a per-person
         // rate worked back from the sum the vendor did not quote. Only
-        // an old total-only bill has its unit rate derived below.
-        final entered = costWorkingWords(txn).isNotEmpty
-            ? costWorkingWords(txn)
-            : reversedBill == null
-                ? ''
-                : costWorkingWords(reversedBill);
-        if (entered.isNotEmpty) return 'Calculation: $entered';
+        // an old total-only bill, or one whose words no longer come to
+        // the rupees posted, has its unit rate derived below.
+        for (final entry in [txn, ?reversedBill]) {
+          final working = enteredCostWorking(entry);
+          if (working.isNotEmpty) return 'Calculation: $working';
+        }
         final indexes = costLineIndexesOf(
             txn.description.isNotEmpty &&
                     costLineIndexOf(txn.description) != null
@@ -7518,5 +8089,37 @@ extension on List<(String?, IconData, String, VoidCallback, bool)> {
         ],
       ),
     ];
+  }
+}
+
+/// A name by its letters and figures alone, in any script, so that
+/// "Sample-Agency  One" and "sample agency one" are the same.
+String _plainName(String name) => name
+    .toLowerCase()
+    .replaceAll(RegExp(r'[^\p{L}\p{N}]', unicode: true), '');
+
+/// The bill of an invoice line: MF-INV-…-COST-2.
+final _costRef = RegExp(r'^(.+)-COST-\d+$');
+
+/// Opens Costs and vendors on an invoice that is not among the loaded
+/// ones, by the number that stands in the bill's reference.
+Future<void> _costsOfOlderInvoice(BuildContext context, String refNo) async {
+  final number = _costRef.firstMatch(refNo)!.group(1)!;
+  try {
+    final q = await FirebaseFirestore.instance
+        .collection('invoices')
+        .where('number', isEqualTo: number)
+        .limit(1)
+        .get();
+    if (!context.mounted) return;
+    if (q.docs.isEmpty) {
+      showRootSnack('Invoice $number was not found.', error: true);
+      return;
+    }
+    final d = q.docs.first;
+    await showInvoiceCosts(context, InvoiceDoc.fromMap(d.id, d.data()));
+  } catch (_) {
+    showRootSnack('Invoice $number could not be read. Try again.',
+        error: true);
   }
 }

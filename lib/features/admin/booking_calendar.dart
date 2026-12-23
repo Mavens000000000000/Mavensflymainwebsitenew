@@ -59,7 +59,7 @@ class BookingEvent {
     this.done = false,
   });
 
-  /// Always UTC. The grid places it by its LOCAL day.
+  /// The grid places it by its LOCAL day.
   final DateTime at;
   final BookingEventKind kind;
 
@@ -141,7 +141,8 @@ List<BookingEvent> bookingEvents(ConfirmedBooking b, DateTime now) {
     }
     for (final d in c.deadlines) {
       out.add(BookingEvent(
-        at: d.at,
+        // On the day and hour the supplier named, beside its clock.
+        at: d.quoted ? d.shown : d.at,
         kind: BookingEventKind.deadline,
         title: d.kind.label,
         detail: [spec.label, if (d.note.isNotEmpty) d.note].join(' · '),

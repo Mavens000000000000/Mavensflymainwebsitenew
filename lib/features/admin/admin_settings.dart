@@ -162,17 +162,14 @@ class _CurrencyRatesCardState extends ConsumerState<_CurrencyRatesCard> {
           children: [
             // Save pinned in the header row (layout restructure
             // §2.14) — same per-card save, always in reach.
-            Row(children: [
-              Expanded(
-                child: Text('Website display rates',
-                    style: AppType.h3().copyWith(fontSize: 18)),
-              ),
+            _CardHeader(
+              'Website display rates',
               FilledButton.icon(
                 onPressed: _saving ? null : _save,
                 icon: const Icon(Icons.currency_exchange),
                 label: Text(_saving ? 'Saving…' : 'Save rates'),
               ),
-            ]),
+            ),
             const SizedBox(height: AppSpace.sm),
             Text(
                 'PKR per 1 unit — used only for the "≈" display prices when '
@@ -262,7 +259,10 @@ class _PaymentDetailsCardState extends ConsumerState<_PaymentDetailsCard> {
 
   @override
   Widget build(BuildContext context) {
-    final settings = ref.watch(paymentSettingsProvider).value;
+    // The answer is there with a value and also when nothing was ever
+    // saved; until then a save would write blanks over the live details.
+    final saved = ref.watch(paymentSettingsProvider);
+    final settings = saved.value;
     if (!_loaded && settings != null) {
       _bank.text = settings['bankName'] as String? ?? '';
       _title.text = settings['accountTitle'] as String? ?? '';
@@ -274,17 +274,20 @@ class _PaymentDetailsCardState extends ConsumerState<_PaymentDetailsCard> {
       child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(children: [
-              Expanded(
-                child: Text('Bank Transfer Details',
-                    style: AppType.h3().copyWith(fontSize: 18)),
-              ),
+            _CardHeader(
+              'Bank Transfer Details',
               FilledButton.icon(
-                onPressed: _saving ? null : _save,
+                onPressed: _saving || !saved.hasValue ? null : _save,
                 icon: const Icon(Icons.save_outlined),
-                label: Text(_saving ? 'Saving…' : 'Save payment details'),
+                label: Text(_saving
+                    ? 'Saving…'
+                    : saved.hasValue
+                        ? 'Save payment details'
+                        : saved.hasError
+                            ? 'The saved details could not be loaded'
+                            : 'Loading the saved details…'),
               ),
-            ]),
+            ),
             const SizedBox(height: AppSpace.sm),
             Text(
                 'Shown to customers on the booking page. Leave empty to '
@@ -421,6 +424,39 @@ class CurrencyRatesSettingsCard extends ConsumerWidget {
         ],
       ),
     );
+  }
+}
+
+/// A settings card's title with its Save pinned beside it (layout
+/// restructure §2.14), or under it where the two do not fit on one line:
+/// at 390 px "WhatsApp & Push Notifications" beside its button broke as
+/// "Not ifications".
+class _CardHeader extends StatelessWidget {
+  const _CardHeader(this.title, this.action);
+
+  final String title;
+  final Widget action;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Text(title, style: AppType.h3().copyWith(fontSize: 18));
+    return LayoutBuilder(builder: (context, box) {
+      if (box.maxWidth >= 520) {
+        return Row(children: [
+          Expanded(child: text),
+          const SizedBox(width: AppSpace.sm),
+          action,
+        ]);
+      }
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          text,
+          const SizedBox(height: AppSpace.sm),
+          action,
+        ],
+      );
+    });
   }
 }
 
@@ -845,12 +881,13 @@ class _NotificationsCardState extends ConsumerState<_NotificationsCard> {
               children: [
                 Text(
                     all
-                        ? 'Every event type is muted. NOTHING is being '
-                            'delivered — not WhatsApp, not push, not the '
-                            'in-app centre.'
+                        ? 'Every event type is muted. Nothing goes out on '
+                            'WhatsApp, push or email. The in-app centre '
+                            'still records every event.'
                         : '$muted of ${kNotificationEvents.length} event '
-                            'types are muted. Those are not delivered on '
-                            'any channel.',
+                            'types are muted: no WhatsApp, push or email '
+                            'for them. The in-app centre still records '
+                            'them.',
                     style: AppType.bodySmall(color: colour)
                         .copyWith(fontWeight: FontWeight.w700)),
                 if (channelsOn) ...[
@@ -893,18 +930,15 @@ class _NotificationsCardState extends ConsumerState<_NotificationsCard> {
       child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(children: [
-              Expanded(
-                child: Text('WhatsApp & Push Notifications',
-                    style: AppType.h3().copyWith(fontSize: 18)),
-              ),
+            _CardHeader(
+              'WhatsApp & Push Notifications',
               FilledButton.icon(
                 onPressed: _saving ? null : _saveNotifications,
                 icon: const Icon(Icons.save_outlined, size: 16),
                 label: Text(
                     _saving ? 'Saving…' : 'Save notification settings'),
               ),
-            ]),
+            ),
             const SizedBox(height: AppSpace.sm),
             Text(
                 'Delivery runs on the API server (the outbox listener '

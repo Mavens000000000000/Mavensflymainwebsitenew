@@ -8,7 +8,7 @@ import '../../../core/design/typography.dart';
 import '../../../core/utils/format.dart';
 import '../../../data/finance_providers.dart';
 import '../../../data/invoice_costs.dart'
-    show costStatementDetails, linkedInvoiceOf;
+    show linkedInvoiceOf, staffCostDetails;
 import '../../../data/models/cms_models.dart'
     show Department, InvoiceDoc, StaffMember;
 import '../../../data/models/finance_models.dart';
@@ -220,8 +220,8 @@ class _RecentEntriesCardState extends ConsumerState<RecentEntriesCard> {
               // A vendor bill reads clean here too: bill,
               // invoice, passengers, per-pax costing — not
               // the raw posted description.
-              costStatementDetails(e.first, docs).isNotEmpty
-                  ? costStatementDetails(e.first, docs).join(' · ')
+              staffCostDetails(e.first, docs).isNotEmpty
+                  ? staffCostDetails(e.first, docs).join(' · ')
                   : [
                       if (e.ref.isNotEmpty) e.ref,
                       if (e.detail.isNotEmpty) e.detail,

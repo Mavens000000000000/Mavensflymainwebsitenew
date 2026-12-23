@@ -43,6 +43,20 @@ console.log('\n1. a sheet is checked row by row');
     sp.parseTable('visa', [['Name'], ['A']]).ok === false);
   check('dates in three spellings', sp.sheetDate('15/01/2027') === '2027-01-15'
     && sp.sheetDate('15-Jan-2027') === '2027-01-15' && sp.sheetDate('2027-02-30') === null);
+  check('a bare day number is no date; an Excel serial still is',
+    sp.sheetDate('10') === null && sp.sheetDate('14') === null && sp.sheetDate('46402') === '2027-01-15');
+  // The console hands a date cell over as Excel's day count: 15 Mar 1985 is
+  // 31121. With one limit for every date, everybody born before 2000 was
+  // refused.
+  const born = (v) => sp.parseTable('visa', [['Name', 'Passport number', 'Visa type', 'Date of birth'],
+    ['Test Traveller One', 'ZZ1000001', 'Umrah', v]]).rows[0];
+  check('a birthday from an Excel date cell comes in, also before 2000',
+    [['31121', '1985-03-15'], ['7306', '1920-01-01'], ['38000', '2004-01-14']]
+      .every(([v, day]) => born(v).fields.dateOfBirth === day && born(v).errors.length === 0));
+  check('"15/03/85" is a birthday in 1985, and a travel date in 2085',
+    born('15/03/85').fields.dateOfBirth === '1985-03-15' && sp.sheetDate('15/03/85') === '2085-03-15');
+  check('a day, a year or "010185" alone is no birthday',
+    ['10', '31', '1985', '010185'].every((v) => /is not a date/.test(born(v).errors.join())));
   for (const s of ['visa', 'ticket', 'hotel', 'transport']) {
     const t = sp.template(s);
     check(`${s} template reads back through its own parser`,
@@ -293,6 +307,26 @@ console.log('\ngender in the visa import (owner format, 19 Dec)');
     !item.details.some((d) => d.l === 'Gender') && item.details.map((d) => d.l).join() === 'Passenger name,Passport number,Visa type');
   check('the template column, the header the console reads, is "Gender"',
     sp.SERVICES.visa.fields.find((f) => f.key === 'gender').aliases.includes('gender'));
+}
+
+console.log('\ninvoice moved to another agent');
+{
+  // The route knows keep, amount, unpost and manual: any other word would
+  // take the row back to Unposted and void its vendor bill.
+  const row = { id: 'r1', row: { service: 'visa', agentId: 'ag1', agentName: 'Sample Agency One',
+    fields: { name: 'Test Traveller One', passportNumber: 'ZZ1000001', salePkr: 45000 },
+    posting: { invoice: 'MF-INV-1', amountPkr: 45000 } } };
+  const inv = (agentId, unitPkr) => ({ agentId, agencyName: 'Sample Agency Two', status: 'unpaid',
+    items: [{ title: 'Umrah visa — Test Traveller One', rowId: 'row:r1', qty: 1, unitPkr }] });
+  const [moved] = sp.syncDecisions([row], inv('ag2', 45000));
+  check('the row stays posted and the decision names the new account',
+    moved.action === 'keep' && moved.account && moved.account.id === 'ag2' && moved.account.name === 'Sample Agency Two',
+    JSON.stringify(moved));
+  const [both] = sp.syncDecisions([row], inv('ag2', 47000));
+  check('a new amount is still synced when the agent moved too',
+    both.action === 'amount' && both.amountPkr === 47000 && both.account.id === 'ag2', JSON.stringify(both));
+  const [same] = sp.syncDecisions([row], inv('ag1', 45000));
+  check('nothing is said when the agent is the same', same.action === 'keep' && !('account' in same));
 }
 
 console.log(`\n# tests ${pass + fail}\n# pass ${pass}\n# fail ${fail}`);

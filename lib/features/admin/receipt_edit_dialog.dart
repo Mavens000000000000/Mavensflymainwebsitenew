@@ -16,12 +16,37 @@ import '../../core/widgets/package_card.dart' show formatPkr;
 import '../../data/invoice_payment.dart';
 import '../../data/models/cms_models.dart';
 import '../../data/safeguards_api.dart';
-import '../../data/payment_submissions.dart' show kPaymentMethods;
 import 'admin_providers.dart';
+import 'widgets/admin_ui.dart' show failureText;
+import 'widgets/entry_shell.dart' show kPaymentMethods;
+
+/// The change was sent for approval instead of being made: the window says
+/// so and its Save stays off, so a second press cannot send a second
+/// request.
+class SentForApproval extends StateError {
+  SentForApproval(super.message);
+}
+
+/// What went wrong, as the operator reads it: a refusal in its own words, a
+/// denial as what to do about it, and anything else (the database did not
+/// answer) in plain words, never the database's own text.
+String _words(Object e) => e is StateError ||
+        e.toString().contains('permission-denied')
+    ? failureText(e)
+    : 'The database did not answer just now. Close this window, open the '
+        'receipt again and check whether the correction was saved before '
+        'saving it once more.';
 
 /// What the form needs of the ledger: the amount the receipt stands
-/// at, and the invoice's total and paid figure.
-typedef ReceiptFacts = ({num amountPkr, num totalPkr, num paidPkr});
+/// at, and the invoice's total and paid figure (null for money on
+/// account, which is on no invoice). [fixed] says why the amount cannot
+/// be corrected, null when it can.
+typedef ReceiptFacts = ({
+  num amountPkr,
+  num? totalPkr,
+  num? paidPkr,
+  String? fixed
+});
 
 typedef ReceiptSave = Future<void> Function(
     {required num amountPkr,
@@ -33,16 +58,28 @@ typedef ReceiptSave = Future<void> Function(
 Future<bool> showReceiptEditor(
     BuildContext context, WidgetRef ref, InvoiceDoc receipt) async {
   final repo = ref.read(adminRepoProvider);
+  // What the window showed when it opened. A correction is refused when the
+  // receipt is not that any more: another desk corrected it in the
+  // meantime, and this window would write that correction over.
+  ReceiptSeen? seen;
   return await showDialog<bool>(
           context: context,
+          barrierDismissible: false,
           builder: (_) => ReceiptEditDialog(
                 receipt: receipt,
                 load: () async {
                   final r = await repo.receiptInLedger(receipt);
+                  seen = receiptSeen(receipt,
+                      amountPkr: r.amountPkr,
+                      accountId: '${r.entry['debitAccountId'] ?? ''}');
                   return (
                     amountPkr: r.amountPkr,
-                    totalPkr: r.invoice.totalPkr,
-                    paidPkr: r.invoice.paidPkr
+                    totalPkr: r.invoice?.totalPkr,
+                    paidPkr: r.invoice?.paidPkr,
+                    fixed: isSettledAtInvoiceRate(r.entry)
+                        ? settledAmountText(
+                            receipt.number, '${r.entry['currency']}')
+                        : null
                   );
                 },
                 save: (
@@ -57,7 +94,14 @@ Future<bool> showReceiptEditor(
                         'so it cannot be corrected. Ask the CEO to reopen '
                         'the month.');
                   }
+                  if (books.isClosed(paidAt)) {
+                    throw StateError('${monthName(monthKey(paidAt))} is '
+                        'closed, so the receipt cannot be dated there. '
+                        'Choose another day, or ask the CEO to reopen the '
+                        'month.');
+                  }
                   final by = (amountPkr - now.amountPkr).abs();
+                  final opened = seen;
                   if (books.needsApproval(by)) {
                     await requestApproval(
                         type: 'receipt',
@@ -74,8 +118,9 @@ Future<bool> showReceiptEditor(
                           'method': method,
                           'paidAt': paidAt.toIso8601String(),
                           'reference': reference,
+                          if (opened != null) 'seen': receiptSeenToMap(opened),
                         });
-                    throw StateError('That change is over the limit of '
+                    throw SentForApproval('That change is over the limit of '
                         '${formatPkr(books.approvalLimitPkr)}, so it was '
                         'sent for approval. Nothing was changed yet; apply '
                         'it from Approvals once approved.');
@@ -84,7 +129,8 @@ Future<bool> showReceiptEditor(
                       amountPkr: amountPkr,
                       method: method,
                       paidAt: paidAt,
-                      reference: reference);
+                      reference: reference,
+                      seen: opened);
                 },
               )) ??
       false;
@@ -106,18 +152,27 @@ class ReceiptEditDialog extends StatefulWidget {
 
 class _ReceiptEditDialogState extends State<ReceiptEditDialog> {
   final _amount = TextEditingController();
-  late final _reference = TextEditingController(
-      text: widget.receipt.notes.startsWith('Ref: ')
-          ? widget.receipt.notes.substring(5)
-          : '');
-  late String _method = kPaymentMethods.contains(widget.receipt.paymentMethod)
-      ? widget.receipt.paymentMethod!
-      : kPaymentMethods.first;
+  late final _reference =
+      TextEditingController(text: referenceInNotes(widget.receipt.notes));
+  /// The receipt's own method, as recorded ('' when none was). A method
+  /// outside the five of the list is shown as its own line, and selected: it
+  /// used to open as Cash, and saving the reference alone then moved the
+  /// money from the bank to the till.
+  late final String _own = widget.receipt.paymentMethod ?? '';
+  late String _method = _own;
+  late final List<String> _methods = [
+    ...kPaymentMethods,
+    if (!kPaymentMethods.contains(_own)) _own,
+  ];
   late DateTime _paidAt =
       widget.receipt.paidAt ?? widget.receipt.createdAt ?? DateTime.now();
   ReceiptFacts? _facts;
   String? _error;
   bool _busy = false;
+
+  /// The change went to Approvals: Save stays off, or a second press would
+  /// send a second request.
+  bool _sent = false;
 
   @override
   void initState() {
@@ -129,9 +184,8 @@ class _ReceiptEditDialogState extends State<ReceiptEditDialog> {
         _amount.text = '${f.amountPkr}';
       });
     }).catchError((Object e) {
-      if (mounted) {
-        setState(() => _error = e is StateError ? e.message : '$e');
-      }
+      // In the operator's words, never the database's own text.
+      if (mounted) setState(() => _error = _words(e));
     });
   }
 
@@ -167,13 +221,21 @@ class _ReceiptEditDialogState extends State<ReceiptEditDialog> {
           reference: _reference.text.trim());
       if (!mounted) return;
       Navigator.pop(context, true);
-      showRootSnack('${widget.receipt.number} corrected. The ledger and '
-          'the invoice follow.');
+      showRootSnack('${widget.receipt.number} corrected. The ledger '
+          '${f.totalPkr == null ? 'follows' : 'and the invoice follow'}.');
+    } on SentForApproval catch (e) {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _sent = true;
+          _error = e.message;
+        });
+      }
     } catch (e) {
       if (mounted) {
         setState(() {
           _busy = false;
-          _error = e is StateError ? e.message : '$e';
+          _error = _words(e);
         });
       }
     }
@@ -196,20 +258,34 @@ class _ReceiptEditDialogState extends State<ReceiptEditDialog> {
                 children: [
                   if (f != null) ...[
                     Text(
-                        'Invoice total ${formatPkr(f.totalPkr)} · received '
-                        'so far ${formatPkr(f.paidPkr)}',
+                        f.totalPkr == null || f.paidPkr == null
+                            ? 'Money on account of '
+                                '${widget.receipt.customerName}, on no '
+                                'invoice.'
+                            : 'Invoice total ${formatPkr(f.totalPkr!)} · '
+                                'received so far ${formatPkr(f.paidPkr!)}',
                         style: AppType.bodySmall(color: cc.textSecondary)),
                     const SizedBox(height: AppSpace.md),
                     TextField(
                       key: const ValueKey('receipt-edit-amount'),
                       controller: _amount,
-                      keyboardType: TextInputType.number,
+                      enabled: f.fixed == null,
+                      keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true),
                       inputFormatters: [
-                        FilteringTextInputFormatter.digitsOnly
+                        FilteringTextInputFormatter.allow(RegExp(r'[0-9,.]'))
                       ],
                       decoration: const InputDecoration(
                           labelText: 'Amount received (PKR)'),
                     ),
+                    if (f.fixed != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: AppSpace.sm),
+                        child: Text(f.fixed!,
+                            key: const ValueKey('receipt-edit-fixed'),
+                            style:
+                                AppType.bodySmall(color: cc.textSecondary)),
+                      ),
                     const SizedBox(height: AppSpace.md),
                     DropdownButtonFormField<String>(
                       key: const ValueKey('receipt-edit-method'),
@@ -217,8 +293,10 @@ class _ReceiptEditDialogState extends State<ReceiptEditDialog> {
                       decoration: const InputDecoration(
                           labelText: 'Payment method'),
                       items: [
-                        for (final m in kPaymentMethods)
-                          DropdownMenuItem(value: m, child: Text(m)),
+                        for (final m in _methods)
+                          DropdownMenuItem(
+                              value: m,
+                              child: Text(m.isEmpty ? 'Not recorded' : m)),
                       ],
                       onChanged: (v) =>
                           setState(() => _method = v ?? _method),
@@ -264,8 +342,12 @@ class _ReceiptEditDialogState extends State<ReceiptEditDialog> {
             child: const Text('Cancel')),
         FilledButton(
             key: const ValueKey('receipt-edit-save'),
-            onPressed: _busy || f == null ? null : _save,
-            child: Text(_busy ? 'Saving…' : 'Save')),
+            onPressed: _busy || _sent || f == null ? null : _save,
+            child: Text(_busy
+                ? 'Saving…'
+                : _sent
+                    ? 'Sent for approval'
+                    : 'Save')),
       ],
     );
   }

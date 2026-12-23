@@ -159,7 +159,11 @@ const _typed = {
 
 const _flight = ['Airport', 'Terminal', 'Flight number', 'Flight time'];
 
-Future<void> _openTransportForm(WidgetTester t, Size window) async {
+Future<void> _openTransportForm(WidgetTester t, Size window) =>
+    _openForm(t, window, 'Transport', _typed);
+
+Future<void> _openForm(WidgetTester t, Size window, String service,
+    Map<String, String> typed) async {
   t.view.physicalSize = window;
   t.view.devicePixelRatio = 1.0;
   addTearDown(t.view.reset);
@@ -185,10 +189,10 @@ Future<void> _openTransportForm(WidgetTester t, Size window) async {
   await t.pumpAndSettle();
   await t.tap(find.text('open'));
   await t.pumpAndSettle();
-  await t.ensureVisible(find.text('Transport'));
-  await t.tap(find.text('Transport'));
+  await t.ensureVisible(find.text(service));
+  await t.tap(find.text(service));
   await t.pumpAndSettle();
-  for (final e in _typed.entries) {
+  for (final e in typed.entries) {
     await t.enterText(_box(e.key), e.value);
   }
   await t.enterText(
@@ -319,6 +323,71 @@ void main() {
     expect(next['airport'], 'JED');
     expect(next['flightNo'], 'SV 9739');
     expect(_savedLine(1)['supplierRef'], '');
+  });
+
+  // Audit 29, BOOKINGS-E3: the next customer's visa was saved with the
+  // last customer's passport and visa number.
+  testWidgets('Save & New on a visa keeps type, country and nationality, '
+      'and nothing that belongs to one person', (t) async {
+    const ofOne = {
+      'Passport number *': 'ZZ1000001',
+      'Passport expiry *': '2031-04-18',
+      'Visa number': 'ZZV-777',
+      'Return date': '2027-01-20',
+      'Travellers': 'Test Traveller One',
+      'Documents still missing': 'Photograph',
+    };
+    await _openForm(t, const Size(1000, 1400), 'Visa', {
+      'Customer name *': 'Test Traveller One',
+      'Visa country *': 'Saudi Arabia',
+      'Nationality *': 'Pakistani',
+      ...ofOne,
+    });
+    final type = find.ancestor(
+        of: find.text('Visa type *'),
+        matching: find.byType(DropdownButtonFormField<String>));
+    await t.ensureVisible(type);
+    await t.tap(type);
+    await t.pumpAndSettle();
+    await t.tap(find.text('Umrah').last);
+    await t.pumpAndSettle();
+    Future<void> saveAndNew() async {
+      await t.tap(find.text('Save & New'));
+      await t.pumpAndSettle();
+      expect(t.takeException(), isNull);
+    }
+
+    await saveAndNew();
+    expect(_commits, hasLength(1), reason: 'the booking was saved');
+    for (final label in ofOne.keys) {
+      expect(_text(t, label), isEmpty, reason: label);
+    }
+    expect(_text(t, 'Visa country *'), 'Saudi Arabia');
+    expect(_text(t, 'Nationality *'), 'Pakistani');
+
+    // The next one is not saved before his own passport is there.
+    await t.enterText(_box('Customer name *'), 'Test Traveller Two');
+    await t.enterText(
+        find.descendant(
+            of: find.byType(MoneyField), matching: find.byType(TextField)),
+        '45000');
+    await t.pumpAndSettle();
+    await saveAndNew();
+    expect(find.text('Visa still needs: Passport number, Passport expiry.'),
+        findsOneWidget);
+    expect(_commits, hasLength(1));
+    await t.enterText(_box('Passport number *'), 'ZZ1000002');
+    await t.enterText(_box('Passport expiry *'), '2032-05-19');
+    await saveAndNew();
+    expect(_commits, hasLength(2));
+    final next = _maps(_commits[1])
+        .firstWhere((m) => m['kind'] == 'visa')['fields']! as Map;
+    expect(next['passportNumber'], 'ZZ1000002');
+    expect(next['visaType'], 'Umrah');
+    expect(next['nationality'], 'Pakistani');
+    for (final key in ['visaNumber', 'returnDate', 'travellers']) {
+      expect('${next[key] ?? ''}', isEmpty, reason: key);
+    }
   });
 
   testWidgets('Duplicate refills the flight, and leaves the driver, the '

@@ -94,11 +94,87 @@ async function partyIdFor(db, inv) {
 }
 
 /**
+ * Money applied to this invoice with Excess Amount: what the vouchers on
+ * its account name it for in `invoiceAllocations`. It raised the invoice's
+ * Paid and is in the ledger since the day it came in, so it is not an
+ * advance. It counts until it is taken off, also when the voucher was
+ * voided since. The console counts it the same way
+ * (AdminRepo.excessAppliedTo; tool/rules/excessmoney.fixtures.json).
+ *
+ * The vouchers are read account by account, because no query can look
+ * inside an allocation: every account the invoice may belong to, by its
+ * agent, its phone and its names. No limit: a common name can belong to
+ * many accounts, and the one left out would be the one the money came
+ * from. An empty key is not asked for; it would match every account
+ * without one. Reads only: no account is ever made here.
+ */
+async function appliedByExcess(db, inv, resolvedPartyId) {
+  const number = String(inv.number || "");
+  if (!number) return 0;
+  const parties = db.collection("parties");
+  const pk = phoneKeyOf(inv.phone);
+  const names = new Set([nameKeyOf(inv.customerName),
+    nameKeyOf(inv.agencyName)]);
+  names.delete("");
+  const matches = await Promise.all([
+    ...(pk ? [parties.where("phoneKey", "==", pk).get()] : []),
+    ...[...names].map((k) => parties.where("nameKey", "==", k).get()),
+  ]);
+  const ids = new Set([inv.agentId, resolvedPartyId].filter(Boolean)
+    .map(String));
+  matches.forEach((s) => s.docs.forEach((d) => ids.add(d.id)));
+  const accounts = await Promise.all([...ids].map((id) =>
+    db.collection("finTxns").where("partyId", "==", id).get()));
+  const vouchers = new Map();
+  accounts.forEach((s) => s.docs.forEach((d) =>
+    vouchers.set(d.id, d.data() || {})));
+  const sum = [...vouchers.values()]
+    .flatMap((v) => (Array.isArray(v.invoiceAllocations)
+      ? v.invoiceAllocations : []))
+    .filter((a) => a && String(a.invoiceNumber || "") === number)
+    .reduce((total, a) => total + (Number(a.amountPkr) || 0), 0);
+  return Math.round(sum * 100) / 100;
+}
+
+/**
+ * Whether the invoice changed, between the read a posting worked from and
+ * the one inside its transaction, in what the sale entry is made of: the
+ * account, the name and phone it is found by, the amounts, or it was
+ * cancelled. Posted from the older read, the sale would stand on one account
+ * or at one price while the invoice says another.
+ */
+function changedMeanwhile(before, now) {
+  const s = (v) => String(v || "");
+  const a = totals(before);
+  const b = totals(now);
+  return s(before.agentId) !== s(now.agentId)
+    || s(before.customerName) !== s(now.customerName)
+    || s(before.phone) !== s(now.phone)
+    || s(before.kind || "invoice") !== s(now.kind || "invoice")
+    || (before.status === "cancelled") !== (now.status === "cancelled")
+    || a.revenue !== b.revenue || a.tax !== b.tax;
+}
+
+/**
  * @param who { email, all } `all` for Accounts, Admin and the CEO;
  *   anyone else posts only an invoice they raised.
  * @return { status, body }
  */
 async function postInvoiceSale(db, id, who) {
+  // The invoice is read again inside the transaction. Changed in between
+  // (another desk gave it to another agent or corrected the price while
+  // this posting ran), the whole posting starts afresh from the invoice as
+  // it stands now, up to three times.
+  for (let turn = 1; turn <= 3; turn += 1) {
+    // eslint-disable-next-line no-await-in-loop
+    const out = await postInvoiceSaleOnce(db, id, who);
+    if (!out.again) return out;
+  }
+  return { status: 409, body: { error: "The invoice kept changing while it "
+    + "was being posted to the ledger. Save it once more." } };
+}
+
+async function postInvoiceSaleOnce(db, id, who) {
   const ref = db.collection("invoices").doc(String(id || "x"));
   const snap = await ref.get();
   if (!snap.exists) return { status: 404, body: { error: "No such invoice." } };
@@ -164,6 +240,14 @@ async function postInvoiceSale(db, id, who) {
   const { readBooks, isClosed, monthOf, monthLabel } = require("./safeguards.js");
   const books = await readBooks(db);
   const out = await db.runTransaction(async (tx) => {
+    // The invoice as it stands now, read with everything else this
+    // transaction depends on: a change to it in between makes the
+    // database run this again, and a changed invoice starts the posting
+    // afresh (the sale follows the invoice as it stands).
+    const again = await tx.get(ref);
+    if (!again.exists || changedMeanwhile(inv, again.data() || {})) {
+      return { again: true };
+    }
     const [sales, taxes, advances, sameNumber] = [
       await tx.get(entries(number, "sale")),
       await tx.get(entries(`${number}-TAX`, "journal")),
@@ -194,6 +278,40 @@ async function postInvoiceSale(db, id, who) {
         + "was not posted to the ledger and the other one was not "
         + "changed. Give this invoice a new number, or ask Accounts." } };
     }
+    // The sale does not leave an account while money received on this
+    // invoice stands there: the first account would keep the money, and
+    // the new one would be asked for all of it again. Whether it goes too
+    // is for Accounts to say (AdminRepo.moneyOnMovedInvoice).
+    const held = sale.mine && (sale.mine.data() || {}).partyId;
+    if (held && held !== partyId) {
+      const own = (await tx.get(db.collection("finTxns")
+        .where("invoiceId", "==", snap.id))).docs.map((d) => d.data() || {})
+        .filter((x) => x.voucher === "receipt" && x.voided !== true
+          && x.partyId === held)
+        .reduce((a, x) => a + (Number(x.amountPkr) || 0), 0);
+      // Money of that account applied to this invoice with Excess Amount
+      // stays on that account too, and the invoice would go on counting it
+      // on the new one.
+      const lent = (await tx.get(db.collection("finTxns")
+        .where("partyId", "==", held))).docs
+        .map((d) => d.data() || {})
+        .filter((x) => x.voided !== true)
+        .flatMap((x) => (Array.isArray(x.invoiceAllocations)
+          ? x.invoiceAllocations : []))
+        .filter((a) => a && String(a.invoiceNumber || "") === number)
+        .reduce((a, x) => a + (Number(x.amountPkr) || 0), 0);
+      const got = own + lent;
+      if (got > 0) {
+        const from = (await tx.get(db.collection("parties").doc(held)))
+          .data() || {};
+        return { status: 409, body: { moneyStays: true, error:
+          `Rs ${(Math.round(got * 100) / 100).toLocaleString("en-US")} `
+          + `received on ${number} stands on the account of `
+          + `${from.name || "another customer"}, so the ledger entries stay `
+          + "there. Ask Accounts to open the invoice and save it: they are "
+          + "asked whether the money goes to the new account too." } };
+      }
+    }
     // A closed month takes no new entry and no changed amount.
     const before = sale.mine ? (sale.mine.data() || {}) : null;
     if (isClosed(books, base.date) && (!before
@@ -223,7 +341,7 @@ async function postInvoiceSale(db, id, who) {
     }
     return { advance: !!split(advances).mine };
   });
-  if (out.status) return out;
+  if (out.again || out.status) return out;
   // Money taken with the invoice is Accounts' to verify and post. What
   // a receipt has already settled (a payment received later, in rupees
   // or in the invoice's currency) is not an advance: only the rest is,
@@ -234,15 +352,22 @@ async function postInvoiceSale(db, id, who) {
     .filter((x) => x.voucher === "receipt" && x.voided !== true &&
       String(x.refNo || "") !== `${number}-ADV`)
     .reduce((a, x) => a + (Number(x.amountPkr) || 0), 0);
-  const advance = Math.max(0, Math.round((t.paid - settled) * 100) / 100);
+  // Money applied with Excess Amount is not an advance either. When it
+  // cannot be read the invoice is flagged as before: only a flag, no
+  // money is posted here.
+  const applied = t.paid - settled > 0
+    ? await appliedByExcess(db, inv, partyId).catch(() => 0) : 0;
+  const advance = Math.max(0,
+    Math.round((t.paid - settled - applied) * 100) / 100);
   const advancePending = advance > 0 && !out.advance;
   await ref.set({ ledgerPending: advancePending,
     ledgerError: advancePending
-      ? `PKR ${advance.toLocaleString("en-US")} received with this invoice `
+      ? `Rs ${advance.toLocaleString("en-US")} received with this invoice `
         + "is waiting for Accounts to verify." : "",
     ledgerPostedBy: who.email, ledgerPostedAt: at }, { merge: true });
   return { status: 200, body: { ok: true, posted: true, advancePending,
     revenuePkr: t.revenue, taxPkr: t.tax } };
 }
 
-module.exports = { salesAccountOf, postInvoiceSale, totals, partyIdFor };
+module.exports = { salesAccountOf, postInvoiceSale, totals, partyIdFor,
+  appliedByExcess, changedMeanwhile };

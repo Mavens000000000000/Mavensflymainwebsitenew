@@ -77,13 +77,14 @@ jobs:
       # fetching it from gstatic.com at runtime — on networks where that
       # CDN stalls, the site never painted at all.
       # NO --wasm — it broke form submit on Chrome in production; see
-      # the Dockerfile note. Must match the Dockerfile.
+      # the Dockerfile note. Must match the Dockerfile (which also says
+      # why --no-wasm-dry-run is there).
       - name: Build Flutter web
         id: build
         if: ${{ !cancelled() }}
         run: |
           flutter pub get
-          flutter build web --release --no-web-resources-cdn
+          flutter build web --release --no-web-resources-cdn --no-wasm-dry-run
           # Same stamp the Dockerfile writes for the Coolify image, so
           # "which commit is this?" has one answer and one filename on
           # both surfaces.

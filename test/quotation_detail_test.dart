@@ -499,6 +499,44 @@ void main() {
     expect(find.text('Quotation confirmed'), findsNothing);
   });
 
+  // Audit 29, shell-E14: the top bar's search opened Quotations and put
+  // the cursor nowhere, and did nothing when the list was open already.
+  testWidgets('the console\'s search puts the cursor in the list\'s box',
+      (t) async {
+    t.view.physicalSize = const Size(2200, 1100);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    Widget list(Key key) => _host(
+        AdminQuotationList(
+            key: key,
+            viewer: _sana,
+            adapter: _Rows([_row('Q-1', QuotationStatus.sent)]),
+            draftStore: QuotationDraftStore(),
+            linkApi: _Api()),
+        _Api());
+    bool inTheBox() {
+      final box = find.byWidgetPredicate((w) =>
+          w is TextField &&
+          (w.decoration?.hintText ?? '').startsWith('Search'));
+      return t.widget<TextField>(box).focusNode!.hasFocus;
+    }
+
+    // Asked for while another screen is open: taken once the box stands.
+    askQuotationSearch();
+    await t.pumpWidget(list(const ValueKey('first')));
+    await t.pumpAndSettle();
+    expect(inTheBox(), isTrue);
+
+    // Opened by itself, the list takes nobody's cursor.
+    await t.pumpWidget(list(const ValueKey('second')));
+    await t.pumpAndSettle();
+    expect(inTheBox(), isFalse);
+    // And asked for while it is open.
+    askQuotationSearch();
+    await t.pumpAndSettle();
+    expect(inTheBox(), isTrue);
+  });
+
   testWidgets('a list whose badges cannot be read still lists', (t) async {
     t.view.physicalSize = const Size(2200, 1100);
     t.view.devicePixelRatio = 1;

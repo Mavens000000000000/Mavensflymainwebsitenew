@@ -185,7 +185,10 @@ class ServicePostingScreen extends ConsumerStatefulWidget {
   ConsumerState<ServicePostingScreen> createState() => _State();
 }
 
-class _State extends ConsumerState<ServicePostingScreen> {
+class _State extends ConsumerState<ServicePostingScreen>
+    with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
   String _service = 'visa';
   String _view = 'unposted';
   PostingSummary? _summary;
@@ -333,11 +336,14 @@ class _State extends ConsumerState<ServicePostingScreen> {
           if (_picked.contains(r.id)) r,
       ];
 
+  /// The top tick marks every row on show that is not posted, failed
+  /// and rejected rows included (owner, 22 Dec: "when I click at the
+  /// top they do not all get marked"). Allocate and Post skip the
+  /// failed ones with their reason; Set aside and Delete take them.
   void _tickAllShown() => setState(() {
         final open = [
           for (final r in _shown)
-            // Failed rows are ticked only from their own view.
-            if (!r.posted && (!r.failed || _view == 'failed')) r.id,
+            if (!r.posted) r.id,
         ];
         if (open.every(_picked.contains)) {
           _picked.removeAll(open);
@@ -389,12 +395,55 @@ class _State extends ConsumerState<ServicePostingScreen> {
       for (final r in _pickedRows)
         if (!r.posted && !r.failed) r.id,
     ];
-    if (ids.isEmpty) return _say('Tick the rows to allocate first.');
+    // The top tick marks failed rows too (owner, 22 Dec); they cannot
+    // be allocated, so say how many stayed behind instead of dropping
+    // them in silence.
+    final failed = [
+      for (final r in _pickedRows)
+        if (!r.posted && r.failed) r,
+    ].length;
+    if (ids.isEmpty) {
+      return _say(failed > 0
+          ? 'Only failed or rejected rows are ticked: they cannot be '
+              'allocated. Fix the failed ones first.'
+          : 'Tick the rows to allocate first.');
+    }
     if (_agentId.isEmpty) return _say('Choose the agent or customer first.');
+    // Rows that already stand with another account move only on a yes.
+    final others = [
+      for (final r in _pickedRows)
+        if (ids.contains(r.id) &&
+            r.agentId.isNotEmpty &&
+            r.agentId != _agentId)
+          r,
+    ];
+    if (others.isNotEmpty) {
+      final one = others.length == 1;
+      final go = await confirmDialog(context,
+          title: 'Move ${one ? 'it' : 'them'} to another account?',
+          message: '${others.length} of the ${ids.length} ticked '
+              'row${ids.length == 1 ? '' : 's'} already '
+              '${one ? 'stands' : 'stand'} with '
+              '${{for (final r in others) r.agentName}.join(', ')}. '
+              'Move ${one ? 'it' : 'them'} to ${_agent.text} too?',
+          confirmLabel: 'Move',
+          destructive: false);
+      if (!go || !mounted) return;
+    }
     final r = await _run(() => _api.allocate(ids, _agentId));
     if (r == null || !mounted) return;
-    _say('${r.done} allocated to ${_agent.text}.');
+    // A row that leaves the view with this keeps no tick: out of sight
+    // it went to the next agent as well.
+    setState(() => _picked.removeAll(ids));
+    _say('${r.done} allocated to ${_agent.text}.'
+        '${failed > 0 ? ' $failed failed or rejected ${failed == 1 ? 'row' : 'rows'} skipped: they cannot be allocated.' : ''}');
     await _load(quiet: true);
+    if (!mounted || _error != null) return;
+    // One that is still on show stays ticked for Post and Add costing.
+    setState(() => _picked.addAll([
+          for (final r in _shown)
+            if (ids.contains(r.id)) r.id,
+        ]));
   }
 
   Future<void> _reject() async {
@@ -423,11 +472,103 @@ class _State extends ConsumerState<ServicePostingScreen> {
     final r = await _run(() => _api.allocate(ids, '', reject: true));
     if (r == null || !mounted) return;
     setState(() => _picked.clear());
+    _say('${r.done} set aside as Rejected: kept in the Failed or '
+        'rejected view, nothing deleted.');
     await _load(quiet: true);
   }
 
-  /// One row's delete: set it aside as Rejected, same as ticking it
-  /// and pressing Set aside. Nothing is deleted from the books.
+  /// Delete (owner, 22 Dec): the CEO removes traveller rows for good
+  /// from the Posting Center, ticked rows or one row. A posted row never
+  /// goes: its invoice line points at it (reverse the posting first).
+  /// The server keeps a copy of every removed row in its bin.
+  Future<void> _deleteRows() async {
+    final rows = _pickedRows;
+    if (rows.isEmpty) return _say('Tick the rows to delete first.');
+    await _deleteThese(rows);
+  }
+
+  Future<void> _deleteRow(PostingRow row) => _deleteThese([row]);
+
+  Future<void> _deleteThese(List<PostingRow> rows) async {
+    final posted = rows.where((r) => r.posted).length;
+    final going = rows.length - posted;
+    if (going == 0) {
+      return _say(posted == 1
+          ? 'This row is posted to an account, so it cannot be deleted. '
+              'Reverse the posting first.'
+          : 'All $posted ticked rows are posted to accounts, so none can '
+              'be deleted. Reverse the postings first.');
+    }
+    final ok = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+              key: const ValueKey('posting-delete-confirm'),
+              title: Text(
+                  'Delete $going traveller row${going == 1 ? '' : 's'}?'),
+              content: Text([
+                'The ${going == 1 ? 'row leaves' : 'rows leave'} the '
+                    'Posting Center for good, and the Traveller Register '
+                    'unless the traveller is also on a saved list. '
+                    'A copy stays in the server\'s bin.',
+                if (posted > 0)
+                  '$posted posted row${posted == 1 ? ' is' : 's are'} '
+                      'skipped: a posted row is never deleted.',
+              ].join('\n\n')),
+              actions: [
+                TextButton(
+                    onPressed: () => Navigator.pop(context, false),
+                    child: const Text('Cancel')),
+                FilledButton(
+                    key: const ValueKey('posting-delete-go'),
+                    style: FilledButton.styleFrom(
+                        backgroundColor:
+                            Theme.of(context).colorScheme.error),
+                    onPressed: () => Navigator.pop(context, true),
+                    child: Text('Delete $going')),
+              ],
+            ));
+    if (ok != true) return;
+    final ids = [
+      for (final r in rows)
+        if (!r.posted) r.id,
+    ];
+    // The server takes at most 2,000 ids a call (its MAX_ROWS): send a
+    // long tick in parts and add the counts up. The counts live outside
+    // the call, so an error in a later part still reports and reloads
+    // what the earlier parts removed.
+    const part = 2000;
+    var done = 0, skipped = 0, postedKept = 0;
+    final r = await _run(() async {
+      for (var i = 0; i < ids.length; i += part) {
+        final x = await _api.delete(ids.sublist(
+            i, i + part > ids.length ? ids.length : i + part));
+        done += x.done;
+        skipped += x.skipped;
+        postedKept += x.posted;
+      }
+      return (done: done, skipped: skipped, posted: postedKept);
+    });
+    if (!mounted) return;
+    if (r == null) {
+      // _run has shown the error; the rows already removed leave the
+      // list on reload, and _load drops their ticks.
+      if (done > 0) {
+        _say('$done deleted before the error; the rest are still here.');
+        await _load(quiet: true);
+      }
+      return;
+    }
+    setState(() => _picked.removeAll(ids));
+    final other = r.skipped - r.posted;
+    _say('${r.done} deleted.'
+        '${r.posted > 0 ? ' ${r.posted} posted ${r.posted == 1 ? 'row' : 'rows'} kept.' : ''}'
+        '${other > 0 ? ' $other not found or not open to your login.' : ''}');
+    await _load(quiet: true);
+  }
+
+  /// One row's Set aside (every login that may import): the row is
+  /// marked Rejected, same as ticking it and pressing Set aside.
+  /// Nothing is deleted from the books; the CEO's Delete does that.
   Future<void> _rejectRow(PostingRow row) async {
     final ok = await showDialog<bool>(
         context: context,
@@ -448,6 +589,10 @@ class _State extends ConsumerState<ServicePostingScreen> {
     final r = await _run(() => _api.allocate([row.id], '', reject: true));
     if (r == null || !mounted) return;
     setState(() => _picked.remove(row.id));
+    _say(r.done > 0
+        ? 'Set aside as Rejected: kept in the Failed or rejected view, '
+            'nothing deleted.'
+        : 'Not set aside: the row is posted or already gone.');
     await _load(quiet: true);
   }
 
@@ -458,34 +603,51 @@ class _State extends ConsumerState<ServicePostingScreen> {
         if (!r.posted) r,
     ];
     if (rows.isEmpty) return _say('Tick the rows to post first.');
-    // Agent, rates and vendor costs are entered and checked here.
-    final ask = await showDialog<PostingRequest>(
+    // Agent, rates and vendor costs are entered and checked here, and
+    // the window sends them itself: a refusal loses nothing typed.
+    final done = await showDialog<(PostingRequest, PostingOutcome?)>(
         context: context,
         barrierDismissible: false,
         builder: (_) => PostToAccountDialog(
             board: _board!,
             rows: rows,
+            post: (ask) => _api.post(ask.ids,
+                agentId: ask.agentId,
+                rates: ask.rates,
+                costs: ask.costs,
+                rateFx: ask.rateFx,
+                costFx: ask.costFx,
+                departure: ask.departure,
+                returnDate: ask.returnDate,
+                description: ask.description),
             showProfit: ref.read(profitVisibleProvider)));
-    if (ask == null || !mounted) return;
-    final r = await _run(() => _api.post(ask.ids,
-        agentId: ask.agentId,
-        rates: ask.rates,
-        costs: ask.costs,
-        rateFx: ask.rateFx,
-        costFx: ask.costFx,
-        departure: ask.departure,
-        returnDate: ask.returnDate,
-        description: ask.description));
-    if (r == null || !mounted) return;
+    if (done == null || !mounted) return;
+    final (ask, r!) = done;
     final held = rows.length - ask.ids.length + r.blocked.length;
+    // The server lists nothing for a row it no longer has: the CEO
+    // deleted it while the posting window was open (22 Dec).
+    final posted = r.postings.fold<int>(0, (n, p) => n + p.rows);
+    final gone = ask.ids.length -
+        posted - r.already - r.blocked.length - r.failed.length;
+    final nothing =
+        r.postings.isEmpty && r.failed.isEmpty && r.blocked.isEmpty;
+    final allGone = nothing && r.already == 0;
     _say([
       if (r.postings.isNotEmpty)
         'Posted: ${[
           for (final p in r.postings)
             '${p.rows} to ${p.agent} on ${p.invoice}',
         ].join('; ')}.',
-      if (r.postings.isEmpty && r.failed.isEmpty && r.blocked.isEmpty)
+      if (allGone)
+        'Nothing was posted: these rows are no longer in the Posting Center.'
+      else if (nothing && gone > 0)
+        'Nothing new was posted: ${r.already} of these rows '
+            '${r.already == 1 ? 'was' : 'were'} already posted.'
+      else if (nothing)
         'Nothing new was posted: these rows were already posted.',
+      if (gone > 0 && !allGone)
+        '$gone ${gone == 1 ? 'row is' : 'rows are'} no longer in the Posting '
+            'Center: nothing was posted for ${gone == 1 ? 'it' : 'them'}.',
       if (held > 0)
         '$held held back and still unposted'
             '${r.blocked.isEmpty ? '' : ' (${r.blocked.first.name}: ${r.blocked.first.reason})'}.',
@@ -495,7 +657,9 @@ class _State extends ConsumerState<ServicePostingScreen> {
     setState(() {
       _picked.clear();
       // Stay on what is still unposted; show the posted when none is.
-      if (held == 0 && r.failed.isEmpty) _view = 'posted';
+      if (held == 0 && r.failed.isEmpty && posted + r.already > 0) {
+        _view = 'posted';
+      }
     });
     await _load(quiet: true);
   }
@@ -619,7 +783,8 @@ class _State extends ConsumerState<ServicePostingScreen> {
         context: context,
         builder: (_) => _EditDialog(
             row: row, fields: _board!.fields, api: _api));
-    if (saved == true) await _load(quiet: true);
+    // Refused too: the server keeps what was typed on the row.
+    if (saved != null && mounted) await _load(quiet: true);
   }
 
   /// View: the whole entry in one popup, with Edit inside it. A posted
@@ -832,6 +997,21 @@ class _State extends ConsumerState<ServicePostingScreen> {
                           label: const Text('Add costing'),
                         ),
                       ],
+                      if (b.canDelete)
+                        OutlinedButton.icon(
+                          key: const ValueKey('posting-full-delete'),
+                          onPressed: _busy
+                              ? null
+                              : () async {
+                                  await _deleteRows();
+                                  refresh();
+                                },
+                          style: OutlinedButton.styleFrom(
+                              foregroundColor:
+                                  Theme.of(context).colorScheme.error),
+                          icon: const Icon(Icons.delete_outline, size: 18),
+                          label: const Text('Delete'),
+                        ),
                     ],
                   ),
                   const SizedBox(height: AppSpace.sm),
@@ -869,12 +1049,18 @@ class _State extends ConsumerState<ServicePostingScreen> {
                                     refresh();
                                   }
                                 : null,
-                            onDelete: b.canImport
+                            deleteIsReal: b.canDelete,
+                            onDelete: b.canDelete
                                 ? (r) async {
-                                    await _rejectRow(r);
+                                    await _deleteRow(r);
                                     refresh();
                                   }
-                                : null,
+                                : b.canImport
+                                    ? (r) async {
+                                        await _rejectRow(r);
+                                        refresh();
+                                      }
+                                    : null,
                           ),
                   ),
                 ],
@@ -887,10 +1073,22 @@ class _State extends ConsumerState<ServicePostingScreen> {
     if (mounted) setState(() {});
   }
 
+  /// By its number first: an invoice made in Invoices & Receipts has a
+  /// document name of its own.
   Future<void> _payments(PostingRow row) async {
-    final snap = await FirebaseFirestore.instance
-        .doc('invoices/${row.invoice}')
-        .get();
+    final all = FirebaseFirestore.instance.collection('invoices');
+    final DocumentSnapshot<Map<String, dynamic>> snap;
+    try {
+      final byNumber =
+          await all.where('number', isEqualTo: row.invoice).limit(1).get();
+      snap = byNumber.docs.firstOrNull ?? await all.doc(row.invoice).get();
+    } catch (e) {
+      if (!mounted) return;
+      return _say('$e'.contains('permission-denied')
+          ? 'Your login may not open invoice ${row.invoice}. Ask Accounts.'
+          : 'Invoice ${row.invoice} could not be read. Check your '
+              'connection and try again.');
+    }
     if (!mounted) return;
     if (!snap.exists) return _say('Invoice ${row.invoice} was not found.');
     await showDialog<void>(
@@ -902,6 +1100,7 @@ class _State extends ConsumerState<ServicePostingScreen> {
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final b = _board;
     final services = b?.services ?? kPostingServices.keys.toList();
     return SizedBox(
@@ -1013,11 +1212,13 @@ class _State extends ConsumerState<ServicePostingScreen> {
     for (final st in _steps) {
       if (st.view == _view) step = st;
     }
-    // Where the work is waiting: the first step with rows in it.
+    // Where the work is waiting: the first step with rows in it. A row
+    // set aside is finished work, not a fault to fix.
+    final toFix = b.rows.where((r) => r.state == 'failed').length;
     final (String nextView, String nextLabel) = b.rows.isEmpty
         ? ('all', 'Start: import a sheet')
-        : count('failed') > 0
-            ? ('failed', 'Next: fix ${count('failed')} failed')
+        : toFix > 0
+            ? ('failed', 'Next: fix $toFix failed')
             : count('unallocated') > 0
                 ? ('unallocated',
                     'Next: allocate ${count('unallocated')} rows')
@@ -1190,7 +1391,7 @@ class _State extends ConsumerState<ServicePostingScreen> {
                 name: _steps[n].name,
                 label: '${_views[_steps[n].view]} ${count(_steps[n].view)}',
                 selected: _view == _steps[n].view,
-                attention: _steps[n].view == 'failed' && count('failed') > 0,
+                attention: _steps[n].view == 'failed' && toFix > 0,
                 onTap: () => setState(() => _view = _steps[n].view),
               ),
           ];
@@ -1344,6 +1545,17 @@ class _State extends ConsumerState<ServicePostingScreen> {
                       child: const Text('Set aside'),
                     ),
                   ],
+                  if (b.canDelete)
+                    TextButton.icon(
+                      key: const ValueKey('posting-delete-picked'),
+                      onPressed: _busy ? null : _deleteRows,
+                      style: TextButton.styleFrom(
+                          minimumSize: const Size(0, 44),
+                          foregroundColor:
+                              Theme.of(context).colorScheme.error),
+                      icon: const Icon(Icons.delete_outline, size: 18),
+                      label: const Text('Delete'),
+                    ),
                   if (b.canPost)
                     _stepButton(
                       key: const ValueKey('posting-post'),
@@ -1381,7 +1593,10 @@ class _State extends ConsumerState<ServicePostingScreen> {
                   onView: _viewRow,
                   onPayments: _payments,
                   onReverse: b.canPost ? _reverse : null,
-                  onDelete: b.canImport ? _rejectRow : null,
+                  deleteIsReal: b.canDelete,
+                  onDelete: b.canDelete
+                      ? _deleteRow
+                      : (b.canImport ? _rejectRow : null),
                 );
     final foot = <Widget>[
         // View More (owner, 22 Dec): the travellers also open on a
@@ -1492,7 +1707,14 @@ class _Table extends StatelessWidget {
     required this.onPayments,
     required this.onReverse,
     required this.onDelete,
+    this.deleteIsReal = false,
   });
+
+  /// True when [onDelete] removes the row for good (the CEO); false
+  /// when it only sets the row aside as Rejected, so the icon and its
+  /// words say which (owner, 22 Dec: delete looked like delete but
+  /// only set aside).
+  final bool deleteIsReal;
 
   final PostingBoard board;
   final List<PostingRow> rows;
@@ -1577,7 +1799,10 @@ class _Table extends StatelessWidget {
             ? AppType.bodySmall(color: cc.textSecondary)
                 .copyWith(fontWeight: FontWeight.w700)
             : AppType.bodySmall(color: cc.textPrimary));
-    final open = rows.where((r) => !r.posted && !r.failed).toList();
+    // Every unposted row on show can be ticked, failed and rejected
+    // ones too, so the top tick is never dead in the Failed view and
+    // marks all (owner, 22 Dec); same rule as _tickAllShown.
+    final open = rows.where((r) => !r.posted).toList();
     return ScrollConfiguration(
       // A mouse drag swipes the table too (owner, 22 Dec: swipe
       // did not work); the wheel and touch already did.
@@ -1789,10 +2014,20 @@ class _Table extends StatelessWidget {
                                 style: IconButton.styleFrom(minimumSize: const Size(36, 36), tapTargetSize: MaterialTapTargetSize.shrinkWrap),
                                 padding: EdgeInsets.zero,
                                     key: ValueKey('posting-delete-${r.id}'),
-                                    tooltip: 'Delete (set aside)',
-                                    icon: const Icon(
-                                        Icons.delete_outline,
-                                        size: 18),
+                                    tooltip: deleteIsReal
+                                        ? 'Delete this row'
+                                        : 'Set aside as Rejected '
+                                            '(nothing is deleted)',
+                                    icon: Icon(
+                                        deleteIsReal
+                                            ? Icons.delete_outline
+                                            : Icons.block,
+                                        size: 18,
+                                        color: deleteIsReal
+                                            ? Theme.of(context)
+                                                .colorScheme
+                                                .error
+                                            : null),
                                     onPressed: () => onDelete!(r)),
                             ],
                           ]),
@@ -2015,7 +2250,9 @@ class _EntryDialogState extends State<_EntryDialog> {
               ? outcome.blocked.first.reason
               : outcome.failed.isNotEmpty
                   ? outcome.failed.first
-                  : 'it was already posted';
+                  : outcome.already > 0
+                      ? 'it was already posted'
+                      : 'it is no longer in the Posting Center';
           setState(() {
             _error = 'Saved, but not posted: $why.';
             _saving = false;

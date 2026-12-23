@@ -18,12 +18,23 @@ const MAX_POST = 200;
 const clip = (v, n) => String(v == null ? "" : v).trim().slice(0, n);
 const norm = (h) => String(h || "").toLowerCase().replace(/[^a-z0-9]/g, "");
 
-/** `yyyy-MM-dd` from the ways a sheet writes a date; null when not one. */
-function sheetDate(raw) {
+// Excel's own day count of a date cell, read from 2000 on: a bare "10" is a
+// day of the month and no date, not January 1900. People are born earlier:
+// their count goes back to 1 Jan 1920, and a bare "1985" is still no date.
+const SERIAL_FROM = 36526;
+const BIRTH_SERIAL_FROM = 7306;
+
+/**
+ * `yyyy-MM-dd` from the ways a sheet writes a date; null when not one. A
+ * [birth] lies behind us: "15/03/85" is 1985, not 2085.
+ */
+function sheetDate(raw, birth = false) {
   const s = clip(raw, 40);
   if (!s) return "";
   const ymd = (y, m, d) => {
-    const yy = y < 100 ? 2000 + y : y;
+    const near = y < 100 ? 2000 + y : y;
+    const yy = birth && y < 100 && near > new Date().getUTCFullYear()
+      ? near - 100 : near;
     const t = new Date(Date.UTC(yy, m - 1, d));
     return t.getUTCFullYear() === yy && t.getUTCMonth() === m - 1 &&
       t.getUTCDate() === d
@@ -40,8 +51,8 @@ function sheetDate(raw) {
       "oct", "nov", "dec"].indexOf(m[2].toLowerCase());
     return mo < 0 ? null : ymd(+m[3], mo + 1, +m[1]);
   }
-  const serial = Number(s);
-  if (Number.isFinite(serial) && serial >= 1 && serial < 110000) {
+  const serial = /^[1-9]\d*(\.\d+)?$/.test(s) ? Number(s) : NaN;
+  if (serial >= (birth ? BIRTH_SERIAL_FROM : SERIAL_FROM) && serial < 110000) {
     const d = new Date(Date.UTC(1899, 11, 30) + Math.floor(serial) * 86400000);
     return ymd(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate());
   }
@@ -314,7 +325,7 @@ function cleanField(field, raw) {
       : { value: field.type === "money" || field.type === "int" ? 0 : "" };
   }
   if (field.type === "date") {
-    const d = sheetDate(v);
+    const d = sheetDate(v, field.key === "dateOfBirth");
     return d ? { value: d }
       : { value: v, error: `${field.label} "${v}" is not a date.` };
   }
@@ -651,7 +662,9 @@ function lineForRow(id, r, invoice) {
  *
  * [rows] is [{ id, row }]; [invoice] the invoice document or null.
  * Returns [{ id, action, amountPkr, paidPkr }] with action one of
- * "keep", "amount" (sync the selling amount), "unpost", "manual".
+ * "keep", "amount" (sync the selling amount), "unpost", "manual"; and
+ * with `account` { id, name } when the invoice now belongs to another
+ * agent than the row.
  */
 /** Fingerprint of an invoice's lines, so a person-confirmed manual
  * row stays confirmed only while the invoice is exactly as checked;
@@ -776,6 +789,13 @@ function syncDecisions(rows, invoice, opts) {
   const mayBeOn = (x) => items.some((_, n) =>
     (fits(x, n) && roomOn(n)) || named(x, n));
   const fingerprint = invoiceFingerprint(inv);
+  // The invoice moved to another agent: the decision about a row that is
+  // certainly on it names the new account beside the action.
+  const follow = (x, d) => inv.agentId && x.row.agentId &&
+    inv.agentId !== x.row.agentId
+    ? { ...d, account: { id: inv.agentId,
+      name: String(inv.agencyName || inv.customerName || "").trim() } }
+    : d;
   return list.map((x) => {
     if (x.row.posting.reserved) return out(x, "keep");
     const idx = lineOf.get(x.id);
@@ -804,14 +824,14 @@ function syncDecisions(rows, invoice, opts) {
     const onIt = list.filter((y) => named(y, idx)).length;
     if (Number(line.qty == null ? 1 : line.qty) !== 1 || onIt > 1 ||
         !(Number(line.unitPkr) > 0)) {
-      return out(x, "keep", Number(x.row.posting.amountPkr) ||
-        Number((x.row.fields || {}).salePkr) || 0);
+      return follow(x, out(x, "keep", Number(x.row.posting.amountPkr) ||
+        Number((x.row.fields || {}).salePkr) || 0));
     }
     const amount = Math.round((Number(line.unitPkr) || 0) * 100) / 100;
     const was = Number(x.row.posting.amountPkr) ||
       Number((x.row.fields || {}).salePkr) || 0;
-    return Math.abs(amount - was) < 0.005
-      ? out(x, "keep", amount) : out(x, "amount", amount);
+    return follow(x, Math.abs(amount - was) < 0.005
+      ? out(x, "keep", amount) : out(x, "amount", amount));
   });
 }
 
@@ -884,9 +904,33 @@ function publicRow(id, d, invoice, submittedPkr) {
   };
 }
 
+/**
+ * Delete (owner, 22 Dec): the CEO removes imported traveller rows from
+ * the Posting Center in bulk. Each entry is { id, row } with row null
+ * when the document does not exist. A row posted to an account (its
+ * posting carries an invoice) never goes: the invoice line points at
+ * it, so it is reversed first, then deleted. A row of a service the
+ * caller's login does not see stays too. Returns the ids that go and,
+ * for each that stays, why.
+ */
+function deleteDecisions(entries, who) {
+  const services = (who && Array.isArray(who.services)) ? who.services : [];
+  const go = [];
+  const stay = [];
+  for (const e of entries || []) {
+    const id = String(e && e.id || "");
+    const row = e ? e.row : null;
+    if (!row) stay.push({ id, why: "not found" });
+    else if (!services.includes(row.service)) stay.push({ id, why: "service not open" });
+    else if (row.posting && row.posting.invoice) stay.push({ id, why: "posted" });
+    else go.push(id);
+  }
+  return { go, stay };
+}
+
 module.exports = { MAX_ROWS, MAX_POST, SERVICES, serviceOf, template,
   sheetDate, money, cleanRow, parseTable, rowId, statuses, postBlock,
   invoiceItem, invoiceTotal, publicRow, clip, missingOf, postReasons,
   isExampleRow, statusForInvoice, lineIndexForRow,
   withOverrides, summarise, cleanFx, fxNote, syncDecisions, lineForRow,
-  invoiceFingerprint };
+  invoiceFingerprint, deleteDecisions };

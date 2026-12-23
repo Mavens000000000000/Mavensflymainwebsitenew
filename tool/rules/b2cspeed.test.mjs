@@ -336,19 +336,30 @@ console.log('\n6. an invoice deletes WITH its ledger entries, or not at all');
   // inflating receivables and revenue forever — worse books than the
   // junk document itself.
   const PROV2 = read('lib/features/admin/admin_providers.dart');
-  const del = /Future<int> deleteInvoiceDoc\(InvoiceDoc doc\) async \{[\s\S]*?\n  \}/
+  // Since release 24 the delete takes a listener for what it has to say
+  // (twins under one number), and runs as one transaction that reads the
+  // invoice first instead of a batch: Paid moved by another desk in the
+  // second before the delete asks for a fresh turn.
+  const del = /Future<int> deleteInvoiceDoc\(InvoiceDoc doc,?[\s\S]*?\) async \{[\s\S]*?\n  \}/
     .exec(PROV2)?.[0] ?? '';
   check('deleteInvoiceDoc exists', del.length > 0);
   check('it sweeps the number AND its suffixed refs in one range query',
     /isGreaterThanOrEqualTo: doc\.number/.test(del) &&
     /isLessThan: '\$\{doc\.number\}\\uf8ff'/.test(del),
     'the -ADV advance voucher would be orphaned');
-  check('only AUTO-stamped vouchers are deleted',
-    /startsWith\('AUTO ·'\)/.test(del),
+  // What the invoice posted for itself is told in one place, for the
+  // cancel too: the stamp 'AUTO ·', and what the server posts, which has
+  // none (test/cancel_and_delete_test.dart holds both against the books).
+  const OWN = /bool isInvoicesOwnEntry\([\s\S]*?\n(?=\n)/
+    .exec(read('lib/data/invoice_cancel.dart'))?.[0] ?? '';
+  check('only the entries the invoice posted for itself are deleted',
+    /if \(!isInvoicesOwnEntry\(t,[\s\S]{0,80}?\{\s*continue;/.test(del) &&
+    /startsWith\('AUTO ·'\)/.test(OWN),
     "an accountant's hand-posted entry against the same ref must stay");
-  check('document and vouchers go in ONE batch',
-    /batch\.delete\(t\.reference\)/.test(del) &&
-    /batch\.delete\(_db\.collection\('invoices'\)\.doc\(doc\.id\)\)/.test(del),
+  check('document and vouchers go in ONE step, a transaction that reads the invoice first',
+    /final ref = _db\.collection\('invoices'\)\.doc\(doc\.id\);/.test(del) &&
+    /_inTransaction\(\(tx\) async \{[\s\S]*?tx\.delete\(d\.reference\);[\s\S]*?tx\.delete\(ref\);/.test(del) &&
+    !/batch\.delete\(/.test(del),
     'a partial delete is corrupted books');
 
   const INV2 = read('lib/features/admin/admin_invoices.dart');
@@ -359,7 +370,7 @@ console.log('\n6. an invoice deletes WITH its ledger entries, or not at all');
   check('the confirmation explains the ledger consequence',
     /receivables and revenue go back/.test(INV2));
   check('a PAID invoice names its separate receipt document',
-    /its receipt is a separate/.test(INV2),
+    /(?:its|each) receipt is a separate/.test(INV2),
     'deleting the invoice does not delete the RCP row, and silence there reads as a bug');
   const INV2_FLAT = INV2.replace(/'\s*\n\s*'/g, '');
   check('a rules refusal names the Super Admin requirement',

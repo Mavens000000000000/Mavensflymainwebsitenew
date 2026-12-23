@@ -18,6 +18,13 @@ Future<bool> openBytesInNewTab(
 /// No downloads folder outside a browser; the share sheet saves.
 void saveBytesNow(Uint8List bytes, String filename, String mime) {}
 
+/// Non-web: the platform share/save sheet stands in for the download list.
+/// [mime] is not carried: Printing.sharePdf offers every file as a PDF.
+/// Harmless while the console ships on the web only (tests replace
+/// [fileHandOver]); a native client needs a share with the real type.
+Future<void> downloadBytesNow(Uint8List bytes, String filename, String mime) =>
+    Printing.sharePdf(bytes: bytes, filename: filename);
+
 /// The platform share/save sheet via Printing.
 Future<ShareOutcome> shareBytesRaw(Uint8List bytes, String filename,
     {String? text, String mime = 'application/pdf'}) async {
@@ -41,7 +48,7 @@ Future<bool> openPdfInNewTab(Uint8List bytes, String filename) async {
 /// which is what "save this document" means on Android and iOS, and keeps
 /// this path meaningful for the future mobile client.
 Future<void> downloadPdfBytes(Uint8List bytes, String filename) =>
-    Printing.sharePdf(bytes: bytes, filename: filename);
+    downloadBytesNow(bytes, filename, 'application/pdf');
 
 /// System print dialog.
 Future<void> printPdfBytes(Uint8List bytes, String filename) =>

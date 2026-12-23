@@ -39,7 +39,13 @@ function fakeDb(seed) {
       create: (r, v) => ops.push(() => { if (data[r.c][r.id]) throw new Error('exists'); data[r.c][r.id] = v; }),
       set: (r, v) => ops.push(() => { data[r.c][r.id] = v; }),
       update: (r, v) => ops.push(() => Object.assign(data[r.c][r.id], v)),
-      commit: async () => ops.forEach((f) => f()) }; } };
+      commit: async () => ops.forEach((f) => f()) }; },
+    // A transaction: reads answer live, writes land together at the end.
+    runTransaction: async (fn) => { const ops = []; const out = await fn({ get: (r) => r.get(),
+      create: (r, v) => ops.push(() => { if (data[r.c][r.id]) throw new Error('exists'); data[r.c][r.id] = v; }),
+      set: (r, v) => ops.push(() => { data[r.c][r.id] = v; }),
+      update: (r, v) => ops.push(() => Object.assign(data[r.c][r.id], v)) });
+      ops.forEach((f) => f()); return out; } };
 }
 const today = new Date(Date.now() + 5 * 3600e3).toISOString().slice(0, 10);
 const daily = (r) => ({ from: 'SAR', to: 'PKR', rate: String(r), date: today, status: 'approved' });
@@ -121,12 +127,12 @@ console.log('\nINV-5: a payment already received is not an advance waiting for A
   r = await postInvoiceSale(db, 't1', { email: SALES, all: false });
   saved = (await db.doc('invoices/t1').get()).data();
   check('only the money no receipt covers waits (Rs 10,000)', r.body.advancePending === true
-    && saved.ledgerError.startsWith('PKR 10,000 received'), saved.ledgerError);
+    && saved.ledgerError.startsWith('Rs 10,000 received'), saved.ledgerError);
   await db.doc('finTxns/rcp1').set({ voucher: 'receipt', refNo: 'MF-RCP-20261218-0910-P40000', amountPkr: 40000,
     invoiceId: 't1', voided: true });
   r = await postInvoiceSale(db, 't1', { email: SALES, all: false });
   saved = (await db.doc('invoices/t1').get()).data();
-  check('a voided receipt settled nothing', saved.ledgerError.startsWith('PKR 50,000 received'), saved.ledgerError);
+  check('a voided receipt settled nothing', saved.ledgerError.startsWith('Rs 50,000 received'), saved.ledgerError);
 }
 
 console.log('\nINV-3: profit and margin leave out the tax collected');

@@ -155,6 +155,9 @@ class _FxConvertState extends ConsumerState<FxConvert> {
     // Dates or rooms changed on the form: the quantities follow, and
     // the total is worked out again.
     var changed = false;
+    // A price agreed by hand is never replaced: the new sum is offered
+    // beside it.
+    final agreed = _agreedByHand;
     for (final e in widget.counts.entries) {
       if (e.value > 0 && e.value != (old.counts[e.key] ?? 0)) {
         _qty[e.key]?.text = '${e.value}';
@@ -163,13 +166,35 @@ class _FxConvertState extends ConsumerState<FxConvert> {
     }
     if (changed) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _work();
+        if (!mounted) return;
+        if (agreed || _offer) {
+          setState(() => _offer = true);
+        } else {
+          _work();
+        }
       });
     }
   }
 
+  /// The counts moved under an agreed price: the new sum is offered.
+  bool _offer = false;
+
+  /// Whether the price stands at another figure than the rate comes to,
+  /// in its own currency or in rupees.
+  bool get _agreedByHand {
+    final worked = _worked;
+    if (worked == null) return false;
+    final pkr = parseAmount(widget.pkr.text) ?? 0;
+    if (_currency == 'PKR') return pkr > 0 && (pkr - worked).abs() >= 0.5;
+    final amount = parseAmount(_amount.text) ?? 0;
+    final roe = num.tryParse(_rate) ?? 0;
+    return (amount > 0 && (amount - worked).abs() >= 0.01) ||
+        (pkr > 0 && roe > 0 && (pkr - money2(amount * roe)).abs() >= 1);
+  }
+
   /// Rate × quantities into the amount box, then the rupees from it.
   void _work() {
+    _offer = false;
     if (_basis.factors.isEmpty) {
       widget.onBasis?.call(const {});
       return;
@@ -264,6 +289,56 @@ class _FxConvertState extends ConsumerState<FxConvert> {
     widget.onChanged(
         (currency: _currency, amount: _amount.text.trim(), rate: _rate));
     setState(() {});
+  }
+
+  Widget _currencyBox(Set<String> codes) => DropdownButtonFormField<String>(
+        key: ValueKey('fx-convert-${widget.what}-$_picked'),
+        initialValue: _currency,
+        decoration: InputDecoration(
+            labelText: '${widget.what} currency', isDense: true),
+        items: [
+          for (final c in codes) DropdownMenuItem(value: c, child: Text(c)),
+        ],
+        onChanged: (v) => _pick(v ?? 'PKR'),
+      );
+
+  /// Currency, amount and ROE in one row. On a narrow form the amount
+  /// takes a line of its own, so every figure of it can be read.
+  Widget _foreign(Set<String> codes) {
+    final amount = TextField(
+        key: ValueKey('fx-convert-${widget.what}-amount'),
+        controller: _amount,
+        keyboardType: TextInputType.number,
+        onChanged: (_) => _apply(),
+        decoration: InputDecoration(
+            labelText: '${widget.what} in $_currency', isDense: true));
+    final roe = SizedBox(
+      width: 92,
+      child: TextField(
+          key: ValueKey('fx-convert-${widget.what}-roe'),
+          controller: _roe,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          onChanged: (_) => _apply(),
+          decoration: const InputDecoration(labelText: 'ROE', isDense: true)),
+    );
+    return LayoutBuilder(
+        builder: (context, box) => box.maxWidth >= 420
+            ? Row(children: [
+                SizedBox(width: 150, child: _currencyBox(codes)),
+                const SizedBox(width: 8),
+                Expanded(child: amount),
+                const SizedBox(width: 8),
+                roe,
+              ])
+            : Column(mainAxisSize: MainAxisSize.min, children: [
+                Row(children: [
+                  Expanded(child: _currencyBox(codes)),
+                  const SizedBox(width: 8),
+                  roe,
+                ]),
+                const SizedBox(height: 8),
+                amount,
+              ]));
   }
 
   @override
@@ -404,48 +479,24 @@ class _FxConvertState extends ConsumerState<FxConvert> {
                                 : cc.textPrimary)
                         .copyWith(fontWeight: FontWeight.w700)),
               ),
+            if (_offer && _agreedByHand)
+              Row(children: [
+                Flexible(
+                    child: Text(
+                        'The agreed price stays. The rate now comes to '
+                        '$_currency ${MoneyFormat().format(_worked!)}.',
+                        key: ValueKey('price-offer-${widget.what}'),
+                        style: AppType.bodySmall(color: cc.warning))),
+                TextButton(onPressed: _work, child: const Text('Use it')),
+              ]),
           ],
-          Row(children: [
-            SizedBox(
-              width: 150,
-              child: DropdownButtonFormField<String>(
-                key: ValueKey('fx-convert-${widget.what}-$_picked'),
-                initialValue: _currency,
-                decoration: InputDecoration(
-                    labelText: '${widget.what} currency', isDense: true),
-                items: [
-                  for (final c in codes)
-                    DropdownMenuItem(value: c, child: Text(c)),
-                ],
-                onChanged: (v) => _pick(v ?? 'PKR'),
-              ),
-            ),
-            if (_currency != 'PKR') ...[
-              const SizedBox(width: 8),
-              Expanded(
-                child: TextField(
-                    key: ValueKey('fx-convert-${widget.what}-amount'),
-                    controller: _amount,
-                    keyboardType: TextInputType.number,
-                    onChanged: (_) => _apply(),
-                    decoration: InputDecoration(
-                        labelText: '${widget.what} in $_currency',
-                        isDense: true)),
-              ),
-              const SizedBox(width: 8),
-              SizedBox(
-                width: 92,
-                child: TextField(
-                    key: ValueKey('fx-convert-${widget.what}-roe'),
-                    controller: _roe,
-                    keyboardType:
-                        const TextInputType.numberWithOptions(decimal: true),
-                    onChanged: (_) => _apply(),
-                    decoration: const InputDecoration(
-                        labelText: 'ROE', isDense: true)),
-              ),
-            ],
-          ]),
+          _currency == 'PKR'
+              // In a row: it takes the width of the form, or a form that
+              // centres what is narrower moves all of these boxes in.
+              ? Row(children: [
+                  SizedBox(width: 150, child: _currencyBox(codes)),
+                ])
+              : _foreign(codes),
           if (_currency != 'PKR')
             Padding(
               padding: const EdgeInsets.only(top: 4, bottom: 6),

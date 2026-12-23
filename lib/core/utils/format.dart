@@ -131,3 +131,22 @@ class MoneyFormat {
     return m < 0 ? '-$body' : (signed ? '+$body' : body);
   }
 }
+
+final _amountWords =
+    RegExp(r'(?:pkr|rs\.?|\s|,|/-)', caseSensitive: false);
+
+/// True when [typed] is the amount [value] or a part of it, whichever way
+/// it is written: 215730, 215,730, Rs. 45,250.50.
+bool amountMatches(num value, String typed) {
+  final t = typed.replaceAll(_amountWords, '');
+  final v = double.tryParse(t);
+  return v != null && ('$value'.contains(t) || v == value);
+}
+
+/// What an account's balance means, in the words beside the figure:
+/// [receivable] for a customer or an agent, false for a vendor.
+String partyBalanceWords(bool receivable, num balance) => balance == 0
+    ? 'settled'
+    : receivable
+        ? (balance < 0 ? 'paid ahead' : 'owes us')
+        : (balance < 0 ? 'we paid ahead' : 'we owe');

@@ -1996,6 +1996,23 @@ function createApp(db, { log, auth = null, FieldValue = null,
   };
 
   /**
+   * The sale side of a vendor bill — the account it was sold to, the
+   * selling figure, the invoice total — lined up with the cost is the
+   * profit: the CEO sees it, and whoever the CEO ticked
+   * `accounts.profit` by name; nobody else (owner decision 2026-12-17,
+   * the same gate as payCaller.see.profit). Every other costing viewer
+   * gets the bill without those three fields.
+   */
+  const SALE_FACTS = ["sellingPkr", "invoiceTotalPkr", "accountName"];
+  const seesProfit = async (email) => SUPER_ADMINS.includes(email) ||
+    (((await db.collection("staff").doc(email).get()).data() || {})
+      .perms || {})["accounts.profit"] === true;
+  const saleFactsFor = async (email, bills) => (await seesProfit(email))
+    ? bills
+    : bills.map((b) => Object.fromEntries(
+      Object.entries(b).filter(([k]) => !SALE_FACTS.includes(k))));
+
+  /**
    * Deletes bookings for good: the CEO and the Admin (Manager) only.
    * A booking whose invoice still stands is refused; cancel the invoice
    * first, so the ledger never points at a booking that is gone.
@@ -2308,8 +2325,8 @@ function createApp(db, { log, auth = null, FieldValue = null,
       }
       // eslint-disable-next-line global-require
       const bc = require("../functions/booking-costs.js");
-      res.status(200).json({ ok: true,
-        bills: await bc.vendorBills(db, String(req.query.vendorId || "")) });
+      res.status(200).json({ ok: true, bills: await saleFactsFor(gate.email,
+        await bc.vendorBills(db, String(req.query.vendorId || ""))) });
     } catch (e) {
       next(e);
     }
@@ -2384,9 +2401,10 @@ function createApp(db, { log, auth = null, FieldValue = null,
       }
       // eslint-disable-next-line global-require
       const bc = require("../functions/booking-costs.js");
-      res.status(200).json({ ok: true, bills: await bc.allBills(db, {
-        vendorId: String(req.query.vendorId || ""),
-        open: String(req.query.open || "") === "1" }) });
+      res.status(200).json({ ok: true, bills: await saleFactsFor(gate.email,
+        await bc.allBills(db, {
+          vendorId: String(req.query.vendorId || ""),
+          open: String(req.query.open || "") === "1" })) });
     } catch (e) {
       next(e);
     }
@@ -3084,12 +3102,14 @@ function createApp(db, { log, auth = null, FieldValue = null,
     const desk = { visas: "visa", ticketing: "ticket", hotels: "hotel",
       transport: "transport", umrah: "umrah", tours: "tour" }[department];
     return { email: gate.email, name: String(staff.name || gate.email),
-      department, finance,
+      department, finance, owner,
       services: finance || !desk
         ? ["visa", "ticket", "hotel", "transport", "umrah", "tour"]
         : [desk],
       canImport: post.ok || update.ok,
-      canPost: finance && post.ok };
+      canPost: finance && post.ok,
+      // Delete (owner, 22 Dec): only the CEO removes traveller rows.
+      canDelete: owner };
   };
   const postingService = (who, res, id) => {
     // eslint-disable-next-line global-require
@@ -3210,7 +3230,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
         template: sp.template(service), rows, agents, customers, vendors, batches,
         reversals, summary: sp.summarise(rowSnap.docs.map((d) => d.data() || {})).all,
         services: who.services, canImport: who.canImport,
-        canPost: who.canPost });
+        canPost: who.canPost, canDelete: who.canDelete === true });
     } catch (e) {
       next(e);
     }
@@ -3535,6 +3555,99 @@ function createApp(db, { log, auth = null, FieldValue = null,
         await b.commit();
       }
       res.status(200).json({ ok: true, done, skipped });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  /**
+   * Delete (owner, 22 Dec): the CEO removes imported traveller rows in
+   * bulk, ticked rows or one row. A row posted to an account never goes
+   * (its invoice line points at it: reverse the posting first). A copy
+   * of every removed row is kept in `postingRowsBin` with who removed
+   * it and when, so nothing is lost for good. Opened by no Firestore
+   * rule; this route is the only door.
+   */
+  app.post("/admin/posting/delete", async (req, res, next) => {
+    try {
+      const who = await postingCaller(req, res);
+      if (!who) return;
+      if (who.canDelete !== true) {
+        res.status(403).json({ error: "Only the CEO can delete traveller rows." });
+        return;
+      }
+      // eslint-disable-next-line global-require
+      const sp = require("../functions/service-posting.js");
+      const body = req.body || {};
+      const ids = Array.isArray(body.ids)
+        ? [...new Set(body.ids.map((i) => sp.clip(i, 40)).filter(Boolean))] : [];
+      if (!ids.length) {
+        res.status(400).json({ error: "Tick at least one row." });
+        return;
+      }
+      if (ids.length > sp.MAX_ROWS) {
+        res.status(400).json({ error: `At most ${sp.MAX_ROWS} rows in one `
+          + "delete: tick fewer, or delete in parts." });
+        return;
+      }
+      const at = new Date().toISOString();
+      let done = 0;
+      let skipped = 0;
+      let posted = 0;
+      // The activity line carries both vocabularies: the server's
+      // (user, detail, module) and the console's (byEmail, summary,
+      // dept, day), so the CEO's Recent activity tile shows it.
+      const logDeleted = (tail) => {
+        const detail = `${done} deleted from the Posting Center`
+          + `${posted ? `, ${posted} posted kept` : ""}`
+          + `${skipped - posted ? `, ${skipped - posted} not found` : ""}`
+          + ` (copies in the bin; ids ${ids.slice(0, 20).join(", ")}`
+          + `${ids.length > 20 ? ` and ${ids.length - 20} more` : ""})${tail}`;
+        return db.collection("activity").doc().set({
+          user: who.email, byEmail: who.email,
+          dept: who.department || "super", day: at.slice(0, 10),
+          action: "Traveller rows deleted", detail, summary: detail,
+          at, module: "posting" });
+      };
+      // Read, decide and delete inside ONE transaction per slice, so a
+      // row that Accounts posts in the same moment is seen posted and
+      // stays (the transaction re-reads on contention). Two writes per
+      // row (the copy and the delete): 200 rows a slice stays under
+      // the 500-write limit. A slice is atomic; slices are not, so an
+      // error after the first slice still logs what was removed.
+      try {
+        for (let i = 0; i < ids.length; i += 200) {
+          const slice = ids.slice(i, i + 200);
+          const refs = slice.map((id) => db.collection("postingRows").doc(id));
+          // eslint-disable-next-line no-await-in-loop
+          const decided = await db.runTransaction(async (tx) => {
+            const snaps = typeof tx.getAll === "function"
+              ? await tx.getAll(...refs)
+              : await Promise.all(refs.map((r) => tx.get(r)));
+            const d = sp.deleteDecisions(snaps.map((s, n) => ({
+              id: slice[n], row: s.exists ? s.data() || {} : null })), who);
+            for (const id of d.go) {
+              const n = slice.indexOf(id);
+              // Every deletion keeps its own copy: a traveller imported
+              // again under the same row id and deleted again does not
+              // overwrite the first copy.
+              tx.set(db.collection("postingRowsBin").doc(), {
+                ...(snaps[n].data() || {}), rowId: id,
+                deletedBy: who.email, deletedAt: at, deletedFrom: "postingRows" });
+              tx.delete(refs[n]);
+            }
+            return d;
+          });
+          done += decided.go.length;
+          skipped += decided.stay.length;
+          posted += decided.stay.filter((s) => s.why === "posted").length;
+        }
+      } catch (e) {
+        if (done > 0) await logDeleted(`; stopped by an error after ${done}`);
+        throw e;
+      }
+      if (done > 0) await logDeleted("");
+      res.status(200).json({ ok: true, done, skipped, posted });
     } catch (e) {
       next(e);
     }
@@ -3987,6 +4100,20 @@ function createApp(db, { log, auth = null, FieldValue = null,
     }
   });
 
+  /**
+   * The vendor bills of posting [rows] that "Costs and vendors" has
+   * already taken out of the books: a "-REV" entry stands beside them.
+   * Voiding such a bill too would take it off the vendor's account twice.
+   * Read before the first write of [tx].
+   */
+  const billsTakenBack = async (tx, rows) => {
+    const bills = rows.map((r) => (r.cost || {}).bill).filter(Boolean);
+    const revs = await Promise.all(bills.map((b) => tx.get(
+      db.collection("finTxns").doc(`${b}-REV`.replace(/\//g, "_")))));
+    return new Set(bills.filter((_, i) =>
+      revs[i].exists && (revs[i].data() || {}).voided !== true));
+  };
+
   app.post("/admin/posting/reverse", async (req, res, next) => {
     try {
       const who = await postingCaller(req, res);
@@ -4050,6 +4177,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
         const first = fresh[0].row;
         const total = fresh.reduce((a, f) =>
           a + (Number(f.row.posting.amountPkr) || 0), 0);
+        const gone = await billsTakenBack(tx, fresh.map((f) => f.row));
         tx.update(invRef, { status: "cancelled", cancelReason: reason,
           cancelledBy: who.email, cancelledAt: at });
         if (hasTxn) {
@@ -4059,7 +4187,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
         }
         for (const { row } of fresh) {
           // The vendor bill posted with the row goes with it.
-          if (row.cost && row.cost.bill) {
+          if (row.cost && row.cost.bill && !gone.has(row.cost.bill)) {
             tx.update(db.collection("finTxns").doc(row.cost.bill), {
               voided: true, voidReason: `Posting reversed: ${reason}`,
               voidedBy: who.email, voidedAt: at });
@@ -4260,6 +4388,17 @@ function createApp(db, { log, auth = null, FieldValue = null,
         const sale = saleSnap.exists ? saleSnap.data() || {} : null;
         const saleMine = sale &&
           String(sale.invoiceId || oldInvoice) === oldInvoice;
+        const oldCost = fresh.cost && fresh.cost.vendorId
+          ? fresh.cost : null;
+        const oldBill = oldCost && oldCost.bill ? oldCost.bill : "";
+        const costChanged = (oldCost ? oldCost.vendorId : "") !==
+            (cost ? cost.vendorId : "") ||
+          (oldCost ? Number(oldCost.costPkr) || 0 : 0) !==
+            (cost ? Number(cost.costPkr) || 0 : 0);
+        if (costChanged && (await billsTakenBack(tx, [fresh])).has(oldBill)) {
+          throw fail("The cost of this entry was changed or removed in " +
+            "Costs and vendors. Change it there. Nothing was changed.");
+        }
         let invoice = oldInvoice;
         let oldTotal = sp.invoiceTotal(inv);
         let newTotal = oldTotal;
@@ -4324,13 +4463,6 @@ function createApp(db, { log, auth = null, FieldValue = null,
             attachmentData: "", attachmentName: "" });
         }
         // The vendor bill follows the line.
-        const oldCost = fresh.cost && fresh.cost.vendorId
-          ? fresh.cost : null;
-        const oldBill = oldCost && oldCost.bill ? oldCost.bill : "";
-        const costChanged = (oldCost ? oldCost.vendorId : "") !==
-            (cost ? cost.vendorId : "") ||
-          (oldCost ? Number(oldCost.costPkr) || 0 : 0) !==
-            (cost ? Number(cost.costPkr) || 0 : 0);
         let bill = "";
         if (cost && oldBill && !costChanged) {
           bill = oldBill;
@@ -4351,7 +4483,11 @@ function createApp(db, { log, auth = null, FieldValue = null,
               debitAccountId: `cos_${s.dept}`, creditAccountId: "ap",
               amountPkr: cost.costPkr, partyId: cost.vendorId,
               dept: s.dept, invoiceId: invoice,
-              description: `Cost of invoice ${invoice} — ${line.title} — ` +
+              // "Line N: ", as the first posting writes it: every list
+              // finds the service a cost is for by that number.
+              description: `Cost of invoice ${invoice} — ` +
+                `Line ${(invoice === oldInvoice ? idx : 0) + 1}: ` +
+                `${line.title} — ` +
                 `${cost.vendorName} — PKR ${cost.costPkr} per person ` +
                 `× 1 person = PKR ${cost.costPkr}` +
                 `${cost.billRef ? ` — Bill ${cost.billRef}` : ""}`,
@@ -4453,6 +4589,10 @@ function createApp(db, { log, auth = null, FieldValue = null,
         }
       }
       const decisions = sp.syncDecisions(fresh, inv, opts);
+      const off = decisions.filter((d) => d.action === "unpost")
+        .map((d) => d.id);
+      const gone = await billsTakenBack(tx, fresh
+        .filter((f) => off.includes(f.id)).map((f) => f.row));
       const out = { unposted: [], amountSynced: [], manual: [], kept: 0 };
       for (const d of decisions) {
         const { row } = fresh.find((f) => f.id === d.id);
@@ -4495,7 +4635,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
             : `Removed from invoice ${number}`) +
           ` by ${who.name}; back to Unposted, account cleared, ` +
           `selling amount retained.${paidNote}`;
-        if (row.cost && row.cost.bill) {
+        if (row.cost && row.cost.bill && !gone.has(row.cost.bill)) {
           tx.update(db.collection("finTxns").doc(row.cost.bill), {
             voided: true, voidReason: reason,
             voidedBy: who.email, voidedAt: at });
@@ -4793,7 +4933,8 @@ function createApp(db, { log, auth = null, FieldValue = null,
               "Accounts must move it to the right account — this " +
               "did not move any money."
             : "");
-        if (row.cost && row.cost.bill) {
+        if (row.cost && row.cost.bill &&
+            !(await billsTakenBack(tx, [row])).size) {
           tx.update(db.collection("finTxns").doc(row.cost.bill), {
             voided: true, voidReason: reason,
             voidedBy: who.email, voidedAt: at });
@@ -5763,7 +5904,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
       const [txns, subs, reconSnap] = await Promise.all([
         txnsOf(invoice.id), subsOf(invoice.id),
         db.collection("transactionRecon").doc(invoice.id).get()]);
-      const status = ps.transactionStatus(invoice, txns, subs,
+      const status = await ps.statusWithApplied(db, invoice, txns, subs,
         reconSnap.exists ? reconSnap.data() : null, who.see);
       if (status.vendors) {
         const names = {};
@@ -5811,7 +5952,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
       if (action === "reconcile") {
         const [txns, subs] = await Promise.all([
           txnsOf(invoice.id), subsOf(invoice.id)]);
-        const st = ps.transactionStatus(invoice, txns, subs, null,
+        const st = await ps.statusWithApplied(db, invoice, txns, subs, null,
           { finance: true, costs: false });
         const blocking = st.problems.filter((p) =>
           !p.startsWith("No vendor cost"));
@@ -6206,12 +6347,14 @@ function createApp(db, { log, auth = null, FieldValue = null,
       ]);
       const payments = who.see.money ? l.invoices.flatMap((i) => i.subs)
         .filter((s) => mine(who, s)) : [];
-      const invoices = l.invoices.map((i) => ({
+      const invoices = await Promise.all(l.invoices.map(async (i) => ({
         number: invNo(i), id: i.doc.id,
         createdAt: String(i.doc.createdAt || ""),
         createdBy: String(i.doc.createdBy || ""),
-        status: who.see.money ? i.status
-          : { invoice: i.status.invoice, badges: i.status.badges } }));
+        status: who.see.money
+          ? await ps.statusWithApplied(db, i.doc, i.txns, i.subs, i.recon,
+            who.see)
+          : { invoice: i.status.invoice, badges: i.status.badges } })));
       const events = ql.timeline({
         audit: auditSnap.docs.map((d) => d.data() || {}),
         invoices: l.invoices.map((i) => {
@@ -6914,6 +7057,9 @@ function createApp(db, { log, auth = null, FieldValue = null,
         { invoiceId: b.invoiceId, receivedFx: b.receivedFx, method: b.method,
           rate: b.rate, reason: b.reason, who, mayOverride: who.override,
           accountId: b.accountId,
+          // The console's key for one press of the button: pressed again
+          // after a lost answer, the first receipt is the answer.
+          pressKey: typeof b.pressKey === "string" ? b.pressKey : "",
           // The day the money came in, when the operator chose one.
           ...(/^\d{4}-\d{2}-\d{2}$/.test(String(b.date || "")) &&
             Number.isFinite(Date.parse(`${b.date}T07:00:00Z`)) &&

@@ -75,6 +75,9 @@ num? fxFromPkr(num? pkr, num? rate, {int decimals = 2}) {
 String fxAmountText(num v) =>
     v == v.roundToDouble() ? '${v.round()}' : v.toStringAsFixed(2);
 
+/// A rate as people write it: 77, 77.5, 278.5 — never "77.0".
+String fxRateText(num r) => r == r.roundToDouble() ? '${r.round()}' : '$r';
+
 /// Whether a typed [rate] needs a reason on record. Only a rate that
 /// truly differs from the daily one does: the daily rate itself, and
 /// a rate typed when there is no daily rate to differ from, post
@@ -100,9 +103,14 @@ String pkDayOf(DateTime at) =>
     at.toUtc().add(const Duration(hours: 5)).toIso8601String().substring(0, 10);
 
 class FxFailure implements Exception {
-  const FxFailure(this.message, {this.missingRate = false});
+  const FxFailure(this.message,
+      {this.missingRate = false, this.unanswered = false});
   final String message;
   final bool missingRate;
+
+  /// The server was not reached, or did not answer: whether it did the
+  /// work is unknown, so the same request may be sent again as it was.
+  final bool unanswered;
   @override
   String toString() => message;
 }
@@ -210,7 +218,8 @@ class FxApi {
                   body: json.encode(body)))
           .timeout(const Duration(seconds: 30));
     } catch (_) {
-      throw const FxFailure('Could not reach the server. Try again.');
+      throw const FxFailure('Could not reach the server. Try again.',
+          unanswered: true);
     }
     var map = const <String, dynamic>{};
     try {
@@ -291,16 +300,23 @@ class FxApi {
   /// A payment received in a foreign invoice's own currency. The
   /// server clears the receivable at the invoice's rate and posts the
   /// exchange gain or loss against today's.
+  ///
+  /// [pressKey] names one press of the button. Sent again with the same
+  /// key (the answer was lost on its way back and the button was pressed
+  /// once more), the server answers with the first receipt and posts
+  /// nothing twice.
   Future<Map<String, dynamic>> settle(String invoiceId,
           {required num receivedFx,
           required String method,
           String rate = '',
           String reason = '',
           String accountId = '',
-          String date = ''}) =>
+          String date = '',
+          String pressKey = ''}) =>
       _call('/admin/fx/settle', body: {
         if (accountId.isNotEmpty) 'accountId': accountId,
         if (date.isNotEmpty) 'date': date,
+        if (pressKey.isNotEmpty) 'pressKey': pressKey,
         'invoiceId': invoiceId,
         'receivedFx': money2(receivedFx),
         'method': method,

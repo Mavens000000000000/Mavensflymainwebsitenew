@@ -45,6 +45,8 @@ import '../../../core/design/console_palette.dart';
 import '../../../core/design/tokens.dart';
 import '../../../core/design/typography.dart';
 import '../../../core/utils/export/exporter.dart';
+import '../../../core/utils/export/file_ready_sheet.dart'
+    show savesThroughSheet;
 
 /// One column: how to render it, how to sort it, and what it is worth
 /// as plain text (which is what search and export both need).
@@ -219,6 +221,7 @@ class AppTable<T> extends StatefulWidget {
     this.bulkActions = const [],
     this.searchHint = 'Search',
     this.showSearch = true,
+    this.searchFocus,
     this.initialSortId,
     this.initialAscending = true,
     this.pageSize = 50,
@@ -271,6 +274,10 @@ class AppTable<T> extends StatefulWidget {
   /// the table's own search would then filter an already-filtered
   /// list and read as broken. The row-count text stays either way.
   final bool showSearch;
+
+  /// The search field's own focus, for a screen that puts the cursor
+  /// there itself (the console's Ctrl + K).
+  final FocusNode? searchFocus;
   final String? initialSortId;
   final bool initialAscending;
   final int pageSize;
@@ -350,9 +357,12 @@ class _AppTableState<T> extends State<AppTable<T>> {
   void initState() {
     super.initState();
     final key = widget.stateKey;
+    // Asked before the key is filled in: a remembered table used to
+    // open with its oldest row first, whatever the screen had asked for.
+    final first = key == null || !_tableMemory.containsKey(key);
     _m = key == null ? _Remembered() : (_tableMemory[key] ??= _Remembered());
     _m.sortId ??= widget.initialSortId;
-    if (key == null) _m.ascending = widget.initialAscending;
+    if (first) _m.ascending = widget.initialAscending;
     for (final c in widget.columns) {
       // Defaults apply once, on first sight of the column — a column
       // the operator unhid must stay unhidden on the next visit.
@@ -479,8 +489,11 @@ class _AppTableState<T> extends State<AppTable<T>> {
       appTableCsvRows(cols, rows),
     );
     if (!mounted) return;
+    // On a phone the "Your file is ready" sheet speaks; on a computer the
+    // page cannot see whether the browser finishes the download.
+    if (savesThroughSheet) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text('Exported ${rows.length} '
+        content: Text('Download started: ${rows.length} '
             'row${rows.length == 1 ? '' : 's'} and ${cols.length} '
             'column${cols.length == 1 ? '' : 's'} — exactly what is on '
             'screen, not the whole list.')));
@@ -844,6 +857,7 @@ class _AppTableState<T> extends State<AppTable<T>> {
           height: grid ? _touch : _control,
           child: TextField(
             controller: _search,
+            focusNode: widget.searchFocus,
             style: AppType.bodyDense(color: cc.textPrimary),
             decoration: InputDecoration(
               isDense: true,

@@ -22,6 +22,7 @@ import 'widgets/admin_ui.dart';
 import 'widgets/console_components.dart';
 import 'widgets/posting_ui.dart';
 import 'widgets/search_picker.dart';
+import 'widgets/unsaved_work.dart';
 
 /// ─────────────────────────────────────────────────────────────────────────
 /// Journal Voucher — the general adjustment entry (owner, 20 Dec 05:10):
@@ -150,6 +151,38 @@ bool journalBalanced(List<JournalLineSpec> lines) {
   return dr > 0 && money2(dr) == money2(cr);
 }
 
+/// The database's own check of a saved pair, with the same arithmetic
+/// as its rule (firestore.rules, fxAgrees): the rupees lie within one
+/// rupee of the foreign amount times the rate, and both are above zero.
+/// The database refuses a pair that fails under the same error as a
+/// closed month or a missing right, which names nothing, so the screens
+/// test it here first and name the line.
+bool fxAgrees(num amountPkr, num amountFx, num fxRate) =>
+    amountFx > 0 &&
+    fxRate > 0 &&
+    amountPkr >= amountFx * fxRate - 1 &&
+    amountPkr <= amountFx * fxRate + 1;
+
+/// The first row of a journal the database would refuse for its saved
+/// pair, and why, in the operator's words; null when every row agrees.
+/// A whole-rupee amount shown in a foreign currency is read back as a
+/// two-decimal amount times the rate, which at a high rate (USD at 278.5)
+/// can land more than a rupee away from the rupees typed.
+({int line, String message})? journalFxFault(List<FinTxn> rows) {
+  for (final (i, r) in rows.indexed) {
+    if (r.currency == 'PKR' || fxAgrees(r.amountPkr, r.amountFx, r.fxRate)) {
+      continue;
+    }
+    return (
+      line: i + 1,
+      message: 'Line ${i + 1}: PKR ${MoneyFormat().format(r.amountPkr)} at '
+          '${fxRateText(r.fxRate)} cannot be written as a two-decimal '
+          '${r.currency} amount; round the rupees or the rate.',
+    );
+  }
+  return null;
+}
+
 /// The ledger rows one journal voucher writes: one FinTxn per line
 /// against Journal Clearing, partyId on control lines, narration +
 /// party + sub-head + reference in the description every statement
@@ -221,7 +254,7 @@ List<FinTxn> buildJournalTxns({
           if (currency == 'PKR' && savedFx(l).currency != 'PKR')
             'PKR ${MoneyFormat().format(l.amount)} = '
                 '${savedFx(l).currency} ${MoneyFormat().format(savedFx(l).fx)} '
-                'at ROE ${savedFx(l).rate}',
+                'at ROE ${fxRateText(savedFx(l).rate)}',
           if (reference.trim().isNotEmpty) 'Ref ${reference.trim()}',
           '(compound $refNo)',
         ].join(' — '),
@@ -249,15 +282,51 @@ class _JLine {
   final amount = TextEditingController();
 
   /// Also show this PKR line in this currency at [roe] (owner,
-  /// 22 Dec). 'PKR' = rupees only.
+  /// 22 Dec). 'PKR' = rupees only. The rate follows the rule of the
+  /// voucher's own rate: the daily rate of the voucher's date, refilled
+  /// when the date changes, and a reason on record when another one is
+  /// typed.
   String showCur = 'PKR';
   final roe = TextEditingController();
+  final roeReason = TextEditingController();
+
+  /// The daily rate of the voucher's date for [showCur]; null while it
+  /// loads or when the server could not be asked.
+  FxStamp? stamp;
+  bool roeTouched = false;
+
+  /// The server asked for a reason the line had not shown.
+  bool reasonDemanded = false;
+
+  /// The daily rate is on its way: Post waits for it.
+  bool rateLoading = false;
+
+  /// Counts the times a rate was asked for: only the last answer counts.
+  int rateAsks = 0;
   double get showRate =>
       showCur == 'PKR' ? 1 : (parseRateInput(roe.text).value ?? 0);
   num? get showFx => fxFromPkr(value, showRate);
+
+  /// Not the daily rate, or there is none to compare with: it goes on
+  /// record on the server with the number.
+  bool get rateChanged {
+    final s = stamp;
+    return s == null || s.missing || showRate != s.value;
+  }
+
+  bool get needsReason =>
+      showCur != 'PKR' &&
+      (reasonDemanded ||
+          fxRateNeedsReason(
+            rate: showRate,
+            stampLoaded: stamp != null,
+            stampMissing: stamp?.missing ?? false,
+            stampValue: stamp?.value ?? 0,
+          ));
   void dispose() {
     amount.dispose();
     roe.dispose();
+    roeReason.dispose();
   }
 
   /// The one shared money parser. An unusable amount reads as 0,
@@ -266,8 +335,51 @@ class _JLine {
   num get value => parseMoneyInput(amount.text).value ?? 0;
 }
 
+/// True when [stored], the rows a journal number already has in the
+/// ledger, are exactly [mine]: the same accounts, sides, parties, rupees
+/// and day. A retry of a post that went through is then "posted"; a
+/// changed retry, or somebody else's number, is not.
+bool sameJournalRows(List<FinTxn> stored, List<FinTxn> mine) {
+  List<String> keys(List<FinTxn> rows) => [
+        for (final t in rows)
+          '${t.debitAccountId}|${t.creditAccountId}|${t.partyId ?? ''}|'
+              '${money2(t.amountPkr)}|'
+              '${DateFormat('yyyy-MM-dd').format(t.date.toLocal())}',
+      ]..sort();
+  final a = keys(stored), b = keys(mine);
+  if (a.length != b.length) return false;
+  for (var i = 0; i < a.length; i++) {
+    if (a[i] != b[i]) return false;
+  }
+  return true;
+}
+
+/// Makes the number of a new journal. A provider only so that a test can
+/// hand two people the same one; the console always uses [docNumber].
+final journalNumberProvider = Provider<String Function(DateTime)>(
+    (ref) => (date) => docNumber('JV', on: date));
+
+/// The database itself said no, so nothing of the entry is in the ledger.
+/// After any other failure (the line went dead, no answer came) it may be.
+bool journalRefused(Object e) =>
+    e is FirebaseException &&
+    const {
+      'permission-denied', 'invalid-argument', 'failed-precondition',
+      'not-found', 'already-exists', 'out-of-range', 'unimplemented', //
+    }.contains(e.code);
+
 class JournalEntryScreen extends ConsumerStatefulWidget {
-  const JournalEntryScreen({super.key});
+  const JournalEntryScreen(
+      {super.key, this.inWindow = false, this.crossBeside = 0});
+
+  /// Shown in a window (New Voucher > Journal). Leaving it then asks
+  /// first when something is typed, and waits while a post is on its
+  /// way: a post nobody sees land is entered a second time.
+  final bool inWindow;
+
+  /// Width the list leaves free at its right edge, for the cross of a
+  /// window too low to give it a strip above the form.
+  final double crossBeside;
 
   @override
   ConsumerState<JournalEntryScreen> createState() =>
@@ -285,28 +397,54 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
 
   /// Vouchers posted in this sitting, oldest first (owner, 22 Dec):
   /// the posted card walks Back/Forward through them, any of them
-  /// opens for edit, and Add another keeps the chain going.
+  /// opens in the entry window, and Add another keeps the chain going.
   final List<PostedVoucher> _postedChain = [];
   int _chainIndex = -1;
 
-  void _rememberPosted(String ref, List<Party> parties,
-      Map<String, String> accountNames) {
-    if (_postedChain.any((v) => v.ref == ref)) {
-      _chainIndex = _postedChain.indexWhere((v) => v.ref == ref);
+  /// The first ledger row of every voucher of this sitting, by number:
+  /// what the card's Open hands to the entry window without a look-up.
+  final Map<String, FinTxn> _postedRows = {};
+
+  /// The card's picture of a posted voucher, from the rows the ledger
+  /// holds under its number, not from the form: what it says is what was
+  /// written. A number already in the chain only moves the index; a
+  /// colliding number never gets here, the form refuses it first.
+  void _rememberPosted(String ref, List<FinTxn> rows,
+      {required String clearingId,
+      required String cur,
+      required String narration,
+      required Map<String, String> accountNames,
+      required Map<String, String> partyNames}) {
+    final at = _postedChain.indexWhere((v) => v.ref == ref);
+    if (at >= 0) {
+      _chainIndex = at;
       return;
     }
-    String words(_JLine l) {
-      final party = _partyOf(l, parties);
-      final where =
-          party?.name ?? l.label ?? accountNames[l.accountId] ?? '';
-      return '${l.debit ? 'Dr' : 'Cr'} $where — ${_rs(l.value)}';
+    final fmt = MoneyFormat();
+    String words(FinTxn r) {
+      final debit = r.debitAccountId != clearingId;
+      final account = debit ? r.debitAccountId : r.creditAccountId;
+      final where = partyNames[r.partyId] ?? accountNames[account] ?? account;
+      final money = cur != 'PKR'
+          ? '$cur ${fmt.format(r.amountFx)} = PKR ${fmt.format(r.amountPkr)}'
+          : r.currency == 'PKR'
+              ? 'PKR ${fmt.format(r.amountPkr)}'
+              : 'PKR ${fmt.format(r.amountPkr)} = ${r.currency} '
+                  '${fmt.format(r.amountFx)} at ROE ${fxRateText(r.fxRate)}';
+      return '${debit ? 'Dr' : 'Cr'} $where — $money';
     }
 
+    // Each line is one row against Journal Clearing: the total is one
+    // side of the entry.
+    final debits = rows.where((r) => r.debitAccountId != clearingId);
+    final total = cur != 'PKR'
+        ? '$cur ${fmt.format(debits.fold<num>(0, (s, r) => s + r.amountFx))}'
+        : 'PKR ${fmt.format(debits.fold<num>(0, (s, r) => s + r.amountPkr))}';
     _postedChain.add((
       ref: ref,
-      narration: _description.text.trim(),
-      lines: [for (final l in _lines) words(l)],
-      total: _rs(_drTotal),
+      narration: narration,
+      lines: [for (final r in rows) words(r)],
+      total: total,
     ));
     _chainIndex = _postedChain.length - 1;
   }
@@ -318,34 +456,127 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
   /// recognised instead of posted twice.
   String? _refNo;
 
+  /// The end of every row's id, minted together with the number. Two
+  /// people can draw one number in the same second; without this the
+  /// later entry was written over the rows of the first, and both were
+  /// told "posted".
+  String _rowKey = '';
+
+  /// The question before posting is open. Two presses in one moment used
+  /// to open two, and the second was answered while the first entry was
+  /// still on its way.
+  bool _asking = false;
+
+  /// The last try ended without a clear answer: the entry may be in the
+  /// ledger although this form is still open.
+  bool _unsure = false;
+
   String _cur = 'PKR';
   final _roe = TextEditingController();
   double get _rate =>
-      _cur == 'PKR' ? 1 : (double.tryParse(_roe.text.trim()) ?? 0);
+      _cur == 'PKR' ? 1 : (parseRateInput(_roe.text).value ?? 0);
   num _toPkr(num v) => _cur == 'PKR' ? v : money2(v * _rate);
+
+  // The daily rate of the voucher's own date, and why another one was
+  // used: the rule of every other voucher (owner, 19 Dec: anyone may
+  // type a rate of their own, with a reason that is kept on record).
+  FxStamp? _stamp;
+  final _roeReason = TextEditingController();
+  bool _roeTouched = false;
+
+  /// The server asked for a reason the form had not shown.
+  bool _reasonDemanded = false;
+
+  /// The daily rate of the date chosen is on its way. Post stays off until
+  /// it is here: the rate of another day must not get into the books.
+  bool _rateLoading = false;
+
+  /// Counts the times a rate was asked for: only the last answer counts.
+  int _rateAsks = 0;
+
+  String get _fxDay => DateFormat('yyyy-MM-dd').format(_date);
+
+  /// The day in words beside the rate, short: the date button next to it
+  /// shows it whole.
+  String get _dayWords =>
+      DateFormat(_date.year == DateTime.now().year ? 'd MMM' : 'd MMM yyyy')
+          .format(_date);
+
+  /// Why the rate box cannot be used, under it; null when it can.
+  String? get _rateProblem => _rateLoading || _rate > 0
+      ? null
+      : parseRateInput(_roe.text).error ??
+          (_stamp == null
+              ? 'The daily rate did not load. Enter the rate.'
+              : _stamp!.missing
+                  ? 'No daily rate for $_dayWords. Enter the rate.'
+                  : 'Enter the rate');
+
+  bool get _rateChanged {
+    final s = _stamp;
+    return s == null || s.missing || _rate != s.value;
+  }
+
+  bool get _needsReason =>
+      _cur != 'PKR' &&
+      (_reasonDemanded ||
+          fxRateNeedsReason(
+            rate: _rate,
+            stampLoaded: _stamp != null,
+            stampMissing: _stamp?.missing ?? false,
+            stampValue: _stamp?.value ?? 0,
+          ));
 
   Future<void> _pickCurrency(String c) async {
     setState(() {
       _cur = c;
-      _roe.text = '';
+      _roeTouched = false;
+      _roeReason.clear();
     });
-    if (c == 'PKR') return;
+    await _loadRate();
+  }
+
+  /// Fills the rate box with the daily rate of the date chosen. The rate
+  /// of the day before the change goes at once, also from the box unless
+  /// it was typed by hand: until 22 Dec it stayed while the server was
+  /// asked, named "daily rate" of the new day, and could be posted.
+  Future<void> _loadRate() async {
+    final ask = ++_rateAsks;
+    setState(() {
+      _stamp = null;
+      _reasonDemanded = false;
+      _rateLoading = _cur != 'PKR';
+      if (!_roeTouched) _roe.clear();
+    });
+    if (_cur == 'PKR') return;
+    FxStamp? got;
     try {
-      final stamp = await ref
-          .read(fxApiProvider)
-          .rate(c, date: DateFormat('yyyy-MM-dd').format(_date));
-      if (!mounted || _cur != c || _roe.text.isNotEmpty) return;
-      if (!stamp.missing && stamp.value > 0) {
-        setState(() => _roe.text = stamp.rate);
-      }
+      got = await ref.read(fxApiProvider).rate(_cur, date: _fxDay);
     } catch (_) {
       // No daily rate: the operator types one.
     }
+    if (!mounted || ask != _rateAsks) return;
+    setState(() {
+      _rateLoading = false;
+      _stamp = got;
+      if (_roeTouched) return;
+      _roe.text = got != null && !got.missing && got.value > 0 ? got.rate : '';
+    });
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    // On the page itself the console asks before it goes elsewhere; the
+    // window has its own question.
+    if (!widget.inWindow) holdTypedWork(this, () => _typed);
   }
 
   @override
   void dispose() {
+    releaseTypedWork(this);
     _roe.dispose();
+    _roeReason.dispose();
     _description.dispose();
     _reference.dispose();
     _scroll.dispose();
@@ -379,37 +610,102 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
           ),
       ];
 
-  /// Pick a line's show-in currency; the daily ROE fills in when
-  /// there is one, the operator can type over it.
+  /// Pick a line's show-in currency: the daily rate of the voucher's
+  /// date fills in through the same loader as the voucher's own rate,
+  /// and the operator can type over it.
   Future<void> _pickShowCurrency(_JLine l, String c) async {
     setState(() {
       l.showCur = c;
-      l.roe.text = '';
+      l.roeTouched = false;
+      l.roeReason.clear();
     });
-    if (c == 'PKR') return;
+    await _loadLineRate(l);
+  }
+
+  /// The line's daily rate for the date chosen, as [_loadRate] does for
+  /// the voucher's: the old rate goes at once unless it was typed by
+  /// hand, Post waits until the answer is here, only the last answer
+  /// counts. Until 22 Dec the line asked once, for the date at the moment
+  /// of the pick, and kept that rate through every change of date.
+  Future<void> _loadLineRate(_JLine l) async {
+    final ask = ++l.rateAsks;
+    setState(() {
+      l.stamp = null;
+      l.reasonDemanded = false;
+      l.rateLoading = l.showCur != 'PKR';
+      if (!l.roeTouched) l.roe.clear();
+    });
+    if (l.showCur == 'PKR') return;
+    FxStamp? got;
     try {
-      final stamp = await ref
-          .read(fxApiProvider)
-          .rate(c, date: DateFormat('yyyy-MM-dd').format(_date));
-      if (!mounted || l.showCur != c || l.roe.text.isNotEmpty) return;
-      if (!stamp.missing && stamp.value > 0) {
-        setState(() => l.roe.text = stamp.rate);
-      }
+      got = await ref.read(fxApiProvider).rate(l.showCur, date: _fxDay);
     } catch (_) {
       // No daily rate: the operator types the ROE.
     }
+    // The line may be gone, or the form reset, meanwhile.
+    if (!mounted || ask != l.rateAsks || !_lines.contains(l)) return;
+    setState(() {
+      l.rateLoading = false;
+      l.stamp = got;
+      if (l.roeTouched) return;
+      l.roe.text = got != null && !got.missing && got.value > 0 ? got.rate : '';
+    });
   }
 
+  /// The date changed: every rate on the form follows it.
+  Future<void> _loadRates() => Future.wait([
+        _loadRate(),
+        for (final l in _lines)
+          if (l.showCur != 'PKR') _loadLineRate(l),
+      ]);
+
   bool _isBalanced(List<Party> parties) =>
-      _rate > 0 && journalBalanced(_specs(parties));
+      _rate > 0 &&
+      !_rateLoading &&
+      !_lines.any((l) => l.rateLoading) &&
+      journalBalanced(_specs(parties));
 
   String _rs(num v) => '$_cur ${MoneyFormat().format(v)}';
 
+  /// The one clearing account. Until 22 Dec this was looked up in the
+  /// list the form offers, from which it is left out, so it was never
+  /// found and every journal made another "Journal Clearing". Several
+  /// exist by now: everybody uses the same one, the first by id.
   String? _existingClearingId(List<FinAccount> accounts) {
-    for (final a in accounts) {
-      if (a.name == 'Journal Clearing') return a.id;
+    final found = [
+      for (final a in accounts)
+        if (a.name == 'Journal Clearing') a,
+    ]..sort((a, b) => a.enabled == b.enabled
+        ? a.id.compareTo(b.id)
+        : (a.enabled ? -1 : 1));
+    return found.isEmpty ? null : found.first.id;
+  }
+
+  /// Something is typed that a close would throw away.
+  bool get _typed =>
+      _savedRef == null &&
+      (_description.text.trim().isNotEmpty ||
+          _reference.text.trim().isNotEmpty ||
+          _attachmentData != null ||
+          _lines.any((l) =>
+              l.accountId != null || l.amount.text.trim().isNotEmpty));
+
+  Future<void> _leave() async {
+    if (_saving) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('This entry is being posted. Wait until it says '
+              'posted, and do not enter it again.')));
+      return;
     }
-    return null;
+    final sure = await confirmDialog(context,
+        title: _unsure ? 'Close this window?' : 'Close without posting?',
+        message: _unsure
+            ? 'We could not confirm this entry. It may be in the ledger '
+                'already. Cancel and press Post again: it will not be '
+                'entered twice.'
+            : 'This journal is not posted. What you typed will be lost.',
+        confirmLabel: _unsure ? 'Close anyway' : 'Close without posting');
+    if (sure && mounted) Navigator.of(context).pop();
   }
 
   Future<void> _attach() async {
@@ -611,6 +907,9 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
 
   Future<void> _save(
       List<FinAccount> accounts, List<Party> parties) async {
+    // As the form is now, not as it was when the button was drawn; and two
+    // presses in one moment are one question.
+    if (_asking || _saving || !_isBalanced(parties)) return;
     if (_lines.length > 490) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
           backgroundColor: cc.error,
@@ -631,8 +930,44 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
       }
       return;
     }
+    if (_cur != 'PKR' &&
+        _stamp != null &&
+        !_stamp!.missing &&
+        _rateChanged &&
+        _roeReason.text.trim().length < 3) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          backgroundColor: cc.error,
+          content: Text('This rate is not the daily rate of $_dayWords '
+              '(${_stamp!.rate}). Write the reason in the box under the '
+              'rate.')));
+      return;
+    }
+    // The same rule for every line shown in another currency.
+    for (final (i, l) in _lines.indexed) {
+      if (_cur != 'PKR' || l.showCur == 'PKR') continue;
+      final s = l.stamp;
+      if (s != null &&
+          !s.missing &&
+          l.showRate != s.value &&
+          l.roeReason.text.trim().length < 3) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            backgroundColor: cc.error,
+            content: Text('Line ${i + 1}: this rate is not the daily rate '
+                'of $_dayWords (${s.rate}). Write the reason in the box '
+                'under the rate.')));
+        return;
+      }
+    }
     final accountNames = {for (final a in accounts) a.id: a.name};
     final partyNames = {for (final p in parties) p.id: p.name};
+    // For the card: a party made on the form is named by the form until
+    // the party stream has it.
+    final cardNames = {
+      for (final l in _lines)
+        if (l.partyId != null && l.label != null) l.partyId!: l.label!,
+      ...partyNames,
+    };
+    final narration = _description.text.trim();
     String lineWords(_JLine l) {
       final party = _partyOf(l, parties);
       final where = party?.name ??
@@ -646,35 +981,98 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
       return '${l.debit ? 'Dr' : 'Cr'} $where — ${_rs(l.value)}$fx';
     }
 
+    // What the question names is what is posted, so it is read once, here.
+    final cur = _cur, rate = _rate, roe = _roe.text.trim();
+    final date = _date, day = _fxDay, lines = _specs(parties);
+    final ownRate = cur != 'PKR' && _rateChanged;
+    // The rates of this form's own that go on record with the number: the
+    // voucher's, and each line's shown in another currency, one call per
+    // distinct currency and rate (the server stamps one rate per call).
+    final stamps = <String,
+        ({String currency, String rate, String reason, List<int> lines})>{};
+    if (ownRate) {
+      stamps['$cur $roe'] = (
+        currency: cur,
+        rate: roe,
+        reason: _roeReason.text.trim(),
+        lines: const [],
+      );
+    }
+    if (cur == 'PKR') {
+      for (final (i, l) in _lines.indexed) {
+        if (l.showCur == 'PKR' || !l.rateChanged) continue;
+        final typed = l.roe.text.trim();
+        final before = stamps['${l.showCur} $typed'];
+        stamps['${l.showCur} $typed'] = (
+          currency: l.showCur,
+          rate: typed,
+          reason: (before?.reason ?? '').isNotEmpty
+              ? before!.reason
+              : l.roeReason.text.trim(),
+          lines: [...?before?.lines, i],
+        );
+      }
+    }
+    // The database tests every saved pair (rupees within a rupee of the
+    // foreign amount times the rate) and refuses the whole batch under a
+    // permissions error that names nothing. The same test runs here first
+    // and names the line, before anyone is asked to confirm.
+    final fault = journalFxFault(buildJournalTxns(
+      lines: lines,
+      clearingId: 'journal_clearing',
+      date: date,
+      narration: _description.text,
+      refNo: '',
+      currency: cur,
+      rate: rate,
+      approved: false,
+      createdBy: '',
+    ));
+    if (fault != null) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          backgroundColor: cc.error,
+          content: Text('Nothing was posted. ${fault.message}')));
+      return;
+    }
+    _asking = true;
     final sure = await confirmDialog(context,
         title: 'Post this journal voucher?',
-        message: '${_lines.map(lineWords).join('\n')}\n\n'
-            '${_rs(_drTotal)} balanced'
-            '${_cur == 'PKR' ? '' : ' = PKR ${MoneyFormat().format(_toPkr(_drTotal))} at $_rate per $_cur 1'}. '
+        // The total and the rate come first: the rupee total stands
+        // nowhere else, and on a phone a long question ends below the edge.
+        message: '${_rs(_drTotal)} balanced'
+            '${cur == 'PKR' ? '' : ' = PKR ${MoneyFormat().format(_toPkr(_drTotal))} at $roe per $cur 1'}.\n\n'
+            '${_lines.map(lineWords).join('\n')}\n\n'
             'Posted entries can be voided/reversed for the audit '
             'trail, never edited.',
         confirmLabel: 'Post journal',
         destructive: false);
+    _asking = false;
     if (!sure || !mounted) return;
     setState(() => _saving = true);
+    // Handed to the database: from there on an error alone does not say
+    // that nothing is in the ledger.
+    var sent = false;
+    // The rows as written, kept for the refusal's words.
+    var rows = const <FinTxn>[];
     try {
-      final refNo = _refNo ??= docNumber('JV', on: _date);
       final db = FirebaseFirestore.instance;
-      if (await ledgerRefExists(db, refNo, VoucherType.journal)) {
-        setState(() {
-          _rememberPosted(refNo, parties, accountNames);
-          _savedRef = refNo;
-        });
-        return;
+      final txns = db.collection('finTxns');
+      if (_refNo == null) {
+        _refNo = ref.read(journalNumberProvider)(date);
+        _rowKey = txns.doc().id;
       }
+      final refNo = _refNo!;
       final canApprove = ref.read(finPermsProvider).can('approve');
       final batch = db.batch();
-      var clearingId = _existingClearingId(accounts);
-      if (clearingId == null) {
-        final clearingRef = db.collection('finAccounts').doc();
-        clearingId = clearingRef.id;
+      final existingClearing = _existingClearingId(
+          ref.read(finAccountsProvider).value ?? const <FinAccount>[]);
+      // A fixed id for the first one: two people posting the first journal
+      // at once make one account, not two, and the chain's later posts
+      // land on the same one before the chart stream has caught up.
+      final clearingId = existingClearing ?? 'journal_clearing';
+      if (existingClearing == null) {
         batch.set(
-            clearingRef,
+            db.collection('finAccounts').doc(clearingId),
             const FinAccount(
               name: 'Journal Clearing',
               type: AccountType.equity,
@@ -684,26 +1082,114 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
                   'directly.',
             ).toMap());
       }
-      for (final txn in buildJournalTxns(
-        lines: _specs(parties),
+      rows = buildJournalTxns(
+        lines: lines,
         clearingId: clearingId,
-        date: _date,
+        date: date,
         narration: _description.text,
         refNo: refNo,
         reference: _reference.text,
-        currency: _cur,
-        rate: _rate,
+        currency: cur,
+        rate: rate,
         approved: canApprove,
         createdBy: ref.read(finPermsProvider).email,
         accountNames: accountNames,
         partyNames: partyNames,
-        attachmentData: _attachmentData,
         attachmentName: _attachmentName,
-      )) {
-        batch.set(db.collection('finTxns').doc(), txn.toMap());
+      );
+      // The number is already in the ledger: this very entry (an earlier
+      // try of this form went through), or another one. Only the first is
+      // "posted"; the row key tells them apart.
+      final held = await txns
+          .where('refNo', isEqualTo: refNo)
+          .where('voucher', isEqualTo: VoucherType.journal.name)
+          .get();
+      _unsure = false;
+      if (held.docs.isNotEmpty) {
+        final mine = [
+          for (final d in held.docs)
+            if (d.id.endsWith(_rowKey)) FinTxn.fromMap(d.id, d.data()),
+        ];
+        if (sameJournalRows(mine, rows)) {
+          // This form's own earlier try went through: posted, and in the
+          // chain of this sitting.
+          if (mounted) {
+            setState(() {
+              _postedRows[refNo] =
+                  (mine..sort((a, b) => a.id.compareTo(b.id))).first;
+              _rememberPosted(refNo, mine,
+                  clearingId: clearingId,
+                  cur: cur,
+                  narration: narration,
+                  accountNames: accountNames,
+                  partyNames: cardNames);
+              _savedRef = refNo;
+            });
+          }
+          return;
+        }
+        _refNo = null;
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+              backgroundColor: cc.error,
+              content: Text('Nothing was posted: $refNo is already in the '
+                  'ledger with other lines, amounts or date. Look at it in '
+                  'Vouchers. If this is a different entry, press Post '
+                  'again and it gets its own number.')));
+        }
+        return;
+      }
+      // Only now the rates go on record: not for an entry that is in the
+      // ledger already, nor under somebody else's number. The voucher's
+      // rate under the number itself, a line's under the number and its
+      // line(s).
+      for (final s in stamps.values) {
+        final at = s.lines.map((i) => 'L${i + 1}');
+        try {
+          await ref.read(fxApiProvider).apply(s.currency,
+              date: day,
+              rate: s.rate,
+              reason: s.reason,
+              document: s.lines.isEmpty ? refNo : '$refNo-${at.join('-')}');
+        } on FxFailure catch (e) {
+          if (mounted) {
+            if (e.message.contains('why the rate')) {
+              if (s.lines.isEmpty) _reasonDemanded = true;
+              for (final i in s.lines) {
+                if (i < _lines.length) _lines[i].reasonDemanded = true;
+              }
+            }
+            ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                backgroundColor: cc.error,
+                content: Text('Nothing was posted. '
+                    '${s.lines.isEmpty ? '' : 'Line ${s.lines.map((i) => i + 1).join(', ')}: '}'
+                    '${e.message}')));
+          }
+          return;
+        } catch (_) {
+          // No server to ask (offline test bench): the form's own check
+          // stands.
+        }
+      }
+      FinTxn? first;
+      for (final (i, txn) in rows.indexed) {
+        // The row's id comes from its number, its line and this form's own
+        // key: a retry writes the same rows, never a second set, and
+        // nobody else's form can write over them.
+        final line = autoVoucherDocId('$refNo-L${i + 1}', VoucherType.journal);
+        final row = txns.doc('$line-$_rowKey');
+        batch.set(row, txn.toMap());
+        if (i == 0) first = FinTxn.fromMap(row.id, txn.toMap());
+        // The paper lies beside the row, as for every other voucher: on
+        // the row itself every screen that lists vouchers would load it.
+        if (i == 0 && _attachmentData != null) {
+          batch.set(row.collection('blob').doc('main'),
+              {'data': _attachmentData, 'name': _attachmentName});
+        }
       }
       // COMMIT POINT: once the batch lands the entry is in the
       // ledger; nothing after it may report total failure.
+      sent = true;
       await batch.commit();
       String? postCommitNote;
       try {
@@ -715,22 +1201,46 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
         postCommitNote = 'Journal $refNo posted. The audit note '
             'could not be saved — do not post it again.';
       }
-      setState(() {
-        _rememberPosted(refNo, parties, accountNames);
-        _savedRef = refNo;
-      });
+      if (mounted) {
+        ScaffoldMessenger.of(context).hideCurrentSnackBar();
+        setState(() {
+          if (first != null) _postedRows[refNo] = first;
+          _rememberPosted(refNo, rows,
+              clearingId: clearingId,
+              cur: cur,
+              narration: narration,
+              accountNames: accountNames,
+              partyNames: cardNames);
+          _savedRef = refNo;
+        });
+      }
       if (postCommitNote != null && mounted) {
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text(postCommitNote)));
       }
     } catch (e) {
+      if (sent) _unsure = !journalRefused(e);
       if (mounted) {
+        final denied = e.toString().contains('permission-denied');
+        // The rules refuse a saved pair they cannot reconcile under the
+        // same error as a closed month or a missing right: the pairs are
+        // tested here first, so the line is named when it is the cause.
+        final fault = denied ? journalFxFault(rows) : null;
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
             backgroundColor: cc.error,
-            content: Text(e.toString().contains('permission-denied')
-                ? 'Posting needs finance posting rights — ask your '
-                    'Accounts Admin (Finance Users).'
-                : 'Journal failed — nothing was posted: $e')));
+            content: Text(_unsure
+                ? 'We could not confirm this entry. Press Post again: it '
+                    'will not be entered twice.'
+                : fault != null
+                    ? 'Nothing was posted. ${fault.message}'
+                    : denied
+                        // The database does not say which of the two it was.
+                        ? 'Nothing was posted. Either '
+                            '${DateFormat('MMMM yyyy').format(date)} is '
+                            'closed for new entries, or your login may not '
+                            'post. Change the date, or ask your Accounts '
+                            'Admin.'
+                        : 'Journal failed — nothing was posted: $e')));
       }
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -740,8 +1250,19 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
   void _reset() => setState(() {
         _savedRef = null;
         _refNo = null;
+        _unsure = false;
+        // Today again: the next entry must not land in the month the
+        // last one was dated back to.
+        _date = DateTime.now();
         _cur = 'PKR';
         _roe.clear();
+        _roeReason.clear();
+        _roeTouched = false;
+        _reasonDemanded = false;
+        _stamp = null;
+        // An answer still on its way belongs to the entry before.
+        _rateLoading = false;
+        _rateAsks++;
         _description.clear();
         _reference.clear();
         _attachmentData = null;
@@ -771,28 +1292,65 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
     final parties = ref.watch(partiesProvider).value ?? const <Party>[];
     final balanced = _isBalanced(parties);
 
+    final approves = perms.can('approve');
+    Widget framed(Widget child) => widget.inWindow
+        ? PopScope<Object?>(
+            canPop: !_saving && !_typed,
+            onPopInvokedWithResult: (didPop, _) {
+              if (!didPop) _leave();
+            },
+            child: child)
+        : child;
+
     if (_savedRef != null) {
-      return JournalPostedCard(
+      // The chain card of this sitting (owner, 22 Dec), in the window's
+      // frame: a login that may not approve is told, and the window can
+      // be closed from here.
+      return framed(JournalPostedCard(
         chain: _postedChain,
         index: _chainIndex,
         fallbackRef: _savedRef!,
         fallbackSummary: '${_lines.length} lines · ${_rs(_drTotal)} balanced',
+        waitsApproval: !approves,
+        inWindow: widget.inWindow,
+        onClose: () => Navigator.of(context).pop(),
         onBack: () => setState(() => _chainIndex--),
         onForward: () => setState(() => _chainIndex++),
         onAddAnother: _reset,
-        onEdit: (refNo) {
-          final txns =
-              ref.read(finTxnsProvider).value ?? const <FinTxn>[];
-          final txn = txns.where((t) => t.refNo == refNo).firstOrNull;
+        onEdit: (refNo) async {
+          // The first row of the number as this sitting wrote it, else
+          // asked of the database by number. Never the ledger stream's
+          // last value: a stream nobody listens to never has one, and
+          // from the menu's Journal Entry page nothing else listens, so
+          // the door stayed shut there ("Still loading", every press).
+          final messenger = ScaffoldMessenger.of(context);
+          var txn = _postedRows[refNo];
           if (txn == null) {
-            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-                content:
-                    Text('Still loading — try again in a moment.')));
+            try {
+              final got = await FirebaseFirestore.instance
+                  .collection('finTxns')
+                  .where('refNo', isEqualTo: refNo)
+                  .where('voucher', isEqualTo: VoucherType.journal.name)
+                  .get();
+              final docs = got.docs.toList()
+                ..sort((a, b) => a.id.compareTo(b.id));
+              if (docs.isNotEmpty) {
+                txn = FinTxn.fromMap(docs.first.id, docs.first.data());
+              }
+            } catch (_) {
+              // Said below.
+            }
+          }
+          if (!context.mounted) return;
+          if (txn == null) {
+            messenger.showSnackBar(SnackBar(
+                content: Text('Could not open $refNo from here. Find it '
+                    'in Vouchers.')));
             return;
           }
           showVoucherDetail(context, txn);
         },
-      );
+      ));
     }
     final narrated = _description.text.trim().isNotEmpty;
     final allAccounts = _lines.every((l) => l.accountId != null);
@@ -801,6 +1359,7 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
     final options = journalAccountOptions(accounts, parties);
     final allAmounts = _lines.every((l) => l.value > 0);
     final equal = _drTotal > 0 && _drTotal == _crTotal;
+    final rateReady = _rate > 0 && !_rateLoading;
 
     Widget accountField(int i, _JLine l) {
       return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -953,12 +1512,17 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
                     : null),
             foregroundColor: WidgetStateProperty.resolveWith((states) =>
                 states.contains(WidgetState.selected)
-                    ? Colors.white
+                    ? cc.onAccent
                     : null)),
       );
       final amount = MoneyField(
         key: ValueKey('journal-amount-$i'),
         label: 'Amount ($_cur)',
+        currency: _cur,
+        // The books are kept in rupees: what this line comes to there.
+        below: _cur == 'PKR' || !rateReady || l.value <= 0
+            ? ''
+            : 'In rupees: PKR ${MoneyFormat().format(_toPkr(l.value))}',
         controller: l.amount,
         hintText: 'e.g. 45,000',
         onChanged: (_) => setState(() {}),
@@ -1029,17 +1593,50 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
                           keyboardType:
                               const TextInputType.numberWithOptions(
                                   decimal: true),
-                          onChanged: (_) => setState(() {}),
+                          // An emptied box is not a rate typed by hand:
+                          // the next date fills it again.
+                          onChanged: (v) => setState(
+                              () => l.roeTouched = v.trim().isNotEmpty),
                           decoration: InputDecoration(
                             isDense: true,
                             labelText: 'ROE (PKR per 1 ${l.showCur})',
+                            helperText: l.rateLoading
+                                ? 'Loading the rate of $_dayWords…'
+                                : l.stamp == null || l.stamp!.missing
+                                    ? 'Shown at this rate; the rupees '
+                                        'stay as typed.'
+                                    : 'Daily rate of $_dayWords: '
+                                        '${l.stamp!.rate}',
+                            helperMaxLines: 2,
                             errorText: parseRateInput(l.roe.text).error ??
-                                (l.showRate > 0
+                                (l.showRate > 0 || l.rateLoading
                                     ? null
-                                    : 'Write the ROE'),
+                                    : l.stamp == null
+                                        ? 'The daily rate did not load. '
+                                            'Write the ROE.'
+                                        : l.stamp!.missing
+                                            ? 'No daily rate for '
+                                                '$_dayWords. Write the ROE.'
+                                            : 'Write the ROE'),
+                            errorMaxLines: 3,
                           ),
                         ),
                       ),
+                      if (l.needsReason)
+                        SizedBox(
+                          width: 240,
+                          child: TextField(
+                            key: ValueKey('journal-show-reason-$i'),
+                            controller: l.roeReason,
+                            onChanged: (_) => setState(() {}),
+                            decoration: const InputDecoration(
+                              isDense: true,
+                              labelText: 'Reason for a different rate *',
+                              helperText: 'Only when this is not the '
+                                  'daily rate.',
+                            ),
+                          ),
+                        ),
                       Text(
                         l.showFx == null
                             ? 'PKR amount / ROE = ${l.showCur} amount'
@@ -1135,6 +1732,7 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
         check('An account on every line', allAccounts),
         check('An amount on every line', allAmounts),
         check('Debits equal credits', equal),
+        if (_cur != 'PKR') check('Rate entered', rateReady),
         if (_cur == 'PKR' &&
             _lines.any((l) => l.showCur != 'PKR'))
           check(
@@ -1154,6 +1752,15 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
             'can be voided/reversed, never edited.',
             style: AppType.bodySmall(color: cc.textTertiary)
                 .copyWith(fontSize: 11.5)),
+        if (!approves) ...[
+          const SizedBox(height: AppSpace.sm),
+          Text(
+              'Your entries post as PENDING until an approver '
+              'confirms them.',
+              key: const ValueKey('journal-pending-note'),
+              style: AppType.bodySmall(color: cc.error)
+                  .copyWith(fontSize: 11.5)),
+        ],
       ]),
     );
 
@@ -1190,6 +1797,7 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
                         child: TextField(
                           key: const ValueKey('journal-reference'),
                           controller: _reference,
+                          onChanged: (_) => setState(() {}),
                           decoration: const InputDecoration(
                               labelText: 'Reference (optional)',
                               hintText: 'e.g. bank ref, invoice no.',
@@ -1226,12 +1834,37 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
                             keyboardType:
                                 const TextInputType.numberWithOptions(
                                     decimal: true),
-                            onChanged: (_) => setState(() {}),
+                            // An emptied box is not a rate typed by hand:
+                            // the next date fills it again.
+                            onChanged: (v) => setState(
+                                () => _roeTouched = v.trim().isNotEmpty),
                             decoration: InputDecoration(
                               isDense: true,
                               labelText: 'ROE (PKR per 1 $_cur)',
-                              helperText: 'Posted in rupees at this rate.',
-                              errorText: _rate > 0 ? null : 'Enter the rate',
+                              helperText: _rateLoading
+                                  ? 'Loading the rate of $_dayWords…'
+                                  : _stamp == null || _stamp!.missing
+                                      ? 'Posted in rupees at this rate.'
+                                      : 'Daily rate of $_dayWords: '
+                                          '${_stamp!.rate}',
+                              helperMaxLines: 2,
+                              errorText: _rateProblem,
+                              errorMaxLines: 4,
+                            ),
+                          ),
+                        ),
+                      if (_needsReason)
+                        SizedBox(
+                          width: 260,
+                          child: TextField(
+                            key: const ValueKey('journal-roe-reason'),
+                            controller: _roeReason,
+                            onChanged: (_) => setState(() {}),
+                            decoration: const InputDecoration(
+                              isDense: true,
+                              labelText: 'Reason for a different rate *',
+                              helperText: 'Only when this is not the daily '
+                                  'rate.',
                             ),
                           ),
                         ),
@@ -1244,8 +1877,11 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
                             lastDate:
                                 DateTime.now().add(const Duration(days: 30)),
                           );
-                          if (picked != null) {
+                          if (picked != null && mounted) {
                             setState(() => _date = picked);
+                            // The rates of that day, not of today: the
+                            // voucher's and every line's.
+                            await _loadRates();
                           }
                         },
                         icon: const Icon(Icons.event, size: 16),
@@ -1313,7 +1949,7 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
       if (balanced && !_saving) _save(accounts, parties);
     }
 
-    return CallbackShortcuts(
+    return framed(CallbackShortcuts(
       bindings: {
         const SingleActivator(LogicalKeyboardKey.enter, control: true):
             postNow,
@@ -1329,7 +1965,10 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
                 final side = box.maxWidth >= 1080;
                 return ListView(
                     controller: _scroll,
-                    padding: const EdgeInsets.all(AppSpace.md),
+                    padding: const EdgeInsets.all(AppSpace.md).copyWith(
+                        right: widget.crossBeside > 0
+                            ? widget.crossBeside
+                            : null),
                     children: [
                       const SectionToolbar(
                         title: 'Journal Voucher',
@@ -1370,21 +2009,27 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
               padding: const EdgeInsets.symmetric(
                   horizontal: AppSpace.lg, vertical: AppSpace.sm2),
               child: LayoutBuilder(builder: (context, constraints) {
+                final linesReady =
+                    allAccounts && allParties && allAmounts && equal;
                 final balanceChip = balanced
                     ? const StatusChip.confirmed('BALANCED')
-                    : StatusChip.cancelled(
-                        _lines.any((l) => l.accountId == null)
+                    : linesReady &&
+                            (_rateLoading ||
+                                _lines.any((l) => l.rateLoading))
+                        ? const StatusChip.draft('LOADING THE RATE')
+                        : StatusChip.cancelled(!allAccounts || !allParties
                             ? 'PICK AN ACCOUNT ON EVERY LINE'
-                            : !allParties
-                                ? 'PICK AN ACCOUNT ON EVERY LINE'
+                            : _drTotal != _crTotal
+                                ? 'OUT BY ${_rs((_drTotal - _crTotal).abs())}'
                                 : _cur == 'PKR' &&
-                                    _lines.any((l) =>
-                                        l.showCur != 'PKR' &&
-                                        l.showRate <= 0)
-                                ? 'WRITE THE ROE'
-                                : _drTotal == _crTotal
-                                    ? 'EVERY LINE NEEDS AN AMOUNT'
-                                    : 'OUT BY ${_rs((_drTotal - _crTotal).abs())}');
+                                        _lines.any((l) =>
+                                            l.showCur != 'PKR' &&
+                                            l.showRate <= 0)
+                                    ? 'WRITE THE ROE'
+                                    : linesReady
+                                        // Only the rate is left.
+                                        ? 'ENTER THE RATE'
+                                        : 'EVERY LINE NEEDS AN AMOUNT');
                 final postAction = _saving
                     ? const SizedBox(
                         width: 22,
@@ -1404,6 +2049,37 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
                             message: 'Ctrl+Enter',
                             child: Text('Post journal')),
                       );
+                if (constraints.maxWidth < 480) {
+                  // On a phone held upright the Post button beside the
+                  // two figures left them 80 px each, and the operator
+                  // confirmed 'PKR 108…' (22 Dec). The totals have their
+                  // own line; the chip and the button share the next, the
+                  // button dropping under the chip when the two do not
+                  // fit. A phone held sideways keeps the lower bar below,
+                  // so the box being typed in stays above the keyboard.
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Row(children: [
+                        Flexible(child: _total('DEBITS', _drTotal)),
+                        const SizedBox(width: AppSpace.lg),
+                        Flexible(child: _total('CREDITS', _crTotal)),
+                      ]),
+                      const SizedBox(height: AppSpace.sm),
+                      SizedBox(
+                        width: double.infinity,
+                        child: Wrap(
+                          alignment: WrapAlignment.spaceBetween,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: AppSpace.sm,
+                          runSpacing: AppSpace.sm,
+                          children: [balanceChip, postAction],
+                        ),
+                      ),
+                    ],
+                  );
+                }
                 if (constraints.maxWidth < 640) {
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -1435,7 +2111,7 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
           ],
         ),
       ),
-    );
+    ));
   }
 
   Widget _total(String label, num value) {
@@ -1468,7 +2144,8 @@ typedef PostedVoucher = ({
 
 /// Posted popup card (owner, 22 Dec): Add another voucher keeps
 /// the chain going (third, fourth…), Back/Forward walk the
-/// vouchers posted this sitting, and any of them opens for edit.
+/// vouchers posted this sitting, and any of them opens in the entry
+/// window.
 class JournalPostedCard extends StatelessWidget {
   const JournalPostedCard({
     super.key,
@@ -1480,6 +2157,9 @@ class JournalPostedCard extends StatelessWidget {
     required this.onForward,
     required this.onAddAnother,
     required this.onEdit,
+    this.waitsApproval = false,
+    this.inWindow = false,
+    this.onClose,
   });
 
   final List<PostedVoucher> chain;
@@ -1490,6 +2170,15 @@ class JournalPostedCard extends StatelessWidget {
   final VoidCallback onForward;
   final VoidCallback onAddAnother;
   final void Function(String ref) onEdit;
+
+  /// The login may not approve: the entry counts only once an approver
+  /// confirms it, and the card says so.
+  final bool waitsApproval;
+
+  /// Shown in the New Voucher window, which has a Close of its own here;
+  /// as a page there is nothing to close.
+  final bool inWindow;
+  final VoidCallback? onClose;
 
   @override
   Widget build(BuildContext context) {
@@ -1519,6 +2208,15 @@ class JournalPostedCard extends StatelessWidget {
                     : '${shown.lines.length} lines · ${shown.total} balanced'
                         '${chain.length > 1 ? ' · voucher ${at + 1} of ${chain.length} this sitting' : ''}',
                 style: AppType.body()),
+            if (waitsApproval) ...[
+              const SizedBox(height: 6),
+              Text(
+                  'Waiting for approval. It counts in balances and '
+                  'statements once an approver confirms it.',
+                  key: const ValueKey('journal-waits'),
+                  textAlign: TextAlign.center,
+                  style: AppType.bodySmall(color: cc.error)),
+            ],
             if (shown != null && shown.narration.isNotEmpty) ...[
               const SizedBox(height: 6),
               Text(shown.narration,
@@ -1538,6 +2236,12 @@ class JournalPostedCard extends StatelessWidget {
               runSpacing: 8,
               alignment: WrapAlignment.center,
               children: [
+                if (inWindow)
+                  OutlinedButton(
+                    key: const ValueKey('journal-done'),
+                    onPressed: onClose,
+                    child: const Text('Close'),
+                  ),
                 OutlinedButton.icon(
                   key: const ValueKey('journal-chain-back'),
                   onPressed: at > 0 ? onBack : null,
@@ -1554,8 +2258,11 @@ class JournalPostedCard extends StatelessWidget {
                   key: const ValueKey('journal-chain-edit'),
                   onPressed:
                       shown == null ? null : () => onEdit(shown.ref),
-                  icon: const Icon(Icons.edit_outlined, size: 17),
-                  label: const Text('Open / edit this voucher'),
+                  // It opens the entry window. A posted journal is voided
+                  // or reversed as a whole, never edited line by line, so
+                  // the button does not promise an edit.
+                  icon: const Icon(Icons.open_in_new, size: 17),
+                  label: const Text('Open this voucher'),
                 ),
                 FilledButton.icon(
                   key: const ValueKey('journal-add-another'),

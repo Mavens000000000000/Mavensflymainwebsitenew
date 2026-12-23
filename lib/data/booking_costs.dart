@@ -124,6 +124,20 @@ class VendorBill {
   num get remainingPkr => (m['remainingPkr'] as num?) ?? 0;
   bool get posted => m['posted'] == true;
 
+  /// Whose sale this bill costed (server, from the linked invoice).
+  String get invoiceNumber => '${m['invoiceNumber'] ?? ''}';
+  String get accountName => '${m['accountName'] ?? ''}';
+  String get accountType => '${m['accountType'] ?? ''}';
+  num get sellingPkr => (m['sellingPkr'] as num?) ?? 0;
+  num get invoiceTotalPkr => (m['invoiceTotalPkr'] as num?) ?? 0;
+
+  /// The line it was entered for, as the invoice stands now (from 1); 0
+  /// for the whole invoice, null from a server that does not say.
+  int? get line => (m['line'] as num?)?.toInt();
+  String get serviceTitle => '${m['serviceTitle'] ?? ''}';
+  String get passengers => '${m['passengers'] ?? ''}';
+  num get fxRate => (m['fxRate'] as num?) ?? 0;
+
   /// "BK-1, BK-2": the bookings it is already allocated to.
   String get allocatedTo => {
         for (final a in (m['allocations'] as List? ?? const []))

@@ -2,20 +2,20 @@ import 'vendor_bill_trail.dart';
 import 'package:flutter/material.dart';
 import 'vendor_payment_dialog.dart';
 import '../../data/models/permissions.dart' show staffCan;
-import 'widgets/profit_gate.dart';
 import 'uncosted_report.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../core/utils/format.dart' show moneyPkr;
+import '../../core/utils/format.dart' show MoneyFormat, moneyPkr;
 
 import '../../core/design/console_palette.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
+import '../../core/utils/export/exporter.dart';
+import '../../data/booking_costs.dart';
 import '../../data/cms_providers.dart';
 import '../../data/finance_providers.dart';
 import '../../data/models/cms_models.dart';
 import '../../data/models/finance_models.dart';
-import '../../data/models/travel_package.dart';
 import '../../data/tax_split.dart';
 import 'admin_finance.dart' show showVoucherDialog;
 import 'admin_providers.dart';
@@ -24,14 +24,6 @@ import 'booking_providers.dart'
 import 'booking_cost_providers.dart'
     show bookingCostsProvider, watchCostedBookings;
 import 'booking_detail.dart' show showBookingDetail;
-import 'costing_delete_dialog.dart'
-    show
-        CostingCandidate,
-        costingKey,
-        hiddenCostingRowsProvider,
-        showCostingDeleteDialog,
-        showRemovedCostingRows,
-        websiteImportCandidates;
 import '../../data/models/booking_crm.dart'
     show ComponentStatus, ConfirmedBooking;
 import '../../data/models/booking_spec.dart' show bookingSpecFor;
@@ -44,6 +36,7 @@ import 'widgets/admin_responsive.dart';
 import 'widgets/admin_ui.dart';
 import 'widgets/console_components.dart';
 import 'widgets/posting_ui.dart';
+import 'widgets/profit_gate.dart';
 import 'widgets/recent_entries.dart';
 
 /// SaaS-layer accounting screens: service costing (backend costs hidden
@@ -55,7 +48,18 @@ const _rs = rs;
 
 /// Guard shown when a non-admin opens an Accounts-Admin-only screen.
 class _AdminOnly extends StatelessWidget {
-  const _AdminOnly();
+  const _AdminOnly()
+      : title = 'Accounts Admin only',
+        words = 'This section is restricted. Ask your Accounts Admin '
+            'for access.';
+
+  /// The settings of the whole company: the Accounts Admin reads that
+  /// it is not his, instead of being sent to himself.
+  const _AdminOnly.ceo()
+      : title = 'Only the CEO changes this.',
+        words = 'Ask the CEO when something here has to be changed.';
+
+  final String title, words;
 
   @override
   Widget build(BuildContext context) {
@@ -68,11 +72,9 @@ class _AdminOnly extends StatelessWidget {
             Icon(Icons.lock_outline,
                 size: 40, color: cc.textTertiary),
             const SizedBox(height: AppSpace.md),
-            Text('Accounts Admin only', style: AppType.h3()),
+            Text(title, style: AppType.h3()),
             const SizedBox(height: 4),
-            Text(
-                'This section is restricted. Ask your Accounts Admin '
-                'for access.',
+            Text(words,
                 textAlign: TextAlign.center,
                 style: AppType.bodySmall()),
           ],
@@ -216,7 +218,8 @@ class _SingleEntries extends ConsumerWidget {
           (
             Icons.edit_note_outlined,
             'Journal voucher',
-            'Manual double entry between two accounts.',
+            'General entry: any client, agent, vendor, bank, cash or '
+                'expense account.',
             () => showVoucherDialog(context, VoucherType.journal)
           ),
         ]
@@ -406,21 +409,11 @@ class _SingleEntries extends ConsumerWidget {
 // Service costing
 // ---------------------------------------------------------------------------
 
-/// One Standard costs row: a website package or a website rate.
-typedef _CostItem = ({
-  String type,
-  String id,
-  String label,
-  String detail,
-  num sellPkr,
-  bool enabled,
-});
-
-/// Two lists in one place. Missing costs: every sold service with no
-/// vendor cost yet (invoices, imported entries not posted yet, and
-/// bookings not invoiced yet). Standard costs: a reference price list
-/// for the website's packages and rates, which posts nothing; the CEO
-/// may take rows off it. Selling desks never see either.
+/// Two lists in one place (owner, 22 Dec — the Standard costs
+/// website-packages system is gone from here; website data itself is
+/// untouched). Missing costs: every sold service with no vendor cost
+/// yet. Costing report: every vendor bill, vendor-wise, with filters
+/// and export. Selling desks never see either.
 class ServiceCostingScreen extends ConsumerStatefulWidget {
   const ServiceCostingScreen({super.key, this.onOpenSection});
 
@@ -674,8 +667,13 @@ class _ServiceCostingScreenState
         else if (rows.isEmpty)
           SliverToBoxAdapter(
             child: _quiet(all!.isEmpty
-                ? 'No missing costs. Every service on every invoice has a '
-                    'vendor cost.'
+                ? (ref.watch(invoicesProvider).value ?? const []).length >=
+                        ref.watch(invoicesWindowProvider)
+                    ? 'No missing cost in the newest '
+                        '${ref.watch(invoicesWindowProvider)} invoices and '
+                        'receipts. Older ones were not looked at.'
+                    : 'No missing costs. Every service on every invoice has '
+                        'a vendor cost.'
                 : 'No invoice matches the search.'),
           )
         else
@@ -699,98 +697,26 @@ class _ServiceCostingScreenState
   }
 
   @override
+  @override
   Widget build(BuildContext context) {
     final perms = ref.watch(finPermsProvider);
-    // 'costingView' exists in the permission matrix ("View backend
-    // costing") but this screen demanded 'costing' (manage) to
-    // open at all — a view-only grant was a dead permission.
-    // View opens the screen; editing still needs 'costing'.
     if (!perms.can('costing') && !perms.can('costingView')) {
       return const _AdminOnly();
     }
-    final canEditCosting = perms.can('costing');
-    // Taking rows off this list is the CEO's alone (the server checks
-    // the same two owner logins as "Erase all trading data").
-    final isCeo = ref.watch(staffSelfProvider).value?.department ==
-        Department.superAdmin;
-
-    final packages = ref.watch(adminPackagesProvider).value ?? const [];
-    final rates = ref.watch(rateOptionsProvider).value ?? const [];
-    final services = ref.watch(servicesProvider).value ?? const [];
-    final costs = ref.watch(serviceCostsProvider).value ?? const [];
-    final hidden =
-        ref.watch(hiddenCostingRowsProvider).value ?? const <String>{};
-    final costByKey = {
-      for (final c in costs) '${c.linkedType}_${c.linkedId}': c
-    };
-    final serviceTitle = {for (final s in services) s.id: s.title};
-
-    // Sellable items: packages + website rates, less the rows the CEO
-    // took off this list. A rate is named with its service ("Hilton
-    // Suites Makkah — Per night"): its own label alone says nothing.
-    final items = <_CostItem>[
-      for (final p in packages)
-        if (!hidden.contains(costingKey('package', p.id)))
-          (
-            type: 'package',
-            id: p.id,
-            label: p.title,
-            detail:
-                '${p.category == PackageCategory.umrah ? 'Umrah' : 'Tour'} · '
-                '${p.durationLabel}',
-            sellPkr: p.pricePkr,
-            enabled: p.enabled,
-          ),
-      for (final r in rates)
-        if (!hidden.contains(costingKey('rate', r.id)))
-          (
-            type: 'rate',
-            id: r.id,
-            label: serviceTitle[r.serviceId] == null
-                ? r.label
-                : '${serviceTitle[r.serviceId]} — ${r.label}',
-            detail: r.detail.isEmpty ? 'Website rate' : 'Website rate · ${r.detail}',
-            sellPkr: r.pricePkr,
-            enabled: r.enabled,
-          ),
-    ];
-    final q = _search.trim().toLowerCase();
-    final shown = q.isEmpty
-        ? items
-        : items
-            .where((i) =>
-                i.label.toLowerCase().contains(q) ||
-                i.detail.toLowerCase().contains(q))
-            .toList();
-
-    // The margin is of the costed rows only: a row with no cost has no
-    // margin to add (its full selling price is not profit).
-    num totalSell = 0, totalCost = 0, costedCount = 0;
-    for (final i in shown) {
-      final c = costByKey['${i.type}_${i.id}'];
-      if (c != null) {
-        totalSell += i.sellPkr;
-        totalCost += c.totalCost;
-        costedCount++;
-      }
-    }
-
     return Padding(
       padding: const EdgeInsets.all(AppSpace.md),
       child: TablePageColumn(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Shared SectionToolbar + ToolbarSearch (premium pass):
-          // no header, hand-rolled search, md page padding.
           SectionToolbar(
             title: 'Service Costing',
             subtitle: _missing
                 ? 'Missing costs: every sold service that has no vendor '
                     'cost yet. Enter it here and it posts to the vendor. '
                     'Selling desks never see costs.'
-                : 'Standard costs is a reference price list for website '
-                    'packages and rates. It does not post to the books. '
-                    'Selling desks never see it.',
+                : 'Costing report: every vendor bill, vendor-wise, with '
+                    'selling, costing, allocated and left. Filter by '
+                    'vendor, date or search, and export for working.',
           ),
           const SizedBox(height: AppSpace.smd),
           Builder(builder: (context) {
@@ -813,8 +739,8 @@ class _ServiceCostingScreenState
                         : 'Missing costs (${un.length})')),
                 const ButtonSegment(
                     value: false,
-                    icon: Icon(Icons.price_change_outlined, size: 18),
-                    label: Text('Standard costs')),
+                    icon: Icon(Icons.fact_check_outlined, size: 18),
+                    label: Text('Costing report')),
               ],
               selected: {_missing},
               onSelectionChanged: (v) => setState(() => _missing = v.first),
@@ -829,516 +755,377 @@ class _ServiceCostingScreenState
               ToolbarSearch(
                 hint: _missing
                     ? 'Search invoice, customer or service…'
-                    : 'Search packages & rates…',
-                width: 320,
+                    : 'Search bill, invoice, agent, vendor, passenger…',
+                width: 340,
                 onChanged: (v) => setState(() => _search = v),
               ),
-              if (ref.watch(profitVisibleProvider))
-                OutlinedButton.icon(
-                  key: const ValueKey('costing-report-open'),
-                  onPressed: () => showCostingReport(context),
-                  icon: const Icon(Icons.fact_check_outlined, size: 18),
-                  label: const Text('Costing report'),
-                ),
-              if (!_missing) Container(
-                padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpace.md, vertical: AppSpace.sm),
-                decoration: BoxDecoration(
-                  color: cc.surface,
-                  borderRadius: BorderRadius.circular(AppRadius.md),
-                  border: Border.all(color: cc.line),
-                  boxShadow: AppShadows.e1,
-                ),
-                child: Text(
-                    ref.watch(profitVisibleProvider)
-                        ? '$costedCount/${shown.length} costed · '
-                            'margin ${_rs(totalSell - totalCost)}'
-                        : '$costedCount/${shown.length} costed',
-                    style: AppType.bodySmall(color: cc.textPrimary)
-                        .copyWith(
-                            fontWeight: FontWeight.w700,
-                            fontFeatures: const [
-                              FontFeature.tabularFigures()
-                            ])),
+              OutlinedButton.icon(
+                key: const ValueKey('costing-bills-open'),
+                onPressed: () => showVendorBillTrail(context),
+                icon: const Icon(Icons.receipt_long_outlined, size: 18),
+                label: const Text('Vendor bills sheet'),
               ),
-              if (!_missing && isCeo) ...[
-                Builder(builder: (context) {
-                  final seed = websiteImportCandidates(
-                      packages: packages,
-                      rates: rates,
-                      services: services,
-                      hidden: hidden);
-                  return OutlinedButton.icon(
-                    key: const ValueKey('costing-delete-seed'),
-                    style: OutlinedButton.styleFrom(
-                        foregroundColor: cc.error),
-                    onPressed: seed.isEmpty
-                        ? null
-                        : () => showCostingDeleteDialog(context, seed,
-                            title: 'website-import rows'),
-                    icon: const Icon(Icons.cleaning_services_outlined,
-                        size: 18),
-                    label: Text(seed.isEmpty
-                        ? 'Remove website-import rows'
-                        : 'Remove website-import rows (${seed.length})'),
-                  );
-                }),
-                OutlinedButton.icon(
-                  key: const ValueKey('costing-removed'),
-                  onPressed: () => showRemovedCostingRows(context),
-                  icon: const Icon(Icons.restore_from_trash_outlined,
-                      size: 18),
-                  label: const Text('Removed rows'),
-                ),
-              ],
             ],
           ),
           const SizedBox(height: AppSpace.md),
           Expanded(
             child: _missing
                 ? _missingCosts()
-                : shown.isEmpty
-                ? (items.isEmpty
-                    ? const EmptyState.noneExist(
-                        icon: Icons.price_change_outlined,
-                        title: 'No packages or rates yet',
-                        message: 'Selling prices come from Packages '
-                            '& Services — once they exist, set their '
-                            'backend costs here.',
-                      )
-                    : const EmptyState.noMatch())
-                : ListView.separated(
-                    itemCount: shown.length,
-                    separatorBuilder: (_, _) => const SizedBox(height: 6),
-                    itemBuilder: (context, i) {
-                      final item = shown[i];
-                      final cost =
-                          costByKey['${item.type}_${item.id}'];
-                      final margin =
-                          item.sellPkr - (cost?.totalCost ?? 0);
-                      final marginPct = cost == null || item.sellPkr == 0
-                          ? null
-                          : (margin * 100 / item.sellPkr);
-                      return Container(
-                  key: ValueKey('costing-row-${item.type}-${item.id}'),
-                  decoration: BoxDecoration(
-                    color: cc.surface,
-                    borderRadius:
-                        BorderRadius.circular(AppRadius.md),
-                    border: Border.all(color: cc.line),
-                    boxShadow: AppShadows.e1,
-                  ),
-                  child: Material(
-                    color: Colors.transparent,
-                    child: ListTile(
-                          dense: true,
-                          onTap: canEditCosting
-                              ? () => _editCost(context, item, cost)
-                              : null,
-                          title: Text(item.label,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style:
-                                  AppType.h3().copyWith(fontSize: 14)),
-                          // "Hidden on website" first: the ellipsis
-                          // cuts the end of a long detail, never this.
-                          subtitle: Text(
-                              item.enabled
-                                  ? item.detail
-                                  : 'Hidden on website · ${item.detail}',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: AppType.bodySmall()
-                                  .copyWith(fontSize: 11)),
-                          trailing: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Column(
-                                crossAxisAlignment:
-                                    CrossAxisAlignment.end,
-                                mainAxisAlignment:
-                                    MainAxisAlignment.center,
-                                children: [
-                                  Text(
-                                      'Sell ${_rs(item.sellPkr)} · '
-                                      'Cost ${cost == null ? '—' : _rs(cost.totalCost)}'
-                                      '${cost != null && cost.items.isNotEmpty ? ' (${cost.items.length} lines)' : ''}',
-                                      softWrap: false,
-                                      style: AppType.bodySmall()
-                                          .copyWith(
-                                              fontSize: 11.5,
-                                              fontFeatures: const [
-                                                FontFeature
-                                                    .tabularFigures()
-                                              ])),
-                                  Text(
-                                      cost == null
-                                          ? 'no cost set'
-                                          : !ref.watch(profitVisibleProvider)
-                                          ? 'cost set'
-                                          : 'Margin ${_rs(margin)}'
-                                              '${marginPct == null ? '' : ' (${marginPct.toStringAsFixed(1)}%)'}',
-                                      softWrap: false,
-                                      style: AppType.h3().copyWith(
-                                          fontSize: 13,
-                                          color: cost == null
-                                              ? cc.textTertiary
-                                              : margin >= 0
-                                                  ? cc.success
-                                                  : cc.error,
-                                          fontFeatures: const [
-                                            FontFeature
-                                                .tabularFigures()
-                                          ])),
-                                ],
-                              ),
-                              if (canEditCosting) ...[
-                                const SizedBox(width: AppSpace.sm),
-                                const Icon(Icons.edit_outlined, size: 16),
-                              ],
-                              if (isCeo)
-                                IconButton(
-                                  key: ValueKey(
-                                      'costing-delete-${item.type}-${item.id}'),
-                                  tooltip: 'Remove this row',
-                                  visualDensity: VisualDensity.compact,
-                                  icon: Icon(Icons.delete_outline,
-                                      size: 18, color: cc.error),
-                                  onPressed: () => showCostingDeleteDialog(
-                                      context, [
-                                    CostingCandidate(
-                                        type: item.type,
-                                        id: item.id,
-                                        title: item.label),
-                                  ]),
-                                ),
-                            ],
-                          ),
-                        ),
-                      
-                    ),
-                  );
-                    },
-                  ),
+                : _CostingReport(search: _search),
           ),
         ],
       ),
     );
   }
+}
 
-  Future<void> _editCost(
-      BuildContext context, _CostItem item, ServiceCost? existing) async {
-    final note = TextEditingController(text: existing?.note);
-    // Existing breakdown, or the legacy single figure as one line.
-    final lines = <(TextEditingController, TextEditingController,
-        TextEditingController)>[
-      for (final c in existing?.items ?? const <CostLine>[])
-        (
-          TextEditingController(text: c.description),
-          TextEditingController(text: c.vendor),
-          TextEditingController(text: '${c.amountPkr}'),
-        ),
-      if ((existing?.items.isEmpty ?? true) &&
-          (existing?.costPkr ?? 0) > 0)
-        (
-          TextEditingController(text: 'Backend cost'),
-          TextEditingController(),
-          TextEditingController(text: '${existing!.costPkr}'),
-        ),
-    ];
-    if (lines.isEmpty) {
-      lines.add((
-        TextEditingController(),
-        TextEditingController(),
-        TextEditingController(),
-      ));
-    }
-    String? costError;
-    var saving = false;
-    num totalOf() => lines.fold(
-        0,
-        (s, l) =>
-            s +
-            (parseMoneyInput(l.$3.text, allowNegative: true).value ??
-                0));
-    // N-12 + barrier guard (close-out): dispose on close;
-    // PopScope blocks dismiss while the save is in flight.
+/// The costing report (owner, 22 Dec): where costing was added and
+/// where it was not, A to Z — every vendor bill grouped vendor-wise,
+/// all-vendors / one-vendor, date and search filters, Excel and PDF
+/// export of exactly what is shown.
+class _CostingReport extends ConsumerStatefulWidget {
+  const _CostingReport({required this.search});
+  final String search;
+
+  @override
+  ConsumerState<_CostingReport> createState() => _CostingReportState();
+}
+
+class _CostingReportState extends ConsumerState<_CostingReport> {
+  List<VendorBill>? _bills;
+  String _error = '';
+  String _vendor = '';
+  String _status = '';
+  String _from = '';
+  String _to = '';
+  final _open = <String>{};
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
     try {
-      await showDialog<void>(
-      context: context,
-      builder: (context) => StatefulBuilder(
-        builder: (context, setDialogState) {
-          final total = totalOf();
-          final margin = item.sellPkr - total;
-          return PopScope(
-            canPop: !saving,
-            child: AlertDialog(
-            title: Row(children: [
-              Expanded(child: Text('Costing — ${item.label}')),
-              ProfitOnly(
-                child: Text(
-                    'Margin ${_rs(margin)}'
-                    '${item.sellPkr == 0 ? '' : ' (${(margin * 100 / item.sellPkr).toStringAsFixed(1)}%)'}',
-                    style: AppType.h3(
-                        color: margin >= 0
-                            ? cc.success
-                            : cc.error)),
-              ),
-            ]),
-            content: SizedBox(
-              width: dialogWidth(context, 560),
-              // Error pinned above the scroll + totals pinned below
-              // it (premium pass, the File dialog grammar): the
-              // refusal used to sit at the scroll's bottom, and the
-              // margin lived only in the title. Same totalOf()/
-              // margin figures — display only.
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (costError != null) ...[
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 10, vertical: 8),
-                      decoration: BoxDecoration(
-                        color: cc.error.withValues(alpha: .08),
-                        borderRadius:
-                            BorderRadius.circular(AppRadius.sm),
-                        border: Border.all(
-                            color: cc.error.withValues(alpha: .4)),
-                      ),
-                      child: Text(costError!,
-                          style: AppType.bodySmall(color: cc.error)),
-                    ),
-                    const SizedBox(height: AppSpace.sm),
-                  ],
-                  Flexible(
-                    child: SingleChildScrollView(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                    Text(
-                        'Selling price ${_rs(item.sellPkr)} (set by the '
-                        'department) · Total cost ${_rs(total)}',
-                        style: AppType.bodySmall()),
-                    const SizedBox(height: AppSpace.md),
-                    Row(children: [
-                      Text('COST BREAKDOWN',
-                          style: AppType.eyebrow(
-                              color: cc.textTertiary)),
-                      const Spacer(),
-                      OutlinedButton.icon(
-                        onPressed: () => setDialogState(() => lines.add((
-                              TextEditingController(),
-                              TextEditingController(),
-                              TextEditingController(),
-                            ))),
-                        icon: const Icon(Icons.add, size: 14),
-                        label: const Text('Add line'),
-                      ),
-                    ]),
-                    const SizedBox(height: AppSpace.sm),
-                    for (var i = 0; i < lines.length; i++)
-                      Padding(
-                        padding:
-                            const EdgeInsets.only(bottom: AppSpace.sm),
-                        // Below ~520px the vendor/amount stack under
-                        // the item instead of squeezing (the invoice
-                        // editor pattern). Same controllers/handlers.
-                        child: LayoutBuilder(builder: (context, box) {
-                          final desc = TextField(
-                              controller: lines[i].$1,
-                              decoration: const InputDecoration(
-                                  hintText: 'Item (visa / hotel / '
-                                      'ticket / transport / other)',
-                                  isDense: true));
-                          final vendor = TextField(
-                              controller: lines[i].$2,
-                              decoration: const InputDecoration(
-                                  hintText: 'Supplier / vendor',
-                                  isDense: true));
-                          // MoneyField (close-out): parser already
-                          // parseMoneyInput; column widened
-                          // 110 → 170 for the preview. Same
-                          // controller + error-clear behaviour.
-                          final amount = MoneyField(
-                              label: 'Amount',
-                              controller: lines[i].$3,
-                              allowNegative: true,
-                              hintText: 'PKR',
-                              onChanged: (_) => setDialogState(
-                                  () => costError = null));
-                          final remove = IconButton(
-                            iconSize: 16,
-                            onPressed: () => setDialogState(() {
-                              final gone = lines.removeAt(i);
-                              gone.$1.dispose();
-                              gone.$2.dispose();
-                              gone.$3.dispose();
-                            }),
-                            icon: const Icon(Icons.close),
-                          );
-                          if (box.maxWidth < 520) {
-                            return Column(
-                              crossAxisAlignment:
-                                  CrossAxisAlignment.stretch,
-                              children: [
-                                desc,
-                                const SizedBox(height: AppSpace.sm),
-                                Row(children: [
-                                  Expanded(child: vendor),
-                                  const SizedBox(width: AppSpace.sm),
-                                  SizedBox(width: 170, child: amount),
-                                  remove,
-                                ]),
-                              ],
-                            );
-                          }
-                          return Row(children: [
-                            Expanded(flex: 3, child: desc),
-                            const SizedBox(width: AppSpace.sm),
-                            Expanded(flex: 2, child: vendor),
-                            const SizedBox(width: AppSpace.sm),
-                            SizedBox(width: 170, child: amount),
-                            remove,
-                          ]);
-                        }),
-                      ),
-                    const SizedBox(height: AppSpace.sm),
-                    TextField(
-                      controller: note,
-                      decoration: const InputDecoration(
-                          labelText: 'Notes (season, validity, '
-                              'conditions…)'),
-                    ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  Container(
-                    width: double.infinity,
-                    padding:
-                        const EdgeInsets.only(top: AppSpace.smd),
-                    decoration: BoxDecoration(
-                      border: Border(
-                          top: BorderSide(color: cc.line)),
-                    ),
-                    child: Wrap(
-                      spacing: AppSpace.lg,
-                      runSpacing: AppSpace.sm,
-                      children: [
-                        _costStat('TOTAL COST', _rs(total)),
-                        ProfitOnly(
-                          child: _costStat('MARGIN', _rs(margin),
-                              color: margin >= 0
-                                  ? cc.success
-                                  : cc.error),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            actions: [
-              TextButton(
-                  onPressed:
-                      saving ? null : () => Navigator.pop(context),
-                  child: const Text('Cancel')),
-              FilledButton(
-                onPressed: saving
-                    ? null
-                    : () async {
-                  // One parse judges both the keep/drop guard and the
-                  // saved value: the old guard parsed without the
-                  // comma-strip the value parse used, so a "12,500"
-                  // line with no description was dropped entirely,
-                  // and any other garbage saved as Rs 0 without a
-                  // word (audit M-8/H-19). An unusable amount now
-                  // stops the save with the reason on screen.
-                  final items = <CostLine>[];
-                  for (var i = 0; i < lines.length; i++) {
-                    final (desc, vendor, amount) = lines[i];
-                    final parsed = parseMoneyInput(amount.text,
-                        allowNegative: true);
-                    if (!parsed.isValid) {
-                      setDialogState(() => costError =
-                          'Line ${i + 1}: ${parsed.error}');
-                      return;
-                    }
-                    final value = parsed.value ?? 0;
-                    if (desc.text.trim().isNotEmpty || value != 0) {
-                      items.add(CostLine(
-                        description: desc.text.trim(),
-                        vendor: vendor.text.trim(),
-                        amountPkr: value,
-                      ));
-                    }
-                  }
-                  setDialogState(() {
-                    costError = null;
-                    saving = true;
-                  });
-                  final saved = await runGuarded(
-                      context,
-                      () => ref.read(adminRepoProvider).saveDoc(
-                      'serviceCosts',
-                      '${item.type}_${item.id}',
-                      ServiceCost(
-                        linkedType: item.type,
-                        linkedId: item.id,
-                        label: item.label,
-                        items: items,
-                        note: note.text.trim(),
-                        attachmentData: existing?.attachmentData,
-                        attachmentName: existing?.attachmentName ?? '',
-                      ).toMap(),
-                      logAs:
-                          'Costing "${item.label}" = ${_rs(totalOf())}'),
-                      success: 'Costing saved.');
-                  if (context.mounted) {
-                    setDialogState(() => saving = false);
-                  }
-                  if (saved && context.mounted) Navigator.pop(context);
-                },
-                child: Text(saving ? 'Saving…' : 'Save Costing'),
-              ),
-            ],
-            ),
-          );
-        },
-      ),
-      );
-    } finally {
-      note.dispose();
-      for (final l in lines) {
-        l.$1.dispose();
-        l.$2.dispose();
-        l.$3.dispose();
-      }
+      final bills = await ref.read(bookingCostsApiProvider).billTrail();
+      if (mounted) setState(() => _bills = bills);
+    } on BookingCostsFailure catch (e) {
+      if (mounted) setState(() => _error = e.message);
     }
   }
 
-  /// One figure in the costing dialog's sticky footer:
-  /// letterspaced label over a tabular value (the journal bar's
-  /// grammar).
-  Widget _costStat(String label, String value, {Color? color}) =>
-      Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(label,
-              style: AppType.eyebrow(color: cc.textTertiary)
-                  .copyWith(fontSize: 9.5, letterSpacing: 1.4)),
-          Text(value,
-              style: AppType.h3(color: color).copyWith(fontSize: 15,
-                  fontFeatures: const [
-                    FontFeature.tabularFigures()
-                  ])),
-        ],
+  /// Not a cost yet: it stands in the list with its status, and the sums
+  /// name it beside them, as Vendor spend leaves it out.
+  static bool _waits(VendorBill v) => v.status == 'Pending approval';
+
+  bool _shown(VendorBill v) {
+    // A reversed old bill is not standing costing (owner, 22 Dec).
+    if (v.status == 'Reversed' || v.status == 'Cancelled') return false;
+    if (_status == 'pending' && !_waits(v)) return false;
+    if (_vendor.isNotEmpty && v.vendorName != _vendor) return false;
+    if (_status == 'open' &&
+        !(v.status != 'Cancelled' && v.remainingPkr > 0)) {
+      return false;
+    }
+    if (_status == 'done' && v.status != 'Fully allocated') return false;
+    if (_from.isNotEmpty && v.date.compareTo(_from) < 0) return false;
+    if (_to.isNotEmpty && v.date.compareTo(_to) > 0) return false;
+    final q = widget.search.trim().toLowerCase();
+    if (q.isEmpty) return true;
+    return [
+      v.refNo, v.invoiceNumber, v.accountName, v.vendorName,
+      v.serviceTitle, v.passengers, v.description,
+    ].join(' ').toLowerCase().contains(q);
+  }
+
+  static List<VendorBill> _counted(List<VendorBill> rows) =>
+      [for (final v in rows) if (!_waits(v)) v];
+
+  static const _headers = [
+    'Vendor', 'Bill number', 'Invoice', 'Agent / account',
+    'Selling (PKR)', 'Service', 'Passengers', 'Currency', 'Cost (FX)',
+    'Rate', 'Cost (PKR)', 'Allocated (PKR)', 'Left (PKR)', 'Status',
+    'Date',
+  ];
+
+  /// The Selling figure is the sale side of a bill: lined up with the
+  /// cost it is the profit, which the CEO sees, and whoever the CEO
+  /// ticked `accounts.profit` by name — nobody else (owner decision
+  /// 2026-12-17; audit 28 F9). Without that, the column is left out of
+  /// the Excel and the PDF, as the chip and the summary are left out
+  /// of the screen.
+  static final _sellingColumn = _headers.indexOf('Selling (PKR)');
+
+  static List<String> _columns(bool profit) => [
+        for (var i = 0; i < _headers.length; i++)
+          if (profit || i != _sellingColumn) _headers[i],
+      ];
+
+  List<List<String>> _table(List<VendorBill> rows, {required bool profit}) => [
+        for (final row in [
+          for (final v in rows)
+            [
+              v.vendorName, v.refNo, v.invoiceNumber, v.accountName,
+              '${v.sellingPkr}',
+              v.serviceTitle.isEmpty ? v.service : v.serviceTitle,
+              // A bill in rupees has no foreign amount and no rate.
+              v.passengers, v.currency,
+              v.currency == 'PKR' ? '' : '${v.amountFx}',
+              v.currency == 'PKR' ? '' : '${v.fxRate}',
+              '${v.amountPkr}', '${v.allocatedPkr}', '${v.remainingPkr}',
+              v.status, v.date,
+            ],
+          [
+            'Total', '', '', '',
+            '${sellingOnce(_counted(rows))}',
+            [
+              if (profit) kSellingTotalNote,
+              if (rows.any(_waits)) 'Bills waiting for approval left out',
+            ].join('. '),
+            '', '', '', '',
+            '${_counted(rows).fold<num>(0, (s, v) => s + v.amountPkr)}',
+            '${_counted(rows).fold<num>(0, (s, v) => s + v.allocatedPkr)}',
+            '${_counted(rows).fold<num>(0, (s, v) => s + v.remainingPkr)}',
+            '', '',
+          ],
+        ])
+          [
+            for (var i = 0; i < row.length; i++)
+              if (profit || i != _sellingColumn) row[i],
+          ],
+      ];
+
+  Future<void> _pickDate(bool from) async {
+    final now = DateTime.now();
+    final d = await showDatePicker(
+      context: context,
+      initialDate: now,
+      firstDate: DateTime(now.year - 5),
+      lastDate: DateTime(now.year + 2),
+    );
+    if (d == null) return;
+    final day = '${d.year.toString().padLeft(4, '0')}-'
+        '${d.month.toString().padLeft(2, '0')}-'
+        '${d.day.toString().padLeft(2, '0')}';
+    setState(() => from ? _from = day : _to = day);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final all = _bills;
+    if (all == null) {
+      return Center(
+        child: _error.isEmpty
+            ? const CircularProgressIndicator()
+            : Text(_error, style: AppType.body(color: cc.error)),
       );
+    }
+    final rows = [for (final v in all) if (_shown(v)) v];
+    final vendors = {
+      for (final v in all)
+        if (v.vendorName.isNotEmpty) v.vendorName,
+    }.toList()
+      ..sort();
+    final byVendor = <String, List<VendorBill>>{};
+    for (final v in rows) {
+      byVendor.putIfAbsent(
+          v.vendorName.isEmpty ? 'No vendor name' : v.vendorName,
+          () => []).add(v);
+    }
+    final names = byVendor.keys.toList()..sort();
+    final f = MoneyFormat();
+    final profit = ref.watch(profitVisibleProvider) && sellingSent(all);
+    num sum(List<VendorBill> xs, num Function(VendorBill) pick) =>
+        _counted(xs).fold<num>(0, (s, v) => s + pick(v));
+    String waiting(List<VendorBill> xs) => !xs.any(_waits)
+        ? ''
+        : ' · PKR ${f.format([
+            for (final v in xs)
+              if (_waits(v)) v.amountPkr,
+          ].fold<num>(0, (s, x) => s + x))} waiting for approval';
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+        DropdownButton<String>(
+          key: const ValueKey('costing-report-vendor'),
+          value: _vendor,
+          items: [
+            const DropdownMenuItem(value: '', child: Text('All vendors')),
+            for (final name in vendors)
+              DropdownMenuItem(value: name, child: Text(name)),
+          ],
+          onChanged: (v) => setState(() => _vendor = v ?? ''),
+        ),
+        DropdownButton<String>(
+          key: const ValueKey('costing-report-status'),
+          value: _status,
+          items: const [
+            DropdownMenuItem(value: '', child: Text('All bills')),
+            DropdownMenuItem(
+                value: 'open', child: Text('Not fully allocated')),
+            DropdownMenuItem(value: 'done', child: Text('Fully allocated')),
+            DropdownMenuItem(
+                value: 'pending', child: Text('Waiting for approval')),
+          ],
+          onChanged: (v) => setState(() => _status = v ?? ''),
+        ),
+        OutlinedButton.icon(
+          key: const ValueKey('costing-report-from'),
+          onPressed: () => _pickDate(true),
+          icon: const Icon(Icons.calendar_month_outlined, size: 16),
+          label: Text(_from.isEmpty ? 'From date' : 'From $_from'),
+        ),
+        OutlinedButton.icon(
+          key: const ValueKey('costing-report-to'),
+          onPressed: () => _pickDate(false),
+          icon: const Icon(Icons.calendar_month_outlined, size: 16),
+          label: Text(_to.isEmpty ? 'To date' : 'To $_to'),
+        ),
+        if (_vendor.isNotEmpty || _status.isNotEmpty ||
+            _from.isNotEmpty || _to.isNotEmpty)
+          TextButton(
+            key: const ValueKey('costing-report-clear'),
+            onPressed: () => setState(() {
+              _vendor = _status = _from = _to = '';
+            }),
+            child: const Text('Clear filters'),
+          ),
+        OutlinedButton.icon(
+          key: const ValueKey('costing-report-excel'),
+          onPressed: rows.isEmpty
+              ? null
+              : () => exportSheet('mavensfly-costing-report.csv',
+                  _columns(profit), _table(rows, profit: profit)),
+          icon: const Icon(Icons.grid_on_outlined, size: 16),
+          label: const Text('Excel'),
+        ),
+        OutlinedButton.icon(
+          key: const ValueKey('costing-report-pdf'),
+          onPressed: rows.isEmpty
+              ? null
+              : () => runPdfGuarded(() => exportPdf(
+                  'Costing report — vendor-wise', _columns(profit),
+                  _table(rows, profit: profit))),
+          icon: const Icon(Icons.picture_as_pdf_outlined, size: 16),
+          label: const Text('PDF'),
+        ),
+      ]),
+      const SizedBox(height: AppSpace.sm),
+      Text(
+        '${rows.length} bill${rows.length == 1 ? '' : 's'} · '
+        '${names.length} vendor${names.length == 1 ? '' : 's'} · '
+        '${profit ? 'selling PKR ${f.format(sellingOnce(_counted(rows)))} before discount · ' : ''}'
+        'costing PKR ${f.format(sum(rows, (v) => v.amountPkr))} · '
+        'left PKR ${f.format(sum(rows, (v) => v.remainingPkr))}'
+        '${waiting(rows)}',
+        key: const ValueKey('costing-report-summary'),
+        style: AppType.bodySmall(color: cc.textSecondary)
+            .copyWith(fontWeight: FontWeight.w700),
+      ),
+      const SizedBox(height: AppSpace.sm),
+      Expanded(
+        child: rows.isEmpty
+            ? const EmptyState.noneExist(
+                icon: Icons.fact_check_outlined,
+                title: 'No costing bills match',
+                message: 'Clear the filters, or enter a vendor cost '
+                    'against a sale and it will show here.',
+              )
+            : ListView(
+                children: [
+                  for (final name in names) ...[
+                    Container(
+                      key: ValueKey('costing-vendor-$name'),
+                      margin: const EdgeInsets.only(bottom: 6),
+                      decoration: BoxDecoration(
+                        color: cc.surface,
+                        borderRadius: BorderRadius.circular(AppRadius.md),
+                        border: Border.all(color: cc.line),
+                      ),
+                      child: Material(
+                        color: Colors.transparent,
+                        child: ListTile(
+                          dense: true,
+                          onTap: () => setState(() => _open.contains(name)
+                              ? _open.remove(name)
+                              : _open.add(name)),
+                          title: Text(name,
+                              style: AppType.body(color: cc.textPrimary)
+                                  .copyWith(fontWeight: FontWeight.w800)),
+                          subtitle: Text(
+                              // No selling here: one vendor's part of a
+                              // package never matches the whole sale.
+                              '${byVendor[name]!.length} ${byVendor[name]!.length == 1 ? 'bill' : 'bills'} · '
+                              'costing PKR ${f.format(sum(byVendor[name]!, (v) => v.amountPkr))} · '
+                              'left PKR ${f.format(sum(byVendor[name]!, (v) => v.remainingPkr))}'
+                              '${waiting(byVendor[name]!)}',
+                              style: AppType.bodySmall(
+                                  color: cc.textSecondary)),
+                          trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                            TextButton(
+                              key: ValueKey('costing-vendor-bills-$name'),
+                              onPressed: () => showVendorBillTrail(context,
+                                  vendorId: byVendor[name]!.first.vendorId,
+                                  vendorName: name),
+                              child: const Text('Bills sheet'),
+                            ),
+                            Icon(
+                                _open.contains(name)
+                                    ? Icons.expand_less
+                                    : Icons.expand_more,
+                                size: 20),
+                          ]),
+                        ),
+                      ),
+                    ),
+                    if (_open.contains(name))
+                      Padding(
+                        padding: const EdgeInsets.only(
+                            left: AppSpace.md, bottom: AppSpace.sm),
+                        child: Column(children: [
+                          for (final v in byVendor[name]!)
+                            ListTile(
+                              key: ValueKey('costing-bill-${v.id}'),
+                              dense: true,
+                              title: Text(
+                                  // The account comes only with profit.
+                                  [
+                                    v.refNo,
+                                    v.invoiceNumber,
+                                    if (v.accountName.isNotEmpty) v.accountName,
+                                  ].join(' · '),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: AppType.bodySmall(
+                                          color: cc.textPrimary)
+                                      .copyWith(fontWeight: FontWeight.w700)),
+                              subtitle: Text(
+                                  [
+                                    v.serviceTitle,
+                                    v.passengers,
+                                    if (v.currency != 'PKR')
+                                      '${v.currency} ${f.format(v.amountFx)}',
+                                    'PKR ${f.format(v.amountPkr)}',
+                                    v.status,
+                                  ].where((s) => s.isNotEmpty).join(' · '),
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: AppType.bodySmall(
+                                      color: cc.textSecondary)),
+                              trailing:
+                                  const Icon(Icons.open_in_new, size: 16),
+                              onTap: () => showVendorBillTrail(context,
+                                  vendorId: v.vendorId,
+                                  vendorName: v.vendorName),
+                            ),
+                        ]),
+                      ),
+                  ],
+                ],
+              ),
+      ),
+    ]);
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -1392,9 +1179,12 @@ class _TaxChargesScreenState extends ConsumerState<TaxChargesScreen> {
     if (!perms.admin ||
         ref.watch(staffSelfProvider).value?.department !=
             Department.superAdmin) {
-      return const _AdminOnly();
+      return const _AdminOnly.ceo();
     }
-    final settings = ref.watch(pricingSettingsProvider).value;
+    // The answer is there with a value and also when nothing was ever
+    // saved; only until then a save would write over the live settings.
+    final saved = ref.watch(pricingSettingsProvider);
+    final settings = saved.value;
     if (!_loaded && settings != null) {
       _tax.text = '${(settings['taxPct'] as num?) ?? 0}';
       _discount.text = '${(settings['discountPct'] as num?) ?? 0}';
@@ -1456,13 +1246,23 @@ class _TaxChargesScreenState extends ConsumerState<TaxChargesScreen> {
                   style: AppType.eyebrow(color: cc.textTertiary)),
               const Spacer(),
               OutlinedButton.icon(
-                onPressed: () => _editCharge(context, charges, null),
+                onPressed: saved.hasValue
+                    ? () => _editCharge(context, charges, null)
+                    : null,
                 icon: const Icon(Icons.add, size: 14),
                 label: const Text('Add charge'),
               ),
             ]),
             const SizedBox(height: AppSpace.sm),
-            if (charges.isEmpty)
+            if (!saved.hasValue)
+              Text(
+                  saved.hasError
+                      ? 'The saved charges could not be loaded. Check your '
+                          'connection and open this page again.'
+                      : 'Loading the saved charges…',
+                  style: AppType.bodySmall(
+                      color: saved.hasError ? cc.error : null))
+            else if (charges.isEmpty)
               Text(
                   'No custom charges yet — e.g. "Service Fee 2%", '
                   '"Bank Charges 1%".',
@@ -1673,22 +1473,25 @@ class _TaxChargesScreenState extends ConsumerState<TaxChargesScreen> {
                 'name': name.text.trim(),
                 'pct': parsed.value!,
               };
-              if (index == null) {
-                charges.add(entry);
-              } else {
-                charges[index] = entry;
-              }
+              // A fresh list at every press: a save that failed leaves the
+              // shown list as it was.
+              final next = index == null
+                  ? [...charges, entry]
+                  : [
+                      for (final (i, c) in charges.indexed)
+                        i == index ? entry : c,
+                    ];
               setDialogState(() => saving = true);
               final ok = await runGuarded(
                   context,
                   () => ref
                       .read(adminRepoProvider)
-                      .saveSettings('pricing', {'charges': charges}),
+                      .saveSettings('pricing', {'charges': next}),
                   success: 'Charges saved.');
-              if (context.mounted) {
-                setDialogState(() => saving = false);
-              }
-              if (ok && context.mounted) Navigator.pop(context);
+              if (!context.mounted) return;
+              // Closing, the boxes are given up: nothing is drawn again.
+              if (ok) return Navigator.pop(context);
+              setDialogState(() => saving = false);
             },
             child: Text(saving ? 'Saving…' : 'Save'),
           ),
@@ -1759,9 +1562,12 @@ class _DocBrandingScreenState extends ConsumerState<DocBrandingScreen> {
     if (!perms.admin ||
         ref.watch(staffSelfProvider).value?.department !=
             Department.superAdmin) {
-      return const _AdminOnly();
+      return const _AdminOnly.ceo();
     }
-    final settings = ref.watch(docSettingsProvider).value;
+    // As on Tax & Charges: no Save until the saved words have come, or
+    // the empty boxes were written over them.
+    final saved = ref.watch(docSettingsProvider);
+    final settings = saved.value;
     if (!_loaded && settings != null) {
       _terms.text = settings['terms'] as String? ?? '';
       _invoiceFooter.text = settings['invoiceFooter'] as String? ?? '';
@@ -1814,6 +1620,9 @@ class _DocBrandingScreenState extends ConsumerState<DocBrandingScreen> {
                 controller: _terms,
                 maxLines: 4,
                 decoration: const InputDecoration(
+                    // The label sits at the top of a four-line field,
+                    // not floating in its middle while it is empty.
+                    alignLabelWithHint: true,
                     labelText: 'Terms & conditions (on invoices and '
                         'receipts)')),
             const SizedBox(height: AppSpace.md),
@@ -1856,6 +1665,7 @@ class _DocBrandingScreenState extends ConsumerState<DocBrandingScreen> {
                 controller: _quoteTerms,
                 maxLines: 4,
                 decoration: const InputDecoration(
+                    alignLabelWithHint: true,
                     labelText: 'Quotation terms & conditions',
                     helperText: 'Printed under "Terms" on the '
                         'quotation PDF. Empty = built-in wording.')),
@@ -1918,7 +1728,7 @@ class _DocBrandingScreenState extends ConsumerState<DocBrandingScreen> {
             child: Align(
               alignment: Alignment.centerLeft,
               child: FilledButton.icon(
-              onPressed: _saving
+              onPressed: _saving || !saved.hasValue
                   ? null
                   : () async {
                       setState(() => _saving = true);
@@ -1958,7 +1768,13 @@ class _DocBrandingScreenState extends ConsumerState<DocBrandingScreen> {
                       }
                     },
               icon: const Icon(Icons.save_outlined),
-              label: Text(_saving ? 'Saving…' : 'Save'),
+              label: Text(_saving
+                  ? 'Saving…'
+                  : saved.hasValue
+                      ? 'Save'
+                      : saved.hasError
+                          ? 'The saved texts could not be loaded'
+                          : 'Loading the saved texts…'),
               ),
             ),
           ),

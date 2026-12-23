@@ -37,13 +37,18 @@ import '../../data/doc_numbers.dart';
 import '../../data/document_email.dart';
 import '../../data/invoice_cancel.dart';
 import '../../data/invoice_costs.dart';
+import '../../data/invoice_money_move.dart';
+import '../../data/invoice_payment.dart'
+    show invoiceNumberFromReceipt, receiptDeleteWords;
 import '../../data/finance_providers.dart'
     show docSettingsProvider, finTxnsProvider, partiesProvider;
 import '../../data/models/cms_models.dart';
-import '../../data/models/finance_models.dart' show FinTxn;
+import '../../data/models/finance_models.dart' show FinTxn, VoucherType;
 import '../../data/models/permissions.dart'
     show StaffRole, staffCan, canCost, canSeeProfit;
 import '../../data/invoice_service_lines.dart';
+import '../../data/invoice_days.dart';
+import 'widgets/invoice_days_tag.dart';
 import '../../data/models/travel_package.dart';
 import '../../data/quotation_agents.dart';
 import '../../data/repositories.dart'
@@ -55,6 +60,7 @@ import 'safeguards.dart';
 import 'receipt_edit_dialog.dart';
 import 'invoice_duplicates_dialog.dart';
 import 'invoice_costs_dialog.dart';
+import 'invoice_money_question.dart';
 import 'quotation/new_agent_dialog.dart';
 import 'quotation/quotation_detail.dart';
 import 'receive_payment_dialog.dart';
@@ -187,14 +193,8 @@ class _AdminInvoicesSectionState
       onRetry: () => ref.invalidate(invoicesProvider),
       builder: (all) {
         var docs = all;
-        // Department scoping (accounts/super see everything).
-        if (me != null &&
-            me.department != Department.superAdmin &&
-            !me.worksAccounts) {
-          docs = docs
-              .where((d) => d.dept == me.department.id)
-              .toList(growable: false);
-        }
+        // Whose papers these are is decided once, where they are read
+        // (invoicesProvider): the desk's own and the ones it raised.
         // One row per invoice: its receipts are inside it. A receipt
         // whose invoice is not in the list keeps its own row.
         final receiptsOf = receiptsByInvoice(docs);
@@ -236,10 +236,9 @@ class _AdminInvoicesSectionState
               p.id: excessTotalPkr(p, ledger),
         };
         num excessFor(InvoiceDoc d) {
-          if (ledger == null || d.kind == 'receipt' || d.balancePkr <= 0) {
-            return 0;
-          }
-          final party = partyForInvoice(d, excessParties);
+          if (ledger == null || !_takesMoney(d)) return 0;
+          // The account the sale stands on, not a namesake's.
+          final party = partyForInvoice(d, excessParties, txns: ledger);
           return party == null ? 0 : (excessByParty[party.id] ?? 0);
         }
         final costStates = ledger == null ? null : costStateByInvoice(ledger);
@@ -306,11 +305,7 @@ class _AdminInvoicesSectionState
         final receiptedByInvoice = <String, num>{};
         for (final d in all) {
           if (d.kind != 'receipt') continue;
-          final inv = (d.relatedNumber ?? '').isNotEmpty
-              ? d.relatedNumber!
-              : d.number
-                  .replaceFirst('RCP', 'INV')
-                  .replaceAll(RegExp(r'-P[\d.]+$'), '');
+          final inv = invoiceNumberOfReceipt(d);
           receiptedByInvoice[inv] =
               (receiptedByInvoice[inv] ?? 0) + d.totalPkr;
         }
@@ -388,7 +383,7 @@ class _AdminInvoicesSectionState
                     ),
                   OutlinedButton.icon(
                     key: const ValueKey('invoices-approvals'),
-                    onPressed: () => showApprovals(context, ref),
+                    onPressed: () => showApprovals(context),
                     icon: const Icon(Icons.verified_outlined, size: 16),
                     label: const Text('Approvals'),
                   ),
@@ -434,12 +429,21 @@ class _AdminInvoicesSectionState
                         size: 16),
                     label: const Text('PDF'),
                   ),
-                  if (canEditInvoices(ref.watch(staffSelfProvider).value))
-                    OutlinedButton.icon(
-                      key: const ValueKey('invoices-combined-receipt'),
-                      onPressed: () => showCombinedReceipt(context),
-                      icon: const Icon(Icons.payments_outlined, size: 16),
-                      label: const Text('Receive for several invoices'),
+                  if (canEditInvoices(me) || mayPostReceipts(me))
+                    Tooltip(
+                      message: mayPostReceipts(me)
+                          ? ''
+                          : 'Only Accounts posts receipts. Hand the money in '
+                              'on the invoice, under Payments and status.',
+                      triggerMode: TooltipTriggerMode.tap,
+                      child: OutlinedButton.icon(
+                        key: const ValueKey('invoices-combined-receipt'),
+                        onPressed: mayPostReceipts(me)
+                            ? () => showCombinedReceipt(context)
+                            : null,
+                        icon: const Icon(Icons.payments_outlined, size: 16),
+                        label: const Text('Receive for several invoices'),
+                      ),
                     ),
                   FilledButton.icon(
                     onPressed: () => _newDocument(context),
@@ -509,7 +513,14 @@ class _AdminInvoicesSectionState
                     items: const [
                       'all', 'unpaid', 'partial', 'paid', 'cancelled'
                     ],
-                    display: (v) => v == 'all' ? 'Any' : v,
+                    // Read by staff, so sentence case, never the raw key.
+                    display: (v) => switch (v) {
+                      'unpaid' => 'Unpaid',
+                      'partial' => 'Partial',
+                      'paid' => 'Paid',
+                      'cancelled' => 'Cancelled',
+                      _ => 'Any',
+                    },
                     onChanged: (v) => setState(() => _status = v),
                   ),
                   FilterDropdown<String>(
@@ -603,8 +614,33 @@ class _AdminInvoicesSectionState
                     context: context,
                     builder: (_) => _InvoiceDetailDialog(docId: d.id),
                   ),
-                  quickView: (context, d) => _invoicePeek(
-                      d, receiptsOf[d.number] ?? const [], me),
+                  // The invoice as it stands now, not as it stood when its
+                  // row was clicked: money applied or taken off in the
+                  // window that opens from here shows at once, on the
+                  // phone's sheet as well.
+                  quickView: (context, d) => Consumer(
+                    builder: (context, ref, _) {
+                      final docs = ref.watch(invoicesProvider).value ?? all;
+                      final now =
+                          docs.where((x) => x.id == d.id).firstOrNull ?? d;
+                      final txns = canPostLedger(me)
+                          ? ref.watch(finTxnsProvider).value
+                          : null;
+                      final party = txns == null || !_takesMoney(now)
+                          ? null
+                          : partyForInvoice(now,
+                              ref.watch(partiesProvider).value ?? const [],
+                              txns: txns);
+                      return _invoicePeek(now,
+                          receiptsByInvoice(docs)[now.number] ?? const [], me,
+                          excessPkr: party == null
+                              ? 0
+                              : excessTotalPkr(party, txns!),
+                          applied: txns == null || now.kind == 'receipt'
+                              ? const []
+                              : appliedToInvoice(now.number, txns));
+                    },
+                  ),
                   // Tick several, send each to its own customer.
                   bulkActions: [
                     if (staffCan(me, 'invoices.print') ||
@@ -716,10 +752,15 @@ class _AdminInvoicesSectionState
                       onPressed: () => _confirmDeleteDoc(context, d),
                     ),
                   ],
-                  emptyTitle: 'No documents yet',
-                  emptyHint: 'Create your first invoice — receipts '
-                      'are issued automatically when payments are '
-                      'recorded.',
+                  emptyTitle: canWiden
+                      ? 'Not among the newest $window papers'
+                      : 'No documents yet',
+                  emptyHint: canWiden
+                      ? 'Older papers are not in this list yet. Press '
+                          'Load older below, then search again.'
+                      : 'Create your first invoice — receipts '
+                          'are issued automatically when payments are '
+                          'recorded.',
                 ),
               ),
               if (canWiden)
@@ -777,6 +818,11 @@ class _AdminInvoicesSectionState
   Future<void> _confirmDeleteDoc(
       BuildContext context, InvoiceDoc doc) async {
     final isReceipt = doc.kind == 'receipt';
+    // What stays in the books, from the ledger as loaded: the question
+    // promised that everything goes, while a refund or the receipts stay.
+    final stays = isReceipt
+        ? null
+        : invoiceDeleteWords(doc, ref.read(finTxnsProvider).value);
     final ok = await showDialog<bool>(
           context: context,
           builder: (context) => AlertDialog(
@@ -789,18 +835,13 @@ class _AdminInvoicesSectionState
                 Text('${doc.customerName.isEmpty ? 'Unnamed' : doc.customerName}'
                     ' · ${formatPkr(doc.totalPkr)}'),
                 const SizedBox(height: 8),
-                const Text('This is permanent. The document AND the '
-                    'ledger entries it auto-posted are removed together '
-                    '— receivables and revenue go back to what they '
-                    'were before it existed. Entries an accountant '
-                    'posted by hand are not touched.'),
-                if (!isReceipt && doc.status == 'paid') ...[
+                Text(isReceipt ? receiptDeleteWords(doc) : stays!.words),
+                if (stays?.note != null) ...[
                   const SizedBox(height: 8),
-                  const Text(
-                    'This invoice was PAID: its receipt is a separate '
-                    'document in this list and stays until you delete '
-                    'it too.',
-                    style: TextStyle(fontWeight: FontWeight.w600),
+                  Text(
+                    stays!.note!,
+                    key: const ValueKey('delete-note'),
+                    style: const TextStyle(fontWeight: FontWeight.w600),
                   ),
                 ],
               ],
@@ -821,8 +862,13 @@ class _AdminInvoicesSectionState
         false;
     if (!ok || !context.mounted) return;
     try {
-      final vouchers =
-          await ref.read(adminRepoProvider).deleteInvoiceDoc(doc);
+      // What the deletion left alone is said as well: with two invoices
+      // under one number, Paid stays as it is on both (a note that was
+      // only logged before). On the page it is the red bar.
+      final vouchers = await ref.read(adminRepoProvider).deleteInvoiceDoc(
+          doc,
+          said: (note) =>
+              showFailure(context.mounted ? context : null, note));
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
             content: Text('Deleted ${doc.number} and $vouchers auto '
@@ -832,18 +878,52 @@ class _AdminInvoicesSectionState
       // /invoices and /finTxns allow deletes for the Super Admin only.
       // Naming the signed-in account makes the fix obvious.
       final who = FirebaseAuth.instance.currentUser?.email ?? 'nobody';
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-            content: Text('Delete failed: $e — you are signed in as '
-                '$who; deleting financial documents needs the Super '
-                'Admin account.')));
-      }
+      await showFailure(
+          context.mounted ? context : null,
+          e is StateError
+              ? e.message
+              : 'Delete failed: ${failureText(e)} — you are signed in as '
+                  '$who; deleting financial documents needs the Super '
+                  'Admin account.',
+          duration: failureTime(e));
     }
   }
 
+  /// Whether Excess Amount can be applied to an invoice at all.
+  static bool _takesMoney(InvoiceDoc d) =>
+      d.kind != 'receipt' && d.status != 'cancelled' && d.balancePkr > 0;
+
+  /// One amount received on an invoice, in its peek: a receipt, or money
+  /// applied with Excess Amount. Pressing it opens where it came from.
+  Widget _peekMoney(
+          {required Key key,
+          required IconData icon,
+          required String text,
+          required num amountPkr,
+          required VoidCallback onTap}) =>
+      InkWell(
+        key: key,
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 5),
+          child: Row(children: [
+            Icon(icon, size: 15, color: cc.success),
+            const SizedBox(width: 6),
+            Expanded(child: Text(text, style: AppType.bodyDense())),
+            Text(formatPkr(amountPkr),
+                style: AppType.bodyDense()
+                    .copyWith(fontWeight: FontWeight.w700)),
+            Icon(Icons.chevron_right, size: 16, color: cc.textTertiary),
+          ]),
+        ),
+      );
+
   /// The peek: what is owed, and on what, without opening the document.
+  /// [excessPkr] is the money on its account that is waiting to be
+  /// applied, [applied] what was applied to it (Accounts and the CEO).
   Widget _invoicePeek(
-          InvoiceDoc d, List<InvoiceDoc> receipts, StaffMember? me) =>
+          InvoiceDoc d, List<InvoiceDoc> receipts, StaffMember? me,
+          {num excessPkr = 0, List<AppliedMoney> applied = const []}) =>
       Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
@@ -856,6 +936,10 @@ class _AdminInvoicesSectionState
           StatusPill(
               d.kind == 'receipt' ? 'RECEIPT' : d.status.toUpperCase(),
               _docColor(d)),
+          if (invoiceDaysTags(d).isNotEmpty) ...[
+            const SizedBox(height: AppSpace.xs),
+            InvoiceDaysTags(d),
+          ],
           const SizedBox(height: AppSpace.sm),
           // formatPkr, not a raw interpolation: the peek showed
           // "PKR 101000" while the table beside it showed
@@ -894,34 +978,30 @@ class _AdminInvoicesSectionState
                 style: AppType.labelSmall()
                     .copyWith(fontWeight: FontWeight.w700)),
             for (final r in receipts)
-              InkWell(
+              _peekMoney(
                 key: ValueKey('invoice-peek-receipt-${r.number}'),
+                icon: Icons.receipt_long_outlined,
+                text: '${r.number}\n'
+                    '${r.createdAt == null ? '' : _fmt.format(r.createdAt!)}'
+                    '${(r.paymentMethod ?? '').isEmpty ? '' : ' · ${r.paymentMethod}'}',
+                amountPkr: r.totalPkr,
                 onTap: () => showDialog<void>(
                   context: context,
                   builder: (_) => _InvoiceDetailDialog(docId: r.id),
                 ),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 5),
-                  child: Row(children: [
-                    Icon(Icons.receipt_long_outlined,
-                        size: 15, color: cc.success),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Text(
-                          '${r.number}\n'
-                          '${r.createdAt == null ? '' : _fmt.format(r.createdAt!)}'
-                          '${(r.paymentMethod ?? '').isEmpty ? '' : ' · ${r.paymentMethod}'}',
-                          style: AppType.bodyDense()),
-                    ),
-                    Text(formatPkr(r.totalPkr),
-                        style: AppType.bodyDense()
-                            .copyWith(fontWeight: FontWeight.w700)),
-                    Icon(Icons.chevron_right,
-                        size: 16, color: cc.textTertiary),
-                  ]),
-                ),
               ),
-            if (d.balancePkr > 0)
+            for (final a in applied)
+              _peekMoney(
+                key: ValueKey('invoice-peek-applied-${a.txn.id}'),
+                icon: Icons.account_balance_wallet_outlined,
+                text: '${a.txn.refNo.isEmpty ? excessLabel(a.txn) : a.txn.refNo}\n'
+                    '${a.credited ? 'Credited' : 'Applied'} with Excess Amount'
+                    '${a.txn.voided ? ' · voucher void' : ''}',
+                amountPkr: a.amountPkr,
+                onTap: () => showExcessAllocation(context, d),
+              ),
+            // Only when there is money to apply, as the row's own button.
+            if (excessPkr > 0)
               Padding(
                 padding: const EdgeInsets.only(top: AppSpace.sm),
                 child: OutlinedButton.icon(
@@ -987,13 +1067,14 @@ String categoryOfService(InvoiceService s) => switch (s) {
       InvoiceService.umrahPackage => 'umrah',
     };
 
-/// The invoice number a receipt was issued against.
-String invoiceNumberOfReceipt(InvoiceDoc d) =>
-    (d.relatedNumber ?? '').isNotEmpty
-        ? d.relatedNumber!
-        : d.number
-            .replaceFirst('RCP', 'INV')
-            .replaceAll(RegExp(r'-P[\d.]+$'), '');
+/// The invoice number a receipt was issued against; '' for money on
+/// account, whose number still has the shape of the invoice it was on.
+String invoiceNumberOfReceipt(InvoiceDoc d) {
+  if (d.offInvoice.isNotEmpty) return '';
+  return (d.relatedNumber ?? '').isNotEmpty
+      ? d.relatedNumber!
+      : invoiceNumberFromReceipt(d.number);
+}
 
 /// Receipts by the number of their invoice, oldest first.
 Map<String, List<InvoiceDoc>> receiptsByInvoice(Iterable<InvoiceDoc> all) {
@@ -1008,6 +1089,11 @@ Map<String, List<InvoiceDoc>> receiptsByInvoice(Iterable<InvoiceDoc> all) {
   }
   return out;
 }
+
+/// Who may write a receipt into the books: Accounts and the CEO. The
+/// ledger refuses everybody else.
+bool mayPostReceipts(StaffMember? me) =>
+    (me?.worksAccounts ?? false) || me?.department == Department.superAdmin;
 
 /// Who may change an invoice: the desk that sells, Accounts, the CEO.
 bool canEditInvoices(StaffMember? me) =>
@@ -1067,6 +1153,26 @@ List<AppColumn<InvoiceDoc>> invoiceColumns(
         flex: 3,
         text: (d) =>
             d.agencyName.isNotEmpty ? d.agencyName : d.customerName,
+      ),
+      // The days this invoice was for (owner, 22 Dec): a small tag
+      // beside the invoice — stay days from its dates/nights, visa
+      // days from the duration entered — so costing is added
+      // knowing how many days the visa/tour was. No dates and no
+      // duration on the invoice, no tag: nothing is invented.
+      AppColumn(
+        id: 'days',
+        label: 'Days',
+        width: 138,
+        text: (d) =>
+            invoiceDaysTags(d).map((t) => t.label).join(' '),
+        sortKey: (d) {
+          final tags = invoiceDaysTags(d);
+          return tags.isEmpty ? 0 : tags.first.days;
+        },
+        cell: (context, d) => Align(
+          alignment: Alignment.centerLeft,
+          child: InvoiceDaysTags(d),
+        ),
       ),
       AppColumn(
         id: 'date',
@@ -1315,6 +1421,12 @@ class _InvoiceDetailDialogState
   // and re-enabled Mark paid mid-write (audit P-04).
   bool _recordingPayment = false;
   bool _deleting = false;
+  bool _cancelling = false;
+
+  /// One thing at a time: while a payment is being taken, a cancellation
+  /// or a deletion runs, the other money buttons are off. A second tap on
+  /// Record payment used to land on Delete behind the closing form.
+  bool get _busy => _recordingPayment || _deleting || _cancelling;
 
   @override
   Widget build(BuildContext context) {
@@ -1328,8 +1440,7 @@ class _InvoiceDetailDialogState
     // Posting a receipt is Accounts' work (and the CEO's): the ledger
     // refuses everybody else. A selling desk submits the payment for
     // verification under Payments and status.
-    final postsReceipts = (me?.worksAccounts ?? false) ||
-        me?.department == Department.superAdmin;
+    final postsReceipts = mayPostReceipts(me);
     final bank = ref.watch(paymentSettingsProvider).value;
     final settings = ref.watch(docSettingsProvider).value;
     final isReceipt = doc.kind == 'receipt';
@@ -1339,7 +1450,8 @@ class _InvoiceDetailDialogState
             child: Text(
                 isReceipt ? 'Official Receipt' : 'Invoice',
                 style: AppType.h2Page())),
-        StatusPill(isReceipt ? 'receipt' : doc.status, _docColor(doc)),
+        StatusPill(isReceipt ? 'RECEIPT' : doc.status.toUpperCase(),
+            _docColor(doc)),
       ]),
       content: SizedBox(
         width: dialogWidth(context, 560),
@@ -1357,6 +1469,10 @@ class _InvoiceDetailDialogState
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
+              if (invoiceDaysTags(doc).isNotEmpty) ...[
+                InvoiceDaysTags(doc),
+                const SizedBox(height: AppSpace.sm),
+              ],
               DetailRow('Number', doc.number),
               DetailRow('Type',
                   doc.isB2b ? 'B2B — Travel Agent' : 'B2C — Customer'),
@@ -1384,26 +1500,29 @@ class _InvoiceDetailDialogState
               for (final item in doc.items)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 4),
-                  child: Row(children: [
-                    Expanded(
-                        child: Text(withCityNames(item.title),
-                            style: AppType.bodySmall().copyWith(
-                                color: cc.textPrimary))),
-                    Text(
-                        // A line priced in SAR says its SAR price: its
-                        // rupees are qty × SAR × rate, rounded once.
-                        doc.isForeign && item.unitFx > 0
-                            ? '${item.qty} × ${doc.currency} '
-                                '${MoneyFormat().format(item.unitFx)}'
-                                '  =  ${formatPkr(item.totalPkr)}'
-                            : '${item.qty} × ${formatPkr(item.unitPkr)}'
-                                '  =  ${formatPkr(item.totalPkr)}',
-                        softWrap: false,
-                        style: AppType.bodySmall().copyWith(
-                            fontFeatures: const [
-                              FontFeature.tabularFigures()
-                            ])),
-                  ]),
+                  // Title and price side by side; on a phone the price
+                  // (never broken across lines) sits under the title,
+                  // where at 320 it overflowed the row.
+                  child: _lineItem(
+                      Text(withCityNames(item.title),
+                          style: AppType.bodySmall()
+                              .copyWith(color: cc.textPrimary)),
+                      Text(
+                          // A line priced in SAR says its SAR price: its
+                          // rupees are qty × SAR × rate, rounded once.
+                          doc.isForeign && item.unitFx > 0
+                              ? '${item.qty} × ${doc.currency} '
+                                  '${MoneyFormat().format(item.unitFx)}'
+                                  '  =  ${formatPkr(item.totalPkr)}'
+                              : '${item.qty} × ${formatPkr(item.unitPkr)}'
+                                  '  =  ${formatPkr(item.totalPkr)}',
+                          key: ValueKey('invoice-line-price-${item.title}'),
+                          softWrap: false,
+                          style: AppType.bodySmall().copyWith(
+                              fontFeatures: const [
+                                FontFeature.tabularFigures()
+                              ])),
+                      compact: context.isNarrow),
                 ),
               if (doc.notes.isNotEmpty) ...[
                 const SizedBox(height: AppSpace.sm),
@@ -1475,6 +1594,19 @@ class _InvoiceDetailDialogState
         ),
       ),
       actions: [
+        // The icon tools as ONE action: AlertDialog.actions is an
+        // OverflowBar, which on a phone stacks every child on its own
+        // line — fifteen lines of footer under a document. In a Wrap
+        // they share a line and give way only when they must. The Wrap
+        // is held to the document's width, or it would stretch the
+        // dialog to the screen's edge.
+        ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: dialogWidth(context, 560)),
+          child: Wrap(
+          key: const ValueKey('invoice-detail-tools'),
+          alignment: WrapAlignment.end,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
         IconButton(
           key: const ValueKey('invoice-preview-pdf'),
           tooltip: 'Preview the PDF',
@@ -1496,11 +1628,8 @@ class _InvoiceDetailDialogState
                   bankDetails: bank, docSettings: settings);
             } catch (e) {
               if (context.mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                  backgroundColor: cc.error,
-                  content: Text(
-                      'Could not prepare the PDF for ${doc.number}: $e'),
-                ));
+                ScaffoldMessenger.of(context).showSnackBar(failureBar(
+                    'Could not prepare the PDF for ${doc.number}: $e'));
               }
             }
           },
@@ -1602,6 +1731,20 @@ class _InvoiceDetailDialogState
             ],
           ),
         ),
+          ],
+          ),
+        ),
+        // The named actions, Close last, as one more Wrap for the same
+        // reason: on a phone they stacked seven lines deep.
+        ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: dialogWidth(context, 560)),
+          child: Wrap(
+          key: const ValueKey('invoice-detail-actions'),
+          alignment: WrapAlignment.end,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: AppSpace.sm,
+          runSpacing: AppSpace.xs,
+          children: [
         if (!isReceipt)
           TextButton.icon(
             key: const ValueKey('invoice-transaction'),
@@ -1693,37 +1836,35 @@ class _InvoiceDetailDialogState
             label: Text(_recordingPayment
                 ? 'Recording…'
                 : 'Receive payment'),
-            onPressed: _recordingPayment
+            onPressed: _busy
                 ? null
                 : () async {
+                    if (_busy) return;
                     setState(() => _recordingPayment = true);
                     try {
                       final messenger = ScaffoldMessenger.of(context);
-                      final payment = await _askPayment(context, doc);
-                      if (payment == null) return;
-                      InvoiceDoc receipt;
-                      try {
-                        receipt = await repo.recordInvoicePayment(
-                          doc,
-                          amountPkr: payment.amountPkr,
-                          currency: payment.currency,
-                          fxRate: payment.fxRate,
-                          amountFx: payment.amountFx,
-                          method: payment.method,
-                          paidAt: payment.paidAt,
-                          reference: payment.reference,
-                          accountId: payment.accountId,
-                          payerName: payment.payerName,
-                          remarks: payment.remarks,
+                      // The form posts the receipt itself and comes back
+                      // only once it is posted: refused or failed, it
+                      // stays open with everything typed and says why.
+                      InvoiceDoc? posted;
+                      final payment = await _askPayment(context, doc,
+                          post: (p, invoice) async {
+                        posted = await repo.recordInvoicePayment(
+                          invoice,
+                          amountPkr: p.amountPkr,
+                          currency: p.currency,
+                          fxRate: p.fxRate,
+                          amountFx: p.amountFx,
+                          method: p.method,
+                          paidAt: p.paidAt,
+                          reference: p.reference,
+                          accountId: p.accountId,
+                          payerName: p.payerName,
+                          remarks: p.remarks,
                         );
-                      } catch (e) {
-                        messenger.showSnackBar(SnackBar(
-                            content: Text('${doc.number}: payment not '
-                                'recorded — '
-                                '${e is StateError ? e.message : e}'),
-                            backgroundColor: cc.error));
-                        return;
-                      }
+                      });
+                      final receipt = posted;
+                      if (payment == null || receipt == null) return;
                       if (payment.attachments.isNotEmpty && context.mounted) {
                         final said = await attachReceiptFiles(
                             context,
@@ -1744,12 +1885,11 @@ class _InvoiceDetailDialogState
                         await printInvoicePdf(receipt,
                             bankDetails: bank, docSettings: settings);
                       } catch (e) {
-                        messenger.showSnackBar(SnackBar(
-                            content: Text('Payment recorded and receipt '
-                                '${receipt.number} is posted, but its '
-                                'PDF could not be prepared — reprint '
-                                'it from the list. ($e)'),
-                            backgroundColor: cc.error,
+                        messenger.showSnackBar(failureBar(
+                            'Payment recorded and receipt '
+                            '${receipt.number} is posted, but its '
+                            'PDF could not be prepared — reprint '
+                            'it from the list. ($e)',
                             duration: const Duration(seconds: 10)));
                       }
                       if (context.mounted) {
@@ -1774,84 +1914,29 @@ class _InvoiceDetailDialogState
           TextButton.icon(
             icon: Icon(Icons.block_outlined,
                 size: 15, color: cc.error),
-            label: Text('Cancel invoice',
+            label: Text(_cancelling ? 'Cancelling…' : 'Cancel invoice',
                 style: TextStyle(color: cc.error)),
-            onPressed: () async {
-              final refundable = doc.paidPkr > 0;
-              final ok = await confirmDialog(context,
-                  title: 'Cancel ${doc.number}?',
-                  // The accounts named here must be the accounts the
-                  // posting actually uses. This said "Sales Refunds →
-                  // Cash" long after the entry stopped touching Sales
-                  // Refunds: debiting it as well as voiding the sale
-                  // voucher would reverse the revenue TWICE, so the
-                  // refund debits the RECEIVABLE instead. An accountant
-                  // reading the old wording went looking for a Sales
-                  // Refunds line that does not exist, and came away
-                  // with the wrong idea of what a cancellation does.
-                  message: refundable
-                      ? 'Its sale vouchers are voided and a refund '
-                          'of Rs ${doc.paidPkr} is posted back to '
-                          '${doc.customerName} (Accounts Receivable › '
-                          '${cashAccountNameFor(doc.paymentMethod)}), '
-                          'dated today. The receipt for the money '
-                          'received stays on the record.'
-                      : 'Its ledger vouchers are voided. The document '
-                          'stays on file marked CANCELLED.',
-                  confirmLabel: 'Cancel invoice');
-              if (!ok || !context.mounted) return;
-              if (refundable) {
-                final Books books;
-                try {
-                  books = await fetchBooks();
-                } catch (e) {
-                  if (context.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                        backgroundColor: cc.error,
-                        content: Text('Not cancelled: the approval limit '
-                            'could not be checked. $e')));
-                  }
-                  return;
-                }
-                if (!context.mounted) return;
-                if (await queueIfOverLimit(context,
-                    books: books,
-                    type: 'refund',
-                    amountPkr: doc.paidPkr,
-                    recordId: doc.id,
-                    number: doc.number,
-                    summary: 'Refund of ${formatPkr(doc.paidPkr)} on '
-                        '${doc.number} for ${doc.customerName}',
-                    payload: {
-                      'docId': doc.id,
-                      'doc': doc.toMap(),
-                      'refundPkr': money2(doc.paidPkr),
-                    })) {
-                  return;
-                }
-                if (!context.mounted) return;
-              }
-              final done = await runGuarded(
-                  context,
-                  () => repo.cancelInvoiceDoc(doc,
-                      refund: refundable, refundPkr: doc.paidPkr),
-                  success: '${doc.number} cancelled'
-                      '${refundable ? ' — refund posted' : ''}.');
-              if (done && context.mounted) Navigator.pop(context);
-            },
+            onPressed: _busy ? null : () => _cancelInvoice(context, doc, repo),
           ),
         if (me?.department == Department.superAdmin)
           TextButton(
-            onPressed: _deleting
+            onPressed: _busy
                 ? null
                 : () async {
+                    if (_busy) return;
+                    // What stays in the books is said, from the ledger as
+                    // loaded: a refund, or the receipts as a credit.
+                    final stays = isReceipt
+                        ? null
+                        : invoiceDeleteWords(
+                            doc, ref.read(finTxnsProvider).value);
                     final ok = await confirmDialog(context,
                         title: 'Delete ${doc.number}?',
                         message:
                             '${doc.customerName.isEmpty ? 'Unnamed' : doc.customerName}'
-                            ' · ${formatPkr(doc.totalPkr)}. This '
-                            'permanently removes the document AND '
-                            'its auto-posted ledger vouchers.');
+                            ' · ${formatPkr(doc.totalPkr)}. '
+                            '${isReceipt ? receiptDeleteWords(doc) : stays!.words}',
+                        note: stays?.note);
                     if (!ok || !context.mounted) return;
                     // deleteInvoiceDoc, same as the list tile: it sweeps the
                     // 'AUTO ·' vouchers with the document. The old
@@ -1864,8 +1949,18 @@ class _InvoiceDetailDialogState
                     final messenger = ScaffoldMessenger.of(context);
                     setState(() => _deleting = true);
                     try {
-                      final vouchers =
-                          await repo.deleteInvoiceDoc(doc);
+                      // With two invoices under one number, Paid stays as
+                      // it is on both: said on top of this window before
+                      // it closes (a bar would lie behind it), not only
+                      // logged.
+                      String? note;
+                      final vouchers = await repo.deleteInvoiceDoc(doc,
+                          said: (words) => note = words);
+                      final leftAlone = note;
+                      if (leftAlone != null && context.mounted) {
+                        await showFailure(context, leftAlone,
+                            messenger: messenger);
+                      }
                       messenger.showSnackBar(SnackBar(
                           content: Text('Deleted ${doc.number} and '
                               '$vouchers auto ledger '
@@ -1874,16 +1969,21 @@ class _InvoiceDetailDialogState
                     } catch (e) {
                       // /invoices and /finTxns allow deletes for the
                       // Super Admin only. Naming the signed-in
-                      // account makes the fix obvious.
+                      // account makes the fix obvious. Said in a
+                      // window on top: this window hid the bar.
                       final who = FirebaseAuth
                               .instance.currentUser?.email ??
                           'nobody';
-                      messenger.showSnackBar(SnackBar(
-                          backgroundColor: cc.error,
-                          content: Text('Delete failed: $e — you are '
-                              'signed in as $who; deleting financial '
-                              'documents needs the Super Admin '
-                              'account.')));
+                      await showFailure(
+                          context.mounted ? context : null,
+                          e is StateError
+                              ? e.message
+                              : 'Delete failed: ${failureText(e)} — you '
+                                  'are signed in as $who; deleting '
+                                  'financial documents needs the Super '
+                                  'Admin account.',
+                          messenger: messenger,
+                          duration: failureTime(e));
                     } finally {
                       if (mounted) setState(() => _deleting = false);
                     }
@@ -1894,9 +1994,95 @@ class _InvoiceDetailDialogState
         TextButton(
             onPressed: () => Navigator.pop(context),
             child: const Text('Close')),
+          ],
+          ),
+        ),
       ],
     );
   }
+
+  /// Cancel invoice: asked first, then the refund waits for approval when
+  /// it is over the limit, else it is posted. Off while it works; a
+  /// refusal is said in a window on top of this one.
+  Future<void> _cancelInvoice(
+      BuildContext context, InvoiceDoc doc, AdminRepo repo) async {
+    if (_busy) return;
+    final refundable = doc.paidPkr > 0;
+    final ok = await confirmDialog(context,
+        title: 'Cancel ${doc.number}?',
+        // The accounts named here must be the accounts the
+        // posting actually uses. This said "Sales Refunds →
+        // Cash" long after the entry stopped touching Sales
+        // Refunds: debiting it as well as voiding the sale
+        // voucher would reverse the revenue TWICE, so the
+        // refund debits the RECEIVABLE instead. An accountant
+        // reading the old wording went looking for a Sales
+        // Refunds line that does not exist, and came away
+        // with the wrong idea of what a cancellation does.
+        message: cancelQuestionText(doc),
+        confirmLabel: 'Cancel invoice');
+    if (!ok || !context.mounted) return;
+    // Off, and "Cancelling…", from the answer on: nothing is cancelling
+    // while the question stands (as Delete does it).
+    setState(() => _cancelling = true);
+    try {
+      if (refundable) {
+        final Books books;
+        try {
+          books = await fetchBooks();
+        } catch (e) {
+          await showFailure(
+              context.mounted ? context : null,
+              'Not cancelled: the approval limit could not be '
+              'checked. ${failureText(e)}');
+          return;
+        }
+        if (!context.mounted) return;
+        if (await queueIfOverLimit(context,
+            books: books,
+            type: 'refund',
+            amountPkr: doc.paidPkr,
+            recordId: doc.id,
+            number: doc.number,
+            summary: 'Refund of ${formatPkr(doc.paidPkr)} on '
+                '${doc.number} for ${doc.customerName}',
+            payload: {
+              'docId': doc.id,
+              'doc': doc.toMap(),
+              'refundPkr': money2(doc.paidPkr),
+            })) {
+          return;
+        }
+        if (!context.mounted) return;
+      }
+      final done = await runGuarded(
+          context,
+          () => repo.cancelInvoiceDoc(doc,
+              refund: refundable, refundPkr: doc.paidPkr),
+          success: '${doc.number} cancelled'
+              '${refundable ? ' — refund posted' : ''}.');
+      if (done && context.mounted) Navigator.pop(context);
+    } finally {
+      if (mounted) setState(() => _cancelling = false);
+    }
+  }
+
+  /// One line item: [title] with [price] beside it, or under it on a
+  /// phone ([compact]). There the price is made smaller where the line
+  /// is too short for it: cut off, "PKR 17,58" is a wrong figure.
+  Widget _lineItem(Widget title, Widget price, {required bool compact}) =>
+      compact
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                title,
+                Align(
+                    alignment: Alignment.centerRight,
+                    child: FittedBox(fit: BoxFit.scaleDown, child: price)),
+              ],
+            )
+          : Row(children: [Expanded(child: title), price]);
 
   Widget _totalRow(String label, num amount,
       {bool bold = false, Color? color}) {
@@ -1928,9 +2114,89 @@ class _InvoiceDetailDialogState
   }
 
 
-  Future<InvoicePayment?> _askPayment(
-          BuildContext context, InvoiceDoc doc) =>
-      askInvoicePayment(context, doc);
+  Future<InvoicePayment?> _askPayment(BuildContext context, InvoiceDoc doc,
+          {PostInvoicePayment? post}) =>
+      askInvoicePayment(context, doc, post: post);
+}
+
+/// `a`, `a and b`, `a, b and c`.
+String _andList(List<String> parts) => parts.length < 2
+    ? parts.join()
+    : '${parts.sublist(0, parts.length - 1).join(', ')} and ${parts.last}';
+
+/// What the ledger holds as paid back on [invoiceNumber]: its live refund
+/// entries, `<number>-REFUND` and `-REFUND-2`, `-REFUND-3` … when the
+/// money stood in more than one account.
+num refundedPkrOf(String invoiceNumber, Iterable<FinTxn> txns) {
+  final first = '$invoiceNumber-REFUND';
+  num sum = 0;
+  for (final t in txns) {
+    if (t.voided || t.voucher != VoucherType.payment) continue;
+    if (t.refNo == first || t.refNo.startsWith('$first-')) sum += t.amountPkr;
+  }
+  return money2(sum);
+}
+
+/// The delete question of an invoice, true to what deleting does with the
+/// books as loaded ([txns]; null when this login cannot read the ledger).
+///
+/// A cancelled invoice whose money was paid back: its receipt and its
+/// refund stay, so nothing in the account or the bank moves. Any other
+/// invoice with receipts: the receipts stay, and until something uses them
+/// they are a credit on the account. The question used to promise that
+/// receivables go back to what they were, which was the opposite. [note]
+/// is that second sentence, for the bold line under the question.
+({String words, String? note}) invoiceDeleteWords(
+    InvoiceDoc doc, Iterable<FinTxn>? txns) {
+  final refunded = txns == null ? 0 : refundedPkrOf(doc.number, txns);
+  if (doc.status == 'cancelled' && refunded > 0) {
+    return (
+      words: '${doc.number} was cancelled and ${rs(refunded)} was paid back. '
+          'Deleting it removes the invoice and its sale and tax entries. The '
+          'receipt and the refund stay in the books, so the account and the '
+          'bank do not change.',
+      note: null,
+    );
+  }
+  // What stays: the receipts' own ledger entries; the advance goes with
+  // the invoice. Without the ledger, Paid is the nearest figure.
+  final credit = txns == null
+      ? money2(doc.paidPkr)
+      : ownMoneyOf(doc.number, txns).receiptsPkr;
+  final who = doc.customerName.isEmpty ? 'the customer' : doc.customerName;
+  return (
+    words: 'This is permanent. The document AND the ledger entries it '
+        'auto-posted are removed together — receivables and revenue go back '
+        'to what they were before it existed. Entries an accountant posted '
+        'by hand are not touched.',
+    note: credit > 0
+        ? 'Its receipts stay in the books as a credit of ${rs(credit)} on '
+            "$who's account: each receipt is a separate document in this "
+            'list and stays until you delete it too.'
+        : null,
+  );
+}
+
+/// The question before an invoice is cancelled. [refunds] is what each
+/// money account pays back (what the cancel rules' refundPlan gives), when
+/// the caller has it; without it, the one amount Paid stands at, from the
+/// account of the invoice's last method.
+String cancelQuestionText(InvoiceDoc doc,
+    {List<({String account, num amountPkr})>? refunds}) {
+  if (doc.paidPkr <= 0) {
+    return 'Its ledger vouchers are voided. The document stays on file '
+        'marked CANCELLED.';
+  }
+  if (refunds != null && refunds.isNotEmpty) {
+    return 'Its sale vouchers are voided and the money received is paid '
+        'back to ${doc.customerName} (Accounts Receivable), dated today: '
+        '${_andList([for (final r in refunds) '${rs(r.amountPkr)} from ${r.account}'])}. '
+        'The receipts for the money received stay on the record.';
+  }
+  return 'Its sale vouchers are voided and a refund of ${rs(doc.paidPkr)} '
+      'is posted back to ${doc.customerName} (Accounts Receivable › '
+      '${cashAccountNameFor(doc.paymentMethod)}), dated today. The receipt '
+      'for the money received stays on the record.';
 }
 
 /// Sends the receipt files picked with a payment, once the payment is
@@ -1946,43 +2212,42 @@ Future<String> attachReceiptFiles(BuildContext context, DocumentVaultApi api,
         paymentId: receipt.number);
 
 /// Receives one payment against [doc]: asks the amount, posts the
-/// receipt through the one receipt path, and says what happened.
+/// receipt through the one receipt path while the form is still open,
+/// and says what happened. A posting that is refused or fails is said in
+/// the form, which keeps everything typed (receive_payment_dialog.dart).
 Future<void> receivePaymentOn(
     BuildContext context, WidgetRef ref, InvoiceDoc doc) async {
   final messenger = ScaffoldMessenger.of(context);
-  final payment = await askInvoicePayment(context, doc);
-  if (payment == null) return;
-  try {
-    final receipt = await ref.read(adminRepoProvider).recordInvoicePayment(
-          doc,
-          amountPkr: payment.amountPkr,
-          currency: payment.currency,
-          fxRate: payment.fxRate,
-          amountFx: payment.amountFx,
-          method: payment.method,
-          paidAt: payment.paidAt,
-          reference: payment.reference,
-          accountId: payment.accountId,
-          payerName: payment.payerName,
-          remarks: payment.remarks,
+  InvoiceDoc? posted;
+  final payment =
+      await askInvoicePayment(context, doc, post: (p, invoice) async {
+    posted = await ref.read(adminRepoProvider).recordInvoicePayment(
+          invoice,
+          amountPkr: p.amountPkr,
+          currency: p.currency,
+          fxRate: p.fxRate,
+          amountFx: p.amountFx,
+          method: p.method,
+          paidAt: p.paidAt,
+          reference: p.reference,
+          accountId: p.accountId,
+          payerName: p.payerName,
+          remarks: p.remarks,
         );
-    // The payment is posted. Its receipt file is a separate matter: a
-    // file that cannot be sent leaves the payment exactly as it is.
-    final files = context.mounted
-        ? await attachReceiptFiles(context, ref.read(documentVaultProvider),
-            payment.attachments, receipt, doc)
-        : '';
-    messenger.showSnackBar(SnackBar(
-        duration: Duration(seconds: files.isEmpty ? 4 : 8),
-        content: Text('${payment.currency == 'PKR' ? '' : '${payment.currency} ${payment.amountFx} at ${payment.fxRate} = '}${formatPkr(payment.amountPkr)} received on '
-            '${doc.number} into ${payment.accountName}. Receipt '
-            '${receipt.number}.${files.isEmpty ? '' : ' $files'}')));
-  } catch (e) {
-    messenger.showSnackBar(SnackBar(
-        content: Text('${doc.number}: payment not recorded — '
-            '${e is StateError ? e.message : e}'),
-        backgroundColor: cc.error));
-  }
+  });
+  final receipt = posted;
+  if (payment == null || receipt == null) return;
+  // The payment is posted. Its receipt file is a separate matter: a
+  // file that cannot be sent leaves the payment exactly as it is.
+  final files = context.mounted
+      ? await attachReceiptFiles(context, ref.read(documentVaultProvider),
+          payment.attachments, receipt, doc)
+      : '';
+  messenger.showSnackBar(SnackBar(
+      duration: Duration(seconds: files.isEmpty ? 4 : 8),
+      content: Text('${payment.currency == 'PKR' ? '' : '${payment.currency} ${payment.amountFx} at ${payment.fxRate} = '}${formatPkr(payment.amountPkr)} received on '
+          '${doc.number} into ${payment.accountName}. Receipt '
+          '${receipt.number}.${files.isEmpty ? '' : ' $files'}')));
 }
 
 /// Invoice editor — also used by the Leads screen (prefilled) and
@@ -2609,14 +2874,12 @@ Future<void> showInvoiceEditor(
       // A rupee rate on a SAR invoice turns at the invoice's own rate.
       final inv = fxRateNow();
       if (r.currency != 'PKR' || inv <= 0) {
-        messenger.showSnackBar(SnackBar(
-            backgroundColor: cc.error,
-            content: Text(r.currency != 'PKR'
-                ? 'This rate is in ${r.currency} and the invoice is in '
-                    '$currency. Change the invoice currency, or type the '
-                    'price.'
-                : 'This rate is in PKR. Set the invoice\'s rate of '
-                    'exchange first, or type the $currency price.')));
+        messenger.showSnackBar(failureBar(r.currency != 'PKR'
+            ? 'This rate is in ${r.currency} and the invoice is in '
+                '$currency. Change the invoice currency, or type the '
+                'price.'
+            : 'This rate is in PKR. Set the invoice\'s rate of '
+                'exchange first, or type the $currency price.'));
         return;
       }
       // The rupee rate is kept, and the line says its price in
@@ -2631,10 +2894,9 @@ Future<void> showInvoiceEditor(
       } catch (_) {}
       final rate = num.tryParse(roe) ?? 0;
       if (rate <= 0) {
-        messenger.showSnackBar(SnackBar(
-            backgroundColor: cc.error,
-            content: Text('There is no ${r.currency} rate for today. Add '
-                'it in Daily ROE Management first.')));
+        messenger.showSnackBar(failureBar(
+            'There is no ${r.currency} rate for today. Add it in Daily ROE '
+            'Management first.'));
         return;
       }
       unit = money2(r.rate * rate);
@@ -2700,8 +2962,8 @@ Future<void> showInvoiceEditor(
             parseMoneyInput(c.text).value ?? 0;
         // The same quantity the save uses: a quantity it would refuse
         // counts nothing here (INV-7).
+        // A price without words counts here too: Save asks what it is for.
         final liveSubtotal = items.fold<num>(0, (s, row) {
-          if (row.$1.text.trim().isEmpty) return s;
           final qty = invoiceQty(row.$2.text).qty ?? 0;
           return s + qty * liveMoney(row.$3);
         });
@@ -2711,9 +2973,10 @@ Future<void> showInvoiceEditor(
           var k = 0;
           num sum = 0;
           for (final row in items) {
-            if (row.$1.text.trim().isEmpty) continue;
+            final price = liveMoney(row.$3);
+            if (row.$1.text.trim().isEmpty && price <= 0) continue;
             final qty = invoiceQty(row.$2.text).qty ?? 0;
-            sum += pkrOfLine(k++, qty, liveMoney(row.$3), rate).line;
+            sum += pkrOfLine(k++, qty, price, rate).line;
           }
           return money2(sum - money2(liveMoney(discount) * rate));
         }
@@ -2792,6 +3055,7 @@ Future<void> showInvoiceEditor(
   VoidCallback? saveNow;
   return showDialog(
     context: context,
+    barrierDismissible: false,
     builder: (context) => StatefulBuilder(
       builder: (context, setLocal) {
         repaint = setLocal;
@@ -2892,8 +3156,17 @@ Future<void> showInvoiceEditor(
                               value: true, label: Text('B2B — Travel agent')),
                         ],
                         selected: {isB2b},
-                        onSelectionChanged: (v) =>
-                            setLocal(() => isB2b = v.first),
+                        onSelectionChanged: (v) => setLocal(() {
+                          isB2b = v.first;
+                          // The agent's own words never go to a direct
+                          // customer.
+                          if (!isB2b && agentId.isNotEmpty) {
+                            for (final c in [name, agency, phone, email]) {
+                              c.clear();
+                            }
+                            agentId = '';
+                          }
+                        }),
                       ),
                     ),
                   ),
@@ -2916,18 +3189,31 @@ Future<void> showInvoiceEditor(
                         );
                       }
                       // A new account opened from here is chosen at once.
+                      void choose(QuotationAgent a) {
+                        // The agency line follows the agent. Words the
+                        // clerk typed there himself stay.
+                        final before = agents
+                            .where((x) => x.id == agentId)
+                            .firstOrNull;
+                        if ({
+                          '',
+                          agentLinkedName,
+                          before?.name,
+                          before?.company,
+                        }.contains(agency.text.trim())) {
+                          agency.text = a.company.isEmpty ? a.name : a.company;
+                        }
+                        agentId = a.id;
+                        agentLinkedName = a.name;
+                        name.text = a.name;
+                        if (a.salesAgent.isNotEmpty) dealtBy = a.salesAgent;
+                        phone.text = a.phone;
+                        email.text = a.email;
+                      }
+
                       void made(QuotationAgent a) => setLocal(() {
                             agentsFuture = Future.value([...agents, a]);
-                            agentId = a.id;
-                            agentLinkedName = a.name;
-                            name.text = a.name;
-                            if (a.salesAgent.isNotEmpty) dealtBy = a.salesAgent;
-                            if (agency.text.trim().isEmpty) {
-                              agency.text =
-                                  a.company.isEmpty ? a.name : a.company;
-                            }
-                            phone.text = a.phone;
-                            email.text = a.email;
+                            choose(a);
                           });
                       if (snap.connectionState == ConnectionState.done &&
                           agents.isEmpty) {
@@ -2974,19 +3260,7 @@ Future<void> showInvoiceEditor(
                                 .where((x) => x.id == id)
                                 .firstOrNull;
                             if (a == null) return;
-                            setLocal(() {
-                              agentId = a.id;
-                              agentLinkedName = a.name;
-                              name.text = a.name;
-                              if (a.salesAgent.isNotEmpty) {
-                                dealtBy = a.salesAgent;
-                              }
-                              if (agency.text.trim().isEmpty) {
-                                agency.text = a.name;
-                              }
-                              phone.text = a.phone;
-                              email.text = a.email;
-                            });
+                            setLocal(() => choose(a));
                           },
                         ),
                         if (agentId.isEmpty)
@@ -3707,6 +3981,8 @@ Future<void> showInvoiceEditor(
           FilledButton(
             key: const ValueKey('invoice-save'),
             onPressed: saveNow = saving ? null : () async {
+              // A second press in the same moment is not a second save.
+              if (saving) return;
               // Every amount goes through the one money parser. A
               // comma-typed price ("250,000") now saves as 250000;
               // an amount that cannot be read BLOCKS the save with
@@ -3727,7 +4003,15 @@ Future<void> showInvoiceEditor(
               final parsedRows = <(TextEditingController,
                   TextEditingController, TextEditingController)>[];
               for (final (i, row) in items.indexed) {
-                if (row.$1.text.trim().isEmpty) continue;
+                if (row.$1.text.trim().isEmpty) {
+                  final left = parseMoneyInput(row.$3.text).value ?? 0;
+                  if (left <= 0) continue;
+                  setLocal(() => showFormError(
+                      'Line ${i + 1} has a price of ${money(left)} but no '
+                      'description. Write what it is for, or remove the '
+                      'line.'));
+                  return;
+                }
                 // The same whole number the live total counts (INV-7).
                 final qtyP = invoiceQty(row.$2.text);
                 if (qtyP.error != null) {
@@ -3886,6 +4170,44 @@ Future<void> showInvoiceEditor(
                     'or less — nothing was posted.'));
                 return;
               }
+              // The same refusals the save itself makes, said before
+              // anything is saved or linked. What is not loaded here is
+              // left to the save.
+              if (existing != null) {
+                final now = container.exists(invoicesProvider)
+                    ? (container.read(invoicesProvider).value ??
+                            const <InvoiceDoc>[])
+                        .where((d) => d.id == existing.id)
+                        .firstOrNull
+                    : null;
+                if (now != null &&
+                    now.status == 'cancelled' &&
+                    existing.status != 'cancelled') {
+                  setLocal(() =>
+                      showFormError(cancelledMeanwhileText(existing.number)));
+                  return;
+                }
+                // Paid moved while this form was open: its own Paid is
+                // out of date, whether or not it was touched.
+                if (now != null &&
+                    money2(now.paidPkr) != money2(existing.paidPkr) &&
+                    money2(paidAmount) != money2(now.paidPkr)) {
+                  setLocal(() => showFormError(paidChangedText(
+                      existing.number, existing.paidPkr, now.paidPkr)));
+                  return;
+                }
+                final ledger = container.exists(finTxnsProvider)
+                    ? container.read(finTxnsProvider).value ??
+                        const <FinTxn>[]
+                    : const <FinTxn>[];
+                final refused = typedPaidError(now ?? existing, paidAmount,
+                    applied: appliedToInvoice(existing.number, ledger),
+                    own: ownMoneyOf(existing.number, ledger));
+                if (refused != null) {
+                  setLocal(() => showFormError(refused));
+                  return;
+                }
+              }
               setLocal(() {
                 saving = true;
                 formError = null;
@@ -4005,7 +4327,7 @@ Future<void> showInvoiceEditor(
                 number: docNumber,
                 partyType: isB2b ? 'b2b' : 'b2c',
                 customerName: name.text.trim(),
-                agencyName: agency.text.trim(),
+                agencyName: isB2b ? agency.text.trim() : '',
                 agentId: isB2b ? agentId : '',
                 phone: phone.text.trim(),
                 email: email.text.trim(),
@@ -4051,7 +4373,7 @@ Future<void> showInvoiceEditor(
               // Status was recomputed from the amounts above (full
               // payment upfront → paid), so the draft IS the
               // document to post — no second status override here.
-              final doc = draft;
+              var doc = draft;
               // Saving posts sale/tax/advance vouchers to the
               // ledger — read the figures back before they land,
               // like the journal and voucher posts (audit M-2).
@@ -4062,29 +4384,57 @@ Future<void> showInvoiceEditor(
               try {
                 books = await fetchBooks();
               } catch (e) {
-                setLocal(() => saving = false);
-                if (context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                      backgroundColor: cc.error,
-                      content: Text('Not saved: the month-end lock could '
-                          'not be checked. $e')));
-                }
+                setLocal(() {
+                  saving = false;
+                  showFormError('Not saved: the month-end lock could not '
+                      'be checked. Try again. ($e)');
+                });
                 return;
               }
               if (!context.mounted) return;
               if (existing != null &&
                   books.isClosed(existing.createdAt) &&
                   existing.totalPkr != doc.totalPkr) {
-                setLocal(() => saving = false);
-                ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                    backgroundColor: cc.error,
-                    duration: const Duration(seconds: 8),
-                    content: Text(
-                        '${monthName(monthKey(existing.createdAt!))} is '
-                        'closed, so the amount of $docNumber cannot change. '
-                        'Ask the CEO to reopen the month, or raise a credit '
-                        'in the current month.')));
+                setLocal(() {
+                  saving = false;
+                  showFormError(
+                      '${monthName(monthKey(existing.createdAt!))} is '
+                      'closed, so the amount of $docNumber cannot change. '
+                      'Ask the CEO to reopen the month, or raise a credit '
+                      'in the current month.');
+                });
                 return;
+              }
+              // The invoice goes to another account: whoever saves says
+              // where the money already received on it belongs, before
+              // anything is written.
+              InvoiceMoney? received;
+              InvoiceMoneyAnswer? answer;
+              if (existing != null && moneyMayStay(existing, doc)) {
+                try {
+                  received = await container
+                      .read(adminRepoProvider)
+                      .moneyOnMovedInvoice(existing, doc);
+                } catch (e) {
+                  setLocal(() {
+                    saving = false;
+                    showFormError(e is StateError
+                        ? e.message
+                        : 'Not saved: the money received on $docNumber could '
+                            'not be read. Try again. ($e)');
+                  });
+                  return;
+                }
+                if (!context.mounted) return;
+                if (received != null) {
+                  answer = await askInvoiceMoney(context, received, doc);
+                  if (!context.mounted) return;
+                  if (answer == null) {
+                    setLocal(() => saving = false);
+                    return;
+                  }
+                  doc = received.invoiceAfter(doc, answer);
+                }
               }
               final discountNow = doc.subtotalPkr +
                   doc.marginPkr +
@@ -4129,6 +4479,21 @@ Future<void> showInvoiceEditor(
                     'docId': savedId ?? '',
                     'existingId': savedId,
                     'doc': doc.toMap(),
+                    if (received != null) ...{
+                      'moneyAnswer': answer!.name,
+                      'moneyPkr': received.totalPkr,
+                      'moneyFrom': received.from.id,
+                      // The part applied with Excess Amount: exchanged for
+                      // a receipt of the same amount meanwhile, the total
+                      // alone would not tell (money review 6).
+                      'moneyAppliedPkr': received.allocatedPkr,
+                    },
+                    // Applied only while Paid is still what it was.
+                    'paidWhenOpened': existing?.paidPkr,
+                    // The copy as it was opened: a price or an account
+                    // changed since is refused instead of put back (money
+                    // review 15).
+                    'opened': existing?.toMap(),
                   })) {
                 if (context.mounted) Navigator.pop(context);
                 return;
@@ -4138,8 +4503,9 @@ Future<void> showInvoiceEditor(
                   title: 'Save this invoice?',
                   message: 'Invoice $docNumber for ${name.text.trim()} '
                       '— total ${doc.isForeign ? '${doc.currency} ${MoneyFormat().format(doc.totalFx)} (${formatPkr(doc.totalPkr)} at ${doc.fxRate})' : formatPkr(doc.totalPkr)}'
-                      '${paidAmount > 0 ? ', paid ${formatPkr(paidAmount)}, balance ${formatPkr(doc.balancePkr)}' : ''} '
-                      'will be saved and posted to the ledger.',
+                      '${doc.paidPkr > 0 ? ', paid ${formatPkr(doc.paidPkr)}, balance ${formatPkr(doc.balancePkr)}' : ''} '
+                      'will be saved and posted to the ledger.'
+                      '${received == null ? '' : ' ${received.decided(answer!)}'}',
                   confirmLabel: 'Save invoice',
                   destructive: false);
               if (!sure || !context.mounted) {
@@ -4176,11 +4542,21 @@ Future<void> showInvoiceEditor(
                   return;
                 }
               }
+              var stored = false;
               try {
-                final saved = await container
-                    .read(adminRepoProvider)
-                    .saveInvoice(doc, existingId: savedId);
+                final repo = container.read(adminRepoProvider);
+                final saved = received == null
+                    ? await repo.saveInvoice(doc,
+                        existingId: savedId,
+                        paidWhenOpened: existing?.paidPkr,
+                        opened: existing)
+                    : await repo.saveInvoiceWithMoney(doc,
+                        money: received,
+                        answer: answer!,
+                        paidWhenOpened: existing?.paidPkr,
+                        opened: existing);
                 savedId = saved.id;
+                stored = true;
                 // Travellers chosen from the register post to the
                 // agent/customer account now: status and link only,
                 // no money. A failure is said out loud; the invoice
@@ -4201,12 +4577,10 @@ Future<void> showInvoiceEditor(
                     pickedTravellers.clear();
                   } catch (e) {
                     if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                          backgroundColor: cc.error,
-                          duration: const Duration(seconds: 10),
-                          content: Text('Invoice saved, but the '
-                              'travellers did not post to the account: '
-                              '$e')));
+                      ScaffoldMessenger.of(context).showSnackBar(failureBar(
+                          'Invoice saved, but the travellers did not post '
+                          'to the account: $e',
+                          duration: const Duration(seconds: 10)));
                     }
                   }
                 }
@@ -4236,20 +4610,16 @@ Future<void> showInvoiceEditor(
                     );
                     lineCosts.clear();
                     if (posted.isNotEmpty && context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                          backgroundColor: cc.success,
-                          content: Text('Vendor bill '
-                              '${posted.join(', ')} posted to the '
-                              'vendor ledger.')));
+                      ScaffoldMessenger.of(context).showSnackBar(successBar(
+                          'Vendor bill ${posted.join(', ')} posted to the '
+                          'vendor ledger.'));
                     }
                   } catch (e) {
                     if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                          backgroundColor: cc.error,
-                          duration: const Duration(seconds: 10),
-                          content: Text('Invoice saved, but the vendor '
-                              'cost did not post: $e Post it from '
-                              'Costs and vendors.')));
+                      ScaffoldMessenger.of(context).showSnackBar(failureBar(
+                          'Invoice saved, but the vendor cost did not post: '
+                          '$e Post it from Costs and vendors.',
+                          duration: const Duration(seconds: 10)));
                     }
                   }
                 }
@@ -4260,33 +4630,43 @@ Future<void> showInvoiceEditor(
                         (existing?.travel.isNotEmpty ?? false))) {
                   final why = await syncInvoiceTravel(saved.id);
                   if (why != null && context.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                        backgroundColor: cc.error,
-                        content: Text('Invoice saved, but the travel '
-                            'details did not reach the voucher: $why')));
+                    ScaffoldMessenger.of(context).showSnackBar(failureBar(
+                        'Invoice saved, but the travel details did not reach '
+                        'the voucher: $why'));
                   }
                 }
                 if (onSaved != null) await onSaved(doc);
                 if (!context.mounted) return;
                 Navigator.pop(context);
-                ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                  backgroundColor: saved.ledgerPosted
-                      ? cc.success
-                      : cc.error,
-                  duration: Duration(
-                      seconds: saved.ledgerPosted && !offlineNumber ? 3 : 10),
-                  content: Text('${saved.ledgerPosted ? 'Invoice $docNumber saved and posted to the '
-                          'ledger.' : 'Invoice $docNumber SAVED, but NOT posted to '
+                // Posted, with something about its advance to be read.
+                final note = saved.ledgerPosted && saved.reason.isNotEmpty;
+                final plain = saved.ledgerPosted && !note;
+                // Green or red, with letters that read on it at night too.
+                ScaffoldMessenger.of(context).showSnackBar(
+                    (plain ? successBar : failureBar)(
+                  '${saved.ledgerPosted ? 'Invoice $docNumber saved and posted to the '
+                          'ledger.${note ? ' ${saved.reason}' : ''}' : 'Invoice $docNumber SAVED, but NOT posted to '
                           'the ledger. ${saved.reason}'}'
+                      '${received == null ? '' : ' ${received.done(answer!)}'}'
                       '${offlineNumber ? ' The server did not answer, so '
                           'this invoice has a time-stamped number instead '
-                          'of the running daily number.' : ''}'),
+                          'of the running daily number.' : ''}',
+                  duration:
+                      Duration(seconds: plain && !offlineNumber ? 3 : 10),
                 ));
               } catch (e) {
                 // The document itself did not save. Re-arm the button —
                 // and say so, rather than leaving the operator to guess
                 // from a button that quietly became pressable again.
-                setLocal(() => saving = false);
+                // A refusal in words is told in its words; a denial and
+                // a lost connection in plain words, not the database's.
+                final why = failureText(e);
+                setLocal(() {
+                  saving = false;
+                  showFormError(why.startsWith('Nothing was saved')
+                      ? why
+                      : 'Invoice not saved: $why');
+                });
                 if (existing == null && rowIds.isNotEmpty) {
                   // Nothing was saved: the travellers go back.
                   unawaited(linkInvoiceTravellers(
@@ -4295,11 +4675,24 @@ Future<void> showInvoiceEditor(
                           partyType: doc.partyType)
                       .catchError((_) {}));
                 }
-                if (!context.mounted) return;
-                ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                  backgroundColor: cc.error,
-                  content: Text('Invoice not saved: $e'),
-                ));
+                if (existing != null && !stored && (rowIds.isNotEmpty || hadRows)) {
+                  // The invoice is as it was, so its travellers are too.
+                  unawaited(linkInvoiceTravellers(
+                      number: docNumber,
+                      ids: [
+                        for (final i in existing.items)
+                          if (i.rowId.isNotEmpty) i.rowId,
+                      ],
+                      partyType: existing.partyType,
+                      agentId: existing.agentId,
+                      agentName: existing.customerName,
+                      customerName: existing.customerName,
+                      service: serviceCategoryLabel(existing.dept),
+                      amounts: {
+                        for (final i in existing.items)
+                          if (i.rowId.isNotEmpty) i.rowId: i.totalPkr,
+                      }).catchError((_) {}));
+                }
               }
             },
             child: Tooltip(
@@ -4478,6 +4871,7 @@ Future<List<({String name, String passport})>?> askTypedTravellers(
   final box = TextEditingController();
   return showDialog<List<({String name, String passport})>>(
     context: context,
+    barrierDismissible: false,
     builder: (context) => StatefulBuilder(
       builder: (context, setLocal) {
         final n = parseTypedTravellers(box.text).length;

@@ -39,6 +39,8 @@ class CompressedUpload {
 ///
 /// * PDFs are never touched (a receipt PDF is already compressed).
 /// * Files already under 800 KB are left alone — nothing to gain.
+///   With a [limit] that figure counts instead: the quality goes down
+///   step by step, then the size, until the picture fits it.
 /// * An undecodable image (corrupt or truncated bytes) is returned
 ///   as-is, so a bad pick fails at the endpoint's validation, not here.
 /// * When the JPEG re-encode comes out larger than the original
@@ -52,11 +54,12 @@ CompressedUpload compressForUpload({
   required Uint8List bytes,
   required String mime,
   required String name,
+  int? limit,
 }) {
   CompressedUpload asIs() =>
       CompressedUpload(bytes: bytes, mime: mime, name: name);
   if (mime == 'application/pdf') return asIs();
-  if (bytes.lengthInBytes <= 800 * 1024) return asIs();
+  if (bytes.lengthInBytes <= (limit ?? 800 * 1024)) return asIs();
   final decoded = img.decodeImage(bytes);
   if (decoded == null) return asIs();
   var resized = decoded;
@@ -65,7 +68,17 @@ CompressedUpload compressForUpload({
         ? img.copyResize(decoded, width: 1600)
         : img.copyResize(decoded, height: 1600);
   }
-  final encoded = img.encodeJpg(resized, quality: 80);
+  var encoded = img.encodeJpg(resized, quality: 80);
+  if (limit != null) {
+    for (var q = 65; encoded.lengthInBytes > limit && q >= 35; q -= 15) {
+      encoded = img.encodeJpg(resized, quality: q);
+    }
+    // A photo full of fine detail does not fit by its quality alone.
+    while (encoded.lengthInBytes > limit && resized.width > 800) {
+      resized = img.copyResize(resized, width: resized.width * 3 ~/ 4);
+      encoded = img.encodeJpg(resized, quality: 50);
+    }
+  }
   if (encoded.lengthInBytes >= bytes.lengthInBytes) return asIs();
   final base = name.contains('.')
       ? name.substring(0, name.lastIndexOf('.'))

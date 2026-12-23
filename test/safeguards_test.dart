@@ -61,6 +61,9 @@ void main() {
   test('WhatsApp numbers and links', () {
     expect(whatsappNumber('0300-1234567'), '923001234567');
     expect(whatsappNumber('+92 300 1234567'), '923001234567');
+    // Typed without its 0 (audit 29, SALES-E11).
+    expect(whatsappNumber('300 1234567'), '923001234567');
+    expect(whatsappNumber('0092 300 1234567'), '923001234567');
     expect(whatsappNumber('12'), '');
     expect(whatsappLink('0300-1234567', 'Hi & bye'),
         'https://wa.me/923001234567?text=Hi%20%26%20bye');
@@ -225,6 +228,45 @@ void main() {
               loadBackups: () async => throw StateError('asked')));
       expect(find.text('Automatic daily backup'), findsNothing);
       expect(find.byKey(const ValueKey('books-closed')), findsOneWidget);
+    });
+  });
+
+  // Release 23 review, minor 6: the question before a month is closed
+  // was held by no test.
+  group('closing a month', () {
+    final now = DateTime.now();
+    final month = monthName(monthKey(DateTime(now.year, now.month, 0)));
+
+    testWidgets('asks first, in plain words, and Cancel closes nothing',
+        (t) async {
+      var loaded = 0;
+      await _open(
+          t,
+          (c) => showBooks(c, load: () async {
+                loaded++;
+                return const Books(isAccounts: true);
+              }));
+      expect(find.byKey(const ValueKey('books-close')), findsOneWidget);
+      await t.tap(find.byKey(const ValueKey('books-close')));
+      await t.pumpAndSettle();
+      expect(find.text('Close $month?'), findsOneWidget);
+      expect(
+          find.text('No voucher dated in it or before can be added, changed '
+              'or voided afterwards. Only the CEO can open it again, with a '
+              'reason.'),
+          findsOneWidget);
+      // The question's own button, over the window's.
+      expect(
+          find.descendant(
+              of: find.byType(AlertDialog).last,
+              matching: find.widgetWithText(FilledButton, 'Close $month')),
+          findsOneWidget);
+      await t.tap(find.widgetWithText(TextButton, 'Cancel'));
+      await t.pumpAndSettle();
+      expect(find.text('Close $month?'), findsNothing);
+      expect(find.text('$month is closed.'), findsNothing);
+      expect(find.text('Books and safeguards'), findsOneWidget);
+      expect(loaded, 1, reason: 'nothing was done, so nothing was reloaded');
     });
   });
 }

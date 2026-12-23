@@ -44,7 +44,12 @@ class AutosavedQuotationDraft {
     required this.draft,
     required this.step,
     required this.savedAt,
+    this.id = '',
   });
+
+  /// Which of the person's unfinished quotations this is; '' is the one
+  /// slot there was until 22 December.
+  final String id;
 
   final QuotationDraft draft;
 
@@ -67,17 +72,43 @@ class QuotationDraftStore {
   final String? Function(String key) _read;
   final void Function(String key, String value) _write;
 
-  static String _key(String viewerName) =>
-      'mf.quotation.autosave.${viewerName.trim().toLowerCase()}';
+  static String _key(String viewerName, [String id = '']) =>
+      'mf.quotation.autosave.${viewerName.trim().toLowerCase()}'
+      '${id.isEmpty ? '' : '.$id'}';
+
+  /// The unfinished quotations kept for [viewerName].
+  List<String> _ids(String viewerName) {
+    try {
+      final raw = _read('${_key(viewerName)}.ids') ?? '';
+      return [
+        '',
+        if (raw.isNotEmpty) ...(jsonDecode(raw) as List).cast<String>(),
+      ];
+    } catch (_) {
+      return const [''];
+    }
+  }
+
+  void _writeIds(String viewerName, List<String> ids) => _write(
+      '${_key(viewerName)}.ids',
+      jsonEncode([for (final i in ids) if (i.isNotEmpty) i]));
+
+  /// Every unfinished quotation of [viewerName], the newest first.
+  List<AutosavedQuotationDraft> loadAll(String viewerName) => [
+        for (final id in _ids(viewerName)) ?_load(viewerName, id),
+      ]..sort((a, b) => b.savedAt.compareTo(a.savedAt));
 
   /// Persists [draft] for [viewerName]. Returns false when storage is
   /// unavailable (blocked site data) — the builder keeps working and
   /// simply shows no autosaved indicator.
-  bool save(String viewerName, QuotationDraft draft, {required int step, DateTime? now}) {
+  bool save(String viewerName, QuotationDraft draft,
+      {required int step, DateTime? now, String id = ''}) {
     try {
       final h = draft.header;
+      final ids = _ids(viewerName);
+      if (!ids.contains(id)) _writeIds(viewerName, [...ids, id]);
       _write(
-        _key(viewerName),
+        _key(viewerName, id),
         jsonEncode({
           'v': 1,
           'savedAt': (now ?? DateTime.now()).toIso8601String(),
@@ -103,9 +134,12 @@ class QuotationDraftStore {
   /// The autosaved draft for [viewerName], or null when there is none
   /// (or it cannot be parsed — a corrupt slot reads as no slot, never
   /// as a crash).
-  AutosavedQuotationDraft? load(String viewerName) {
+  AutosavedQuotationDraft? load(String viewerName) =>
+      loadAll(viewerName).firstOrNull;
+
+  AutosavedQuotationDraft? _load(String viewerName, String id) {
     try {
-      final raw = _read(_key(viewerName));
+      final raw = _read(_key(viewerName, id));
       if (raw == null || raw.isEmpty) return null;
       final env = jsonDecode(raw);
       if (env is! Map<String, dynamic>) return null;
@@ -155,7 +189,8 @@ class QuotationDraftStore {
       final savedAt = DateTime.tryParse('${env['savedAt'] ?? ''}');
       if (savedAt == null) return null;
       final step = env['step'] is int ? env['step'] as int : 0;
-      return AutosavedQuotationDraft(draft: draft, step: step, savedAt: savedAt);
+      return AutosavedQuotationDraft(
+          draft: draft, step: step, savedAt: savedAt, id: id);
     } catch (_) {
       return null;
     }
@@ -164,9 +199,12 @@ class QuotationDraftStore {
   /// Drops the slot (draft saved for real, or user discarded it).
   /// Writing an empty string is the seam's delete: [load] treats
   /// empty as absent.
-  void clear(String viewerName) {
+  void clear(String viewerName, {String id = ''}) {
     try {
-      _write(_key(viewerName), '');
+      _write(_key(viewerName, id), '');
+      if (id.isNotEmpty) {
+        _writeIds(viewerName, _ids(viewerName)..remove(id));
+      }
     } catch (e) {
       // Best-effort by design (blocked site data must never take
       // the builder down), but no longer invisible: a slot that

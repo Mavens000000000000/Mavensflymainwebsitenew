@@ -1,9 +1,14 @@
+import 'dart:typed_data';
+
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
 import '../app_messenger.dart';
+import 'csv_download_stub.dart'
+    if (dart.library.js_interop) 'csv_download_web.dart';
 import 'file_ready_sheet.dart';
 import 'pdf_branding.dart';
+import 'pdf_columns.dart';
 import 'pdf_deliver.dart';
 import 'xlsx.dart';
 
@@ -54,30 +59,48 @@ Future<void> exportSheet(
   showRootSnack('Preparing the spreadsheet…',
       duration: const Duration(seconds: 20));
   try {
-    await exportXlsx(
-      base,
-      XlsxSheet(
+    // Building the file and handing it to the browser are two steps that
+    // fail for different reasons, so each has its own words (the
+    // deliverPdf pattern): a download that could not start is never
+    // blamed on the build. Plain words only, no raw exception text for
+    // the operator. Both rethrow after the message, so a caller that
+    // awaits — AppTable shows its own "Download started" line only on
+    // success — never claims a failed export worked.
+    final Uint8List bytes;
+    try {
+      bytes = buildXlsx(XlsxSheet(
         name: safeSheetName(sheetName ?? _sheetNameFrom(base)),
         title: title ?? '',
         headers: headers,
         rows: rows,
         types: types ?? inferTypes(headers, rows),
-      ),
-    );
-  } catch (_) {
-    // Plain words only — no raw exception text for the operator.
-    // Rethrown after the message (the deliverPdf pattern) so a caller
-    // that awaits — AppTable shows its own "Exported N rows" only on
-    // success — never claims a failed export worked.
-    showRootSnack('Could not build the spreadsheet. Please try again.',
-        error: true);
-    rethrow;
+      ));
+    } catch (_) {
+      showRootSnack('Could not build the spreadsheet. Please try again.',
+          error: true);
+      rethrow;
+    }
+    try {
+      await downloadBytesFile(name, bytes, _xlsxMime);
+    } catch (_) {
+      showRootSnack('Could not start the download of $name. Try again.',
+          error: true);
+      rethrow;
+    }
   } finally {
     _sheetInFlight = false;
   }
-  // On an iPhone the file waits in the "Your file is ready" sheet.
-  if (!savesThroughSheet) showRootSnack('Saved $name to your downloads.');
+  // On an iPhone the file waits in the "Your file is ready" sheet. On a
+  // computer the page cannot see whether the browser finishes the
+  // download, so it says only what is true.
+  if (!savesThroughSheet) {
+    showRootSnack("Download started: $name. Your browser's downloads list "
+        'shows when it is complete.');
+  }
 }
+
+const String _xlsxMime =
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
 /// `mavensfly-leads-2026-08-24` → `Leads`. A tab called
 /// `mavensfly-leads-2026-08-24` is 26 characters of noise on a tab that
@@ -101,7 +124,11 @@ Future<void> exportPdf(
     bool signature = false,
     Map<String, dynamic>? docSettings}) async {
   docSettings ??= await mfDocSettings();
-  final doc = pw.Document(theme: await mfDocTheme());
+  final theme = await mfDocTheme();
+  final doc = pw.Document(theme: theme);
+  final columns = pdfColumns(headers, rows,
+      page: PdfPageFormat.a4.landscape.width - 56,
+      wide: paperLetters(doc, theme));
   final logo = await mfLogoImage();
   final now = DateTime.now();
   final refNo = 'MF-RPT-${now.year % 100}'
@@ -138,18 +165,30 @@ Future<void> exportPdf(
         pw.TableHelper.fromTextArray(
           headers: headers,
           data: rows,
+          columnWidths: {
+            for (final (i, w) in columns.widths.indexed)
+              i: pw.FixedColumnWidth(w),
+          },
+          cellAlignments: {
+            for (final i in columns.figures) i: pw.Alignment.topRight,
+          },
+          headerAlignments: {
+            for (final i in columns.figures) i: pw.Alignment.centerRight,
+          },
           headerStyle: pw.TextStyle(
-              color: mfNavy, fontSize: 9, fontWeight: pw.FontWeight.bold),
+              color: mfNavy,
+              fontSize: 9 * columns.scale,
+              fontWeight: pw.FontWeight.bold),
           headerDecoration: const pw.BoxDecoration(
             color: PdfColor.fromInt(0xFFE8F2FC),
             border: pw.Border(
                 bottom: pw.BorderSide(color: mfAccent, width: 0.8)),
           ),
-          cellStyle: const pw.TextStyle(fontSize: 8.5),
+          cellStyle: pw.TextStyle(fontSize: 8.5 * columns.scale),
           oddRowDecoration: const pw.BoxDecoration(color: mfPaper),
           border: null,
-          cellPadding:
-              const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+          cellPadding: pw.EdgeInsets.symmetric(
+              horizontal: 6 * columns.scale, vertical: 4),
         ),
         if (signature) ...[
           pw.SizedBox(height: 34),

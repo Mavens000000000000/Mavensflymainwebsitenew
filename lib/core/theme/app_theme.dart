@@ -188,6 +188,10 @@ abstract final class AppTheme {
       // rows it acts on.
       filledButtonTheme: FilledButtonThemeData(
         style: base.filledButtonTheme.style!.copyWith(
+          backgroundColor: _whenOff(
+              AppColors.line, base.filledButtonTheme.style!.backgroundColor),
+          foregroundColor: _whenOff(AppColors.textTertiary,
+              base.filledButtonTheme.style!.foregroundColor),
           padding: const WidgetStatePropertyAll(
             EdgeInsets.symmetric(horizontal: AppSpace.md, vertical: 10),
           ),
@@ -213,6 +217,8 @@ abstract final class AppTheme {
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: base.outlinedButtonTheme.style!.copyWith(
+          foregroundColor: _whenOff(AppColors.textTertiary,
+              base.outlinedButtonTheme.style!.foregroundColor),
           padding: const WidgetStatePropertyAll(
             EdgeInsets.symmetric(horizontal: AppSpace.md, vertical: 10),
           ),
@@ -224,15 +230,23 @@ abstract final class AppTheme {
               // Focus outranks hover: a pointer resting on one button
               // while the keyboard is on another must not hide where
               // Enter goes.
-              color: states.contains(WidgetState.focused)
-                  ? AppColors.ink800
-                  : states.contains(WidgetState.hovered)
-                      ? AppColors.gold600
-                      : AppColors.lineStrong,
+              color: states.contains(WidgetState.disabled)
+                  ? AppColors.line
+                  : states.contains(WidgetState.focused)
+                      ? AppColors.ink800
+                      : states.contains(WidgetState.hovered)
+                          ? AppColors.gold600
+                          : AppColors.lineStrong,
               width: states.contains(WidgetState.focused) ? 2 : 1.2,
             ),
           ),
           animationDuration: AppMotion.uiFast,
+        ),
+      ),
+      textButtonTheme: TextButtonThemeData(
+        style: base.textButtonTheme.style!.copyWith(
+          foregroundColor: _whenOff(AppColors.textTertiary,
+              base.textButtonTheme.style!.foregroundColor),
         ),
       ),
 
@@ -359,6 +373,17 @@ abstract final class AppTheme {
       textTheme: base.textTheme.copyWith(headlineMedium: AppType.h2Page()),
     );
   }
+
+  /// ── A SWITCHED-OFF BUTTON MUST LOOK SWITCHED OFF ────────────────
+  ///
+  /// The site's button styles answer to 'hovered' only, so a button that
+  /// could not be used stood there in full navy: pressed, nothing
+  /// happened and nothing was said. [off] is its colour then; [on] stays
+  /// the answer in every other state.
+  static WidgetStateProperty<Color?> _whenOff(
+          Color off, WidgetStateProperty<Color?>? on) =>
+      WidgetStateProperty.resolveWith((states) =>
+          states.contains(WidgetState.disabled) ? off : on?.resolve(states));
 
   static OutlineInputBorder _consoleField(Color c, {double width = 1}) =>
       OutlineInputBorder(

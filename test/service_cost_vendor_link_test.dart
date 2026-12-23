@@ -63,18 +63,19 @@ class _Writer implements InvoiceCostWriter {
 }
 
 Widget _app(
-        Future<void> Function(BuildContext) open) =>
+        Future<void> Function(BuildContext) open,
+        {List<VendorName> vendors = const [
+          (
+            id: 'VE-kashif',
+            name: 'kashif MTTL',
+            code: 'VN-8',
+            city: '',
+            services: ['visas']
+          ),
+        ]}) =>
     ProviderScope(
       overrides: [
-        vendorNamesProvider.overrideWith((ref) async => const <VendorName>[
-              (
-                id: 'VE-kashif',
-                name: 'kashif MTTL',
-                code: 'VN-8',
-                city: '',
-                services: ['visas']
-              ),
-            ]),
+        vendorNamesProvider.overrideWith((ref) async => vendors),
         vendorCanAddProvider.overrideWith((ref) async => true),
       ],
       child: RepaintBoundary(
@@ -192,6 +193,56 @@ void main() {
     expect(made!.cost!.persons, 3);
     expect(made!.cost!.perPersonFx, 470);
     expect(made!.cost!.perPersonPkr, 36190);
+    expect(t.takeException(), isNull);
+  });
+
+  // A transport vendor nobody marked for transport in the Vendor Master:
+  // the save was refused with "Choose the vendor from the list", a list
+  // it was not in.
+  testWidgets('a vendor not marked for the service can carry its cost',
+      (t) async {
+    t.view.physicalSize = const Size(1100, 1500);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    ({List<InvoiceItem> lines, ServiceCostLink? cost, List<ListedTraveller> travellers})? made;
+    await t.pumpWidget(_app(
+        (ctx) async => made = await showInvoiceServiceFormWithCost(
+            ctx, InvoiceService.transport,
+            costing: true, vendorLink: true),
+        vendors: const [
+          (
+            id: 'VE-H',
+            name: 'Sample Hotels',
+            code: 'VN-1',
+            city: '',
+            services: ['hotels']
+          ),
+          (
+            id: 'VE-T',
+            name: 'Sample Coaches',
+            code: 'VN-2',
+            city: '',
+            services: []
+          ),
+        ]));
+    await t.tap(find.text('open'));
+    await t.pumpAndSettle();
+    await t.enterText(find.byKey(const ValueKey('svc-route')), 'Jeddah - Makkah');
+    await t.enterText(find.byKey(const ValueKey('svc-vehicles')), '1');
+    await t.enterText(
+        find.byKey(const ValueKey('vendor-field')), 'Sample Coaches');
+    await t.pumpAndSettle();
+    await t.enterText(find.byKey(const ValueKey('svc-pCost')), '300');
+    await t.enterText(find.byKey(const ValueKey('svc-pRate')), '77');
+    await t.pumpAndSettle();
+    await t.ensureVisible(find.byKey(const ValueKey('svc-pricing-apply')));
+    await t.tap(find.byKey(const ValueKey('svc-pricing-apply')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const ValueKey('svc-add')));
+    await t.pumpAndSettle();
+    expect(find.textContaining('Choose the vendor from the list'), findsNothing);
+    expect(made?.cost?.vendorId, 'VE-T');
+    expect(made?.cost?.amountPkr, 23100);
     expect(t.takeException(), isNull);
   });
 

@@ -4,6 +4,7 @@
 library;
 
 import '../../data/booking_costs.dart';
+import '../../data/cost_steps.dart';
 import '../../data/models/booking_crm.dart';
 import 'booking_cost_providers.dart';
 import 'booking_providers.dart';
@@ -40,15 +41,26 @@ import '../../data/models/cms_models.dart';
 import '../../data/models/finance_models.dart';
 import '../../data/models/permissions.dart';
 import '../../data/rate_table_repo.dart';
+import '../../data/safeguards_api.dart'
+    show Books, fetchBooks, monthKey, monthName;
 import 'admin_finance.dart' show showPartyDialog;
 import 'admin_providers.dart';
 import 'cost_entry_steps.dart';
+import 'cost_register.dart'
+    show
+        costLockFor,
+        entriesUnreadWords,
+        groupRefusedWords,
+        invoiceDeptOf,
+        ledgerRefusedWords;
 import 'widgets/fx_convert.dart';
 import 'widgets/hotel_basis_buttons.dart';
 import 'invoice_posting_queue.dart' show canPostLedger;
 import 'widgets/admin_ui.dart';
 import 'widgets/console_components.dart';
 import 'widgets/search_picker.dart';
+import '../../data/invoice_days.dart';
+import 'widgets/invoice_days_tag.dart';
 
 /// Who may allocate costs: a login that can post to the ledger and has
 /// been given costing (the CEO always).
@@ -62,41 +74,235 @@ bool canAllocateCosts(StaffMember? me) =>
 class CostPostRefused implements Exception {
   const CostPostRefused(this.message);
   final String message;
+
+  @override
+  String toString() => message;
 }
+
+/// True when [e] is an answer: the ledger did not take the entry. Any other
+/// error may be the loss of the answer alone, with the entry written.
+bool isCostPostRefusal(Object e) =>
+    e is CostPostRefused ||
+    e is FirebaseException && e.code == 'permission-denied';
 
 abstract interface class InvoiceCostWriter {
   /// Posts [txn] once. Refused when its reference is already in the
-  /// ledger.
+  /// ledger, or when it cancels a bill that has been voided or cancelled
+  /// already. A [CorrectedCost] also takes the bill it replaces out: both
+  /// entries are written, or neither. What an approver posts settles the
+  /// earlier costs of the service whose cancelling entry still waits; when
+  /// one of them cannot be approved any more (its month is closed, the
+  /// invoice has moved to another department, the entry was voided), the
+  /// refusal says so and nothing is written.
   Future<void> post(FinTxn txn, {required String logAs});
 }
 
-class FirestoreInvoiceCostWriter implements InvoiceCostWriter {
-  FirestoreInvoiceCostWriter(this._db, this._me);
+/// A writer that can read an invoice's cost entries afresh from its own
+/// store, past the list behind the window (which may lag behind another
+/// desk's write while a question was open). Null means the store did not
+/// answer: the window then writes nothing and says so. A writer without a
+/// store of its own (the tests' fakes) has nothing fresher than the list.
+abstract interface class CostEntriesReader {
+  Future<List<FinTxn>?> currentCostEntries(
+      String invoiceNumber, List<FinTxn> list);
+}
+
+class FirestoreInvoiceCostWriter
+    implements InvoiceCostWriter, CostEntriesReader {
+  FirestoreInvoiceCostWriter(this._db, this._me, {required this.ledger});
   final FirebaseFirestore _db;
   final StaffMember? _me;
+
+  /// The list behind the windows. It says which entries belong to a cost;
+  /// how they stand is read from the database. A writer given no list
+  /// (`() => const []`) settles no earlier cost.
+  final List<FinTxn> Function() ledger;
+
+  @override
+  Future<List<FinTxn>?> currentCostEntries(
+      String invoiceNumber, List<FinTxn> list) async {
+    final from = '$invoiceNumber-COST-';
+    try {
+      final got = await _db
+          .collection('finTxns')
+          .where('refNo', isGreaterThanOrEqualTo: from)
+          .where('refNo', isLessThan: '$from\uf8ff')
+          .get();
+      return [
+        for (final x in list)
+          if (!x.refNo.startsWith(from)) x,
+        for (final d in got.docs) FinTxn.fromMap(d.id, d.data()),
+      ];
+    } catch (_) {
+      return null;
+    }
+  }
 
   @override
   Future<void> post(FinTxn txn, {required String logAs}) async {
     await seedDefaultAccounts();
-    final ref = _db.collection('finTxns').doc(costDocId(txn.refNo));
+    final entries = [
+      if (txn is CorrectedCost)
+        (txn.reversal, 'Cost ${txn.replaces.refNo} reversed to correct it'),
+      (txn, logAs),
+    ];
+    final txns = _db.collection('finTxns');
+    final refs = [
+      for (final (entry, _) in entries) txns.doc(costDocId(entry.refNo)),
+    ];
+    // What an approver posts settles the whole cost. An earlier bill of it
+    // whose reversal still waits was counted beside the new one.
+    final approves = txn is CostReversal ? txn.byApprover : txn.approved;
+    final earlier =
+        approves ? settledWith(txn, ledger()) : const <CostEntries>[];
     final refused = await _db.runTransaction<String?>((tx) async {
-      if ((await tx.get(ref)).exists) {
-        return '${txn.refNo} is already in the ledger. Nothing was posted '
-            'again.';
+      final there = [for (final ref in refs) (await tx.get(ref)).data()];
+      // When the answer to a try is lost the Firestore client tries again
+      // by itself, and so may the clerk: what stands under the number is
+      // then this very entry, posted. The new bill of a correction tells
+      // for its reversal, for the two are only written together.
+      if (there.every((found) => found != null) &&
+          sameCostEntry(FinTxn.fromMap('', there.last!), txn)) {
+        return null;
       }
-      tx.set(ref, {
-        ...txn.toMap()..['attachmentData'] = null,
-        'createdAt': DateTime.now().toUtc().toIso8601String(),
-      });
-      tx.set(
-        _db.collection('activity').doc(),
-        ActivityEntry(
-          byEmail: _me?.email ?? '',
-          dept: _me?.department.id ?? '',
-          action: 'finance',
-          summary: logAs,
-        ).toMap(),
-      );
+      for (final (i, found) in there.indexed) {
+        if (found == null) continue;
+        final entry = entries[i].$1;
+        if (entry is! CostReversal) {
+          return '${entry.refNo} is already in the ledger. Nothing was '
+              'posted again.';
+        }
+        // The entry that cancels the bill is in the ledger already. When
+        // the bill is voided too, the cost is out: nothing is to be
+        // un-voided for it.
+        final FinTxn(:id, :refNo) = entry.bill;
+        final bill = await tx.get(txns.doc(id.isEmpty ? costDocId(refNo) : id));
+        if (!bill.exists) {
+          return '$refNo is not in the ledger any more. Nothing was changed.';
+        }
+        if (bill.data()!['voided'] == true) {
+          return '$refNo was voided meanwhile. Nothing was changed.';
+        }
+        return found['voided'] == true
+            ? '$refNo was cancelled before, and ${entry.refNo}, which did '
+                'that, was voided since. Un-void ${entry.refNo} in Vouchers '
+                'to cancel the cost again. Nothing was changed.'
+            : '$refNo was changed or cancelled meanwhile (${entry.refNo} '
+                'is already in the ledger). Nothing was changed.';
+      }
+      final settled = <DocumentReference<Map<String, dynamic>>, String>{};
+      // Approves what waits of [docs]: all of it, or nothing when the rules
+      // would refuse a part, for its month is closed. True when all counts.
+      Future<bool> settle(
+          List<DocumentSnapshot<Map<String, dynamic>>> docs) async {
+        final waiting = [
+          for (final d in docs)
+            if (d.data()!['approved'] == false) d,
+        ];
+        if (waiting.isEmpty) return true;
+        final books = await tx.get(_db.collection('settings').doc('books'));
+        final open = '${books.data()?['closedUntilIso'] ?? ''}';
+        if (waiting.any((d) => '${d.data()!['date']}'.compareTo(open) < 0)) {
+          return false;
+        }
+        for (final d in waiting) {
+          settled[d.reference] = '${d.data()!['refNo']}';
+        }
+        return true;
+      }
+
+      // The bill as it is now, not as the list showed it. Voided meanwhile
+      // it is out already: taken back as well, it left the vendor at minus
+      // its sum. One that waits is approved with its reversal, so that no
+      // desk with an older list can approve the one without the other.
+      final approved = <int, bool>{};
+      for (final (i, (entry, _)) in entries.indexed) {
+        if (entry is! CostReversal) continue;
+        final FinTxn(:id, :refNo) = entry.bill;
+        final bill =
+            await tx.get(txns.doc(id.isEmpty ? costDocId(refNo) : id));
+        if (!bill.exists) {
+          return '$refNo is not in the ledger any more. Nothing was changed.';
+        }
+        if (bill.data()!['voided'] == true) {
+          return '$refNo was voided meanwhile. Nothing was changed.';
+        }
+        if (money2(bill.data()!['amountPkr'] as num) !=
+                money2(entry.amountPkr) ||
+            bill.data()!['partyId'] != entry.partyId) {
+          return '$refNo was changed in the ledger meanwhile: it is '
+              '${moneyPkr(bill.data()!['amountPkr'] as num)} now. Nothing '
+              'was changed.';
+        }
+        approved[i] = entry.byApprover && await settle([bill]);
+      }
+      // The earlier costs as they stand now, not as the list showed them.
+      for (final cost in earlier) {
+        final docs = [
+          await tx.get(txns.doc(cost.bill.id)),
+          await tx.get(txns.doc(cost.back!.id)),
+        ];
+        final [was, out] = [for (final d in docs) d.data()];
+        // The bill is gone from under it: nothing of that cost is owed.
+        if (was == null || was['voided'] == true) continue;
+        final bill = FinTxn.fromMap(cost.bill.id, was);
+        if (out == null || out['voided'] == true) {
+          // The entry that cancelled it is gone: the cost stands again, and
+          // would be owed beside this one.
+          if (!bill.approved) continue;
+          return '${cost.back!.refNo}, which cancelled ${bill.refNo}, was '
+              'voided meanwhile, so ${bill.refNo}, '
+              '${moneyPkr(bill.amountPkr)}, stands again. Nothing was '
+              'changed. Look at the costs again.';
+        }
+        final back = FinTxn.fromMap(cost.back!.id, out);
+        // Approved along, the two must cancel out: one of them may have
+        // been edited alone since.
+        if (!bill.approved || !back.approved) {
+          final unequal = unequalWords(CostEntries(bill, back));
+          if (unequal != null) return unequal;
+        }
+        // The rules take no change of an entry of another department than
+        // the invoice's, nor of one dated in a closed month. What waits of
+        // the pair is approved along when they allow it.
+        final moved = bill.dept != txn.dept || back.dept != txn.dept;
+        if (!moved && await settle(docs)) continue;
+        // Nothing of the pair waits any more, or both halves wait: either
+        // way it is left as it is, for it counts nowhere.
+        if (back.approved || !bill.approved) continue;
+        // The bill counts and cannot be cancelled now: the new cost would be
+        // owed beside it.
+        return cannotApproveWords(
+            back, moved ? CostLocked.otherDepartment : CostLocked.closedMonth,
+            cancels: bill);
+      }
+      void note(String summary) => tx.set(
+            _db.collection('activity').doc(),
+            ActivityEntry(
+              byEmail: _me?.email ?? '',
+              dept: _me?.department.id ?? '',
+              action: 'finance',
+              summary: summary,
+            ).toMap(),
+          );
+      for (final ref in settled.keys) {
+        tx.update(ref, {'approved': true});
+      }
+      if (settled.isNotEmpty) {
+        note('Approved with ${txn.refNo}: ${settled.values.join(', ')}');
+      }
+      for (final (i, (entry, log)) in entries.indexed) {
+        tx.set(refs[i], {
+          ...entry.toMap()..['attachmentData'] = null,
+          'approved': approved[i] ?? entry.approved,
+          // A bill always says what it replaces, '' when nothing: a bill
+          // without the key was written before this (FinTxn).
+          if (entry.voucher == VoucherType.bill)
+            'replacesRef': entry.replacesRef,
+          'createdAt': DateTime.now().toUtc().toIso8601String(),
+        });
+        note(log);
+      }
       return null;
     });
     if (refused != null) throw CostPostRefused(refused);
@@ -107,8 +313,62 @@ final invoiceCostWriterProvider = Provider<InvoiceCostWriter>(
   (ref) => FirestoreInvoiceCostWriter(
     FirebaseFirestore.instance,
     ref.watch(staffSelfProvider).value,
+    ledger: () => ref.read(finTxnsProvider).value ?? const [],
   ),
 );
+
+/// The costs of an invoice, by its number, that were sent without an
+/// answer, until the clerk knows what became of them. Kept while the
+/// console is open: the window may be closed before the ledger shows them.
+final unansweredCostsProvider =
+    Provider<Map<String, List<FinTxn>>>((ref) => {});
+
+/// Said once, before a cost is posted again: one of [unanswered], the costs
+/// of invoice [number] sent before without an answer, is in the ledger
+/// after all, or went in and was taken back or changed since. It is then
+/// taken off [unanswered]. Null when none is. With [quietWhenThere] a cost
+/// on a line that is in the ledger as sent is taken off without a word: a
+/// group post goes on with the lines still without a cost.
+String? costFoundSince(String number, List<FinTxn> unanswered,
+    List<FinTxn> txns, String Function(String vendorId) vendorNameOf,
+    {bool quietWhenThere = false}) {
+  bool isOneOf(List<FinTxn> bills, FinTxn entry, {bool orVoided = false}) =>
+      bills.any((b) =>
+          b.refNo == entry.refNo &&
+          sameCostEntry(b, entry, orVoided: orVoided));
+  final there = standingCostBills(txns)[number] ?? const <FinTxn>[];
+  final found = unanswered.where((b) => isOneOf(there, b)).firstOrNull;
+  if (found == null) {
+    // Another desk may have corrected it or taken it back since.
+    final out = [
+      for (final l in invoiceCostLines(number, txns))
+        if (l.reversed) l.bill
+    ];
+    final gone =
+        unanswered.where((b) => isOneOf(out, b, orVoided: true)).firstOrNull;
+    if (gone == null) return null;
+    unanswered.remove(gone);
+    return '${gone.refNo}, sent before without an answer, went into the '
+        'ledger and was cancelled or changed since. Nothing was posted now. '
+        'Look at the costs of this invoice, and press again only if this is '
+        'another cost.';
+  }
+  unanswered.remove(found);
+  // A group post goes on with the lines that are still without a cost; a
+  // cost on no line is named all the same, for the lines would not show it.
+  if (quietWhenThere && costLineIndexesOf(found.description).isNotEmpty) {
+    return null;
+  }
+  final to = vendorNameOf(found.partyId ?? '');
+  return '${found.refNo}, sent before without an answer, is in the ledger: '
+      '${moneyPkr(found.amountPkr)}${to.isEmpty ? '' : ' to $to'}. Nothing '
+      'was posted now. Press again only if this is another cost.';
+}
+
+/// Which months are closed, asked of the server before a cost is dated
+/// in an earlier month.
+final costBooksProvider =
+    Provider<Future<Books> Function()>((ref) => fetchBooks);
 
 /// Posts the vendor costs entered with the service lines while the
 /// invoice was being made (the COST AND MARGIN box's vendor), one
@@ -138,8 +398,8 @@ Future<List<String>> postServiceCostLinks({
     }
     // One costing per service line, wherever it was entered: a
     // standing bill for this line and service is EDITED (reversed
-    // and reposted at the new vendor/amount), never joined by a
-    // second bill. This is the duplicate the owner saw when the
+    // and reposted at the new vendor/amount, in one write), never
+    // joined by a second bill. This is the duplicate the owner saw when the
     // same service was costed on the invoice and again elsewhere.
     final standing = costingForLine(
       invoice,
@@ -149,21 +409,20 @@ Future<List<String>> postServiceCostLinks({
       vendorNameOf: (_) => '',
       personsOf: (_) => 0,
     );
-    if (standing != null) {
-      await writer.post(
-        buildCostReversal(standing.bill,
-            by: by, approved: approved, now: now ?? DateTime.now(),
-            reason: 'Costing changed on the invoice'),
-        logAs: 'Cost ${standing.bill.refNo} reversed: costing changed',
-      );
-    }
     final title = c.lineIndex < invoice.items.length
         ? invoice.items[c.lineIndex].title
         : '';
+    // A line whose removal still waits for an approver: the new cost takes
+    // that cost's place, and says so.
+    final gone = standing == null
+        ? costAwaitingRemovalOn(
+            invoice.number, c.lineIndex, link.service, existingTxns)
+        : null;
     final bill = buildCostBill(
       invoice: invoice,
       invoiceId: invoiceId,
       n: next++,
+      replacesRef: gone?.refNo ?? '',
       vendorId: link.vendorId,
       vendorName: link.vendorName,
       service: link.service,
@@ -198,7 +457,13 @@ Future<List<String>> postServiceCostLinks({
       fxAmount: link.fxAmount,
       fxRate: link.fxRate,
     );
-    await writer.post(bill,
+    await writer.post(
+        standing == null
+            ? bill
+            : CorrectedCost(bill,
+                replaces: standing.bill,
+                reason: 'Costing changed on the invoice',
+                now: now),
         logAs: 'Cost ${bill.refNo}: ${moneyPkr(bill.amountPkr)} to '
             '${link.vendorName}');
     posted.add(bill.refNo);
@@ -227,6 +492,7 @@ Future<void> showInvoiceCosts(
   CostPrefill? prefill,
 }) => showDialog<void>(
   context: context,
+  barrierDismissible: false,
   builder: (_) => InvoiceCostsDialog(invoice: invoice, prefill: prefill),
 );
 
@@ -241,9 +507,22 @@ class InvoiceCostsDialog extends ConsumerStatefulWidget {
 
 class _State extends ConsumerState<InvoiceCostsDialog> {
   String _vendorId = '';
-  late String _service = kCostServices.containsKey(widget.invoice.dept)
-      ? widget.invoice.dept
-      : '';
+  // The line's own service first (owner, 22 Dec): a Dubai-visa line
+  // on a ticketing-department invoice is a visa cost, never Air
+  // Ticket. The department is only the fallback for a line that
+  // names no service.
+  late String _service = _initialService();
+
+  String _initialService() {
+    for (var i = 0; i < widget.invoice.items.length; i++) {
+      final choices = costChoicesForLine(widget.invoice.items[i].title,
+          fallback: widget.invoice.dept);
+      if (choices.services.length == 1) return choices.services.single;
+    }
+    return kCostServices.containsKey(widget.invoice.dept)
+        ? widget.invoice.dept
+        : '';
+  }
   String _currency = 'PKR';
   final _amount = TextEditingController();
   final _rate = TextEditingController();
@@ -269,6 +548,13 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
     fallback: widget.invoice.dept,
   );
 
+  /// Whether the line's own words name its service or a package, rather
+  /// than the invoice's department standing in for them.
+  bool _namesItself(int i) {
+    final own = costChoicesForLine(widget.invoice.items[i].title);
+    return own.package || own.services.length == 1;
+  }
+
   /// The form is open: a service was chosen, or the invoice lists none.
   bool get _entering => _line != null || _other || widget.invoice.items.isEmpty;
 
@@ -276,19 +562,134 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
   /// the corrected one in its place.
   InvoiceCostLine? _editing;
 
+  /// The cost in the form, as often as it was sent and no answer came: it
+  /// may be in the ledger all the same. Each time it went out under the
+  /// next free number of the list, so no more than one of them got in.
+  final _sent = <FinTxn>[];
+
+  /// These, and those of a form or a window that was left since.
+  List<FinTxn> get _unanswered => ref
+      .read(unansweredCostsProvider)
+      .putIfAbsent(widget.invoice.number, () => []);
+
+  /// True when [entry] is one of [bills], not merely one like it.
+  static bool _isOneOf(List<FinTxn> bills, FinTxn entry,
+          {bool orVoided = false}) =>
+      bills.any((b) =>
+          b.refNo == entry.refNo &&
+          sameCostEntry(b, entry, orVoided: orVoided));
+
+  /// The whole bill the box was filled from: the cost entered on the
+  /// booking or the quotation, or the posted bill being corrected. It is
+  /// dropped once somebody types over it on a line, and once it is
+  /// posted. Read as a rate per night, or shared per person and
+  /// multiplied back, it would post another sum. Its service is '' for a
+  /// cost that names none (insurance): it goes wherever it is put.
+  ({String service, String currency, num amount})? _carried;
+
+  /// That bill when it is one for [service] in the currency of the form.
+  num? _carriedFor(String service) {
+    final c = _carried;
+    return c != null &&
+            (c.service.isEmpty || c.service == service) &&
+            c.currency == _currency &&
+            c.amount > 0
+        ? c.amount
+        : null;
+  }
+
   void _pick(int i, String service) => setState(() {
+    // The cost that was open is out of the ledger since. When it was not
+    // this form that corrected it, another desk did, and what the form
+    // still holds is that old cost: put on this line it was posted twice.
+    final was = _editing?.bill;
+    final out = was != null && _isOut(was);
+    if (out) {
+      _editing = null;
+      _carried = null;
+      _backToNew();
+    }
+    final gone = out &&
+        _standing(_sent, ref.read(finTxnsProvider).value ?? const []) == null;
+    if (gone) {
+      _vendorId = '';
+      _amount.clear();
+      _note.clear();
+      _sent.clear();
+    }
+    // How the figure in the box reads so far: with no line chosen it is
+    // the whole bill.
+    final way = _line == null
+        ? HotelRateMode.total
+        : _isHotel
+        ? _hotelMode
+        : HotelRateMode.perPerson;
+    // The bills behind the form: the posted one being corrected, and what
+    // was sent without an answer. One that stands on no line is put on this
+    // line: saving takes it back and posts it here, or there would be two
+    // bills for one cost. Any other pick starts a cost of its own.
+    final onNoLine =
+        [?_editing?.bill, ..._sent].any((b) => _lineOf(b) == null);
+    if (!onNoLine || service != _service) {
+      // The sum of a posted bill stays with that bill's own line.
+      // And so does its day.
+      if (_editing != null) _carried = null;
+      _editing = null;
+      _sent.clear();
+      _backToNew();
+    }
     _line = i;
     _other = false;
     _service = service;
-    _error = null;
-    _editing = null;
-    // The window opens in the basis the invoice line was sold in
-    // (owner, 22 Dec): a hotel sold per room per night is costed per
-    // room per night unless Accounts taps another button. A line
-    // that does not say its basis opens as it always did.
-    _hotelMode = hotelModeOfInvoiceLine(widget.invoice.items[i]) ??
-        HotelRateMode.perPerson;
+    _error = gone
+        ? '${was.refNo} was changed or cancelled meanwhile, so the form was '
+            'emptied. Enter a cost here only if it is another one.'
+        : null;
+    final bill = _carriedFor(service);
+    if (bill != null) return _fill(bill);
+    if (_carried != null) _amount.clear();
+    // A figure that stays in the box keeps its meaning: a total never
+    // turns into a rate per person per night. An empty box opens in the
+    // basis the invoice line was sold in (owner, 22 Dec): a hotel sold
+    // per room per night is costed per room per night unless Accounts
+    // taps another button. A line that does not say its basis opens as
+    // it always did.
+    _hotelMode = _amount.text.trim().isEmpty
+        ? (hotelModeOfInvoiceLine(widget.invoice.items[i]) ??
+            HotelRateMode.perPerson)
+        : way;
   });
+
+  /// Puts a whole bill in the box: a hotel as the total of the stay,
+  /// every other line as the share of one person or one vehicle.
+  void _fill(num total) {
+    if (_isHotel) {
+      _hotelMode = HotelRateMode.total;
+      _amount.text = '$total';
+    } else {
+      _amount.text = '${_units > 0 ? money2(total / _units) : total}';
+    }
+  }
+
+  /// Somebody typed in the box. On a line that is a rate of its own; with
+  /// no line chosen it corrects the whole bill that was carried in.
+  void _typed() => setState(() {
+    final c = _carried;
+    _carried = c == null || _line != null
+        ? null
+        : (service: c.service, currency: _currency, amount: _whole);
+  });
+
+  /// True when the list shows [bill] taken back or voided.
+  bool _isOut(FinTxn bill) => invoiceCostLines(widget.invoice.number,
+          ref.read(finTxnsProvider).value ?? const [])
+      .any((l) => l.reversed && l.bill.refNo == bill.refNo);
+
+  /// The line of this invoice [bill] stands on, or null.
+  int? _lineOf(FinTxn bill) {
+    final i = costLineIndexOf(bill.description);
+    return i != null && i < widget.invoice.items.length ? i : null;
+  }
 
   /// True when [l] is the one cost of a single-service line, which
   /// carries its own Edit and Remove.
@@ -309,13 +710,21 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
 
   /// Opens the form on a posted cost, filled with what was posted.
   void _edit(InvoiceCostLine l) {
-    final i = costLineIndexOf(l.bill.description);
     final service = costServiceOf(l.bill);
     final foreign = l.bill.currency != 'PKR' && l.bill.amountFx > 0;
     setState(() {
-      _line = i != null && i < widget.invoice.items.length ? i : null;
+      // Another cost than the one sent without an answer.
+      if (_editing?.bill.refNo != l.bill.refNo) _sent.clear();
+      _line = _lineOf(l.bill);
       _other = _line == null;
-      if (kCostServices.containsKey(service)) _service = service;
+      // The bill's own cost account first: an edit re-posts the service
+      // the cost was posted as. The line's single choice names it only
+      // for a bill whose account says nothing.
+      if (kCostServices.containsKey(service)) {
+        _service = service;
+      } else if (_line != null && _choices(_line!).services.length == 1) {
+        _service = _choices(_line!).services.single;
+      }
       _vendorId = l.bill.partyId ?? '';
       _currency = foreign ? l.bill.currency : 'PKR';
       // The bill stores its total; the box is per unit (per person,
@@ -325,6 +734,11 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
           : costUnitsOnInvoiceLine(widget.invoice.items[_line!]);
       final total = foreign ? l.bill.amountFx : l.bill.amountPkr;
       if (_isHotel) {
+        // How the hotel cost was entered is read back from the bill
+        // (per person per night, per room per night) so the box shows
+        // the rate that was typed; a total, or a bill from before the
+        // hotel ways, opens as Total with the very sum — never the sum
+        // divided by persons × nights (46e73a4f).
         final entered = hotelEntryOf(l.bill);
         final same = entered != null &&
             hotelModeTotal(entered.mode, entered.rate,
@@ -338,9 +752,14 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
         _amount.text = '${units > 0 ? money2(total / units) : total}';
       }
       _rate.text = foreign ? '${l.bill.fxRate}' : '';
+      // The corrected cost stays on the day the cost was booked: on
+      // today's date last month lost it.
+      _dateOfNew ??= _costDate;
+      _costDate = l.bill.date.toLocal();
       _note.clear();
       _error = null;
       _editing = l;
+      _carried = (service: _service, currency: _currency, amount: total);
     });
   }
 
@@ -356,12 +775,12 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
 
   bool get _isHotel => _line != null && _hotelAt(_line!);
 
-  /// A transfer to a hotel, or a package with a hotel in its name, is
-  /// not a hotel cost: its own rule stays (per vehicle, per person).
-  bool _hotelAt(int i) {
-    final item = widget.invoice.items[i];
-    return _service == 'hotels' && isHotelLine(item);
-  }
+  /// The hotel ways belong to a hotel COST on a hotel line. A visa or a
+  /// transfer costed on a line that also carries hotel dates keeps its
+  /// own rule (per person, per vehicle): it is never worked out by the
+  /// night.
+  bool _hotelAt(int i) =>
+      _service == 'hotels' && isHotelLine(widget.invoice.items[i]);
 
   int get _hotelPersons {
     if (_line == null) return 1;
@@ -386,6 +805,9 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
   /// The bill total for one line in the form's own terms: a hotel
   /// by its mode, transport per vehicle, else per person.
   num _billFxFor(int i) {
+    // Nobody typed over it: the bill as it was brought in, to the paisa.
+    final bill = i == _line ? _carriedFor(_service) : null;
+    if (bill != null) return money2(bill);
     final item = widget.invoice.items[i];
     if (_hotelAt(i)) {
       return hotelModeTotal(_hotelMode, _whole,
@@ -410,7 +832,7 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
           nights: nightsOnInvoiceLine(item),
           then: _currency == 'PKR'
               ? ''
-              : ' at ${MoneyFormat().format(_num(_rate))} '
+              : ' at ${costRateWords(_num(_rate))} '
                   '= PKR ${MoneyFormat().format(amountPkr)}');
     }
     final units = costUnitsOnInvoiceLine(item);
@@ -431,16 +853,24 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
             amountPkr: amountPkr);
   }
 
+  /// How the bill of line [i] is worked out from the figure in the box.
+  String _wayOf(int i) => _hotelAt(i)
+      ? 'night'
+      : isTransportLine(widget.invoice.items[i])
+      ? 'vehicle'
+      : 'person';
+
   String get _unitWord => _perVehicle ? 'vehicle' : 'person';
 
-  /// How the figure in the box reads, in the question and the label.
-  String get _rateWord => !_isHotel
+  /// How the figure in the box reads, in the question for [lines] lines.
+  String _rateWord(int lines) => !_isHotel
       ? 'per $_unitWord'
       : switch (_hotelMode) {
           HotelRateMode.perPerson => 'per person per night',
           HotelRateMode.perPersonStay => 'per person for the stay',
           HotelRateMode.perRoomNight => 'per room per night',
-          HotelRateMode.total => 'for the stay, on each line',
+          HotelRateMode.total =>
+            'for the stay${lines == 1 ? '' : ', on each line'}',
         };
 
   String get _costWords =>
@@ -485,6 +915,22 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
   /// '' or the booking the vendor and cost were taken from.
   String _bookingSource = '';
   String _bookingCost = '';
+
+  /// The cost the booking filled in; its service is '' when it names none.
+  ({String service, String currency, num amount})? _booked;
+
+  /// The form is on the service the booking's cost is for.
+  bool get _onBooking =>
+      _bookingSource.isNotEmpty &&
+      (_booked!.service.isEmpty || _booked!.service == _service);
+
+  /// The booking's own figure stands in the box: not typed over, not in
+  /// another currency, and not the sum of a posted bill.
+  bool get _filledIn =>
+      _onBooking &&
+      _editing == null &&
+      _carried == _booked &&
+      _carriedFor(_service) != null;
 
   /// Opened without a prefill on an invoice raised from a booking: the
   /// vendor and purchase cost entered on that booking fill the form, so
@@ -536,6 +982,7 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
           lineTitle: '',
         ));
         _bookingSource = number;
+        _booked = _carried;
         _bookingCost = fx
             ? '${f.currency} ${f.amount} at ROE ${f.rate} = '
                 '${moneyPkr(costs.components[c.id]!)}'
@@ -546,7 +993,14 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
 
   void _apply(CostPrefill p) {
     _vendorId = p.vendorId;
-    if (kCostServices.containsKey(p.service)) _service = p.service;
+    // A cost that names no cost service (travel insurance) goes by the
+    // category of the invoice, never by whatever its first line is.
+    final own = kCostServices.containsKey(p.service) ? p.service : '';
+    _service = own.isNotEmpty
+        ? own
+        : kCostServices.containsKey(widget.invoice.dept)
+        ? widget.invoice.dept
+        : '';
     _currency = p.currency;
     if (p.currency != 'PKR') _rate.text = '${p.rate}';
     _note.text = p.note;
@@ -554,13 +1008,8 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
     _other = _line == null;
     // A prefill carries the bill total. A hotel opens as "Total" with
     // that very sum; every other service is entered per unit.
-    if (_isHotel) {
-      _hotelMode = HotelRateMode.total;
-      _amount.text = '${p.amount}';
-    } else {
-      _amount.text =
-          '${_units > 0 ? money2(p.amount / _units) : p.amount}';
-    }
+    _carried = (service: own, currency: p.currency, amount: p.amount);
+    _fill(p.amount);
   }
 
   @override
@@ -577,6 +1026,25 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
   /// The day the cost belongs to in the vendor ledger.
   DateTime _costDate = DateTime.now();
 
+  /// The day chosen for new costs, kept while an older one is corrected.
+  DateTime? _dateOfNew;
+
+  void _backToNew() {
+    _costDate = _dateOfNew ?? _costDate;
+    _dateOfNew = null;
+  }
+
+  /// The chosen vendor's account. Null when it was deleted meanwhile;
+  /// the form then says so, where the button did nothing at all.
+  Party? _vendorAmong(List<Party> vendors) {
+    final vendor = vendors.where((v) => v.id == _vendorId).firstOrNull;
+    if (vendor == null) {
+      setState(() => _error = 'The vendor of this cost is no longer in the '
+          'list. Choose the vendor again.');
+    }
+    return vendor;
+  }
+
   /// The amount box is the cost PER UNIT (owner rule: costing is
   /// per service, per person, never a lump-sum total; transport is
   /// per vehicle for the route). The bill the ledger posts is
@@ -591,7 +1059,40 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
   /// The per-unit amount box (rupees, or riyals/dollars).
   num get _whole => money2(_num(_amount));
 
-  Future<void> _guard(Future<void> Function() work, String done) async {
+  /// The scrolling form with the error text under it, in front of the
+  /// buttons. It used to be the last line of the form, and after a press
+  /// on a tall form the window did not move to it: the clerk saw a press
+  /// without an answer (release 23 review). The error has room of its own:
+  /// the form may take two thirds of the height and the error one third,
+  /// each less when it needs less, and the error scrolls inside its share.
+  /// Neither can push the other off the screen, and nothing overflows
+  /// under the buttons, as a long refusal did on a phone with large text
+  /// (release 23, round 3).
+  Widget _errorBelow(Widget form) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Flexible(flex: 2, child: form),
+          if (_error != null) ...[
+            const SizedBox(height: AppSpace.sm),
+            Flexible(
+              child: SingleChildScrollView(
+                child: Text(
+                  _error!,
+                  key: const ValueKey('cost-error'),
+                  style: AppType.bodySmall(color: cc.error),
+                ),
+              ),
+            ),
+          ],
+        ],
+      );
+
+  /// Runs [work], the write, and says [done] when it went through. A
+  /// refusal is said under the form; [newCost] is true when a cost is
+  /// being entered, for the ledger's reasons differ from a correction's.
+  Future<void> _guard(Future<void> Function() work, String done,
+      {bool newCost = false}) async {
     final messenger = ScaffoldMessenger.of(context);
     setState(() {
       _busy = true;
@@ -602,43 +1103,84 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
       messenger.showSnackBar(SnackBar(content: Text(done)));
     } on CostPostRefused catch (e) {
       _error = e.message;
-    } catch (_) {
-      _error = 'Nothing was posted. Check your connection and try again.';
+    } catch (e) {
+      // The ledger's rules refused it, or no answer came back.
+      _error = _refused(e)
+          ? ledgerRefusedWords(correction: !newCost)
+          : _noAnswer;
     }
     if (mounted) setState(() => _busy = false);
   }
 
-  Future<void> _post(List<FinTxn> txns, List<Party> vendors) async {
-    final inv = widget.invoice;
-    final problem = costLineProblem(
-      invoice: inv,
-      vendorId: _vendorId,
-      service: _service,
-      amountPkr: _pkr,
-      currency: _currency,
-      fxAmount: _billFx,
-      fxRate: _num(_rate),
-    );
-    if (problem != null) return setState(() => _error = problem);
-    // Duplicate guard: this service already has a costing (entered
-    // here, on the invoice, or in Booking CRM) — edit that one.
-    if (_editing == null && _line != null) {
-      final standing = costingForLine(inv, _line!, txns,
+  /// From the answer to a question to the end of the write the window is
+  /// busy: the buttons take no second press, and the clerk sees it working
+  /// while the entries are read afresh, also on a slow line (release 23,
+  /// round 3: the buttons stayed live during those reads, and a second
+  /// press asked the same question again). Every way out of [work], a
+  /// refusal as well as the write's end, leaves the window free again.
+  Future<void> _working(Future<void> Function() work) async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await work();
+    } finally {
+      if (mounted && _busy) setState(() => _busy = false);
+    }
+  }
+
+  /// True when [e] is an answer: the ledger did not take the entry. Any
+  /// other error may be the loss of the answer alone.
+  static bool _refused(Object e) => isCostPostRefusal(e);
+
+  static const _noAnswer =
+      'No answer came back, so this may have gone through already. Check '
+      'your connection and try again; nothing is entered twice.';
+
+  /// Why no cost can be dated on the cost date, or null. The ledger takes
+  /// nothing dated in a closed month, and does not say why. No answer from
+  /// the server is no refusal: the ledger's own rules still stand.
+  Future<String?> _closedMonth() async {
+    final month = monthKey(_costDate);
+    // The month that is running cannot be closed.
+    if (month.compareTo(monthKey(DateTime.now())) >= 0) return null;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    String? closed;
+    try {
+      final books = await ref
+          .read(costBooksProvider)()
+          .timeout(const Duration(seconds: 10));
+      if (books.isClosed(_costDate)) {
+        closed = '${monthName(month)} is closed, so no cost can be dated in '
+            'it. Nothing was changed. Choose a later cost date, or ask the '
+            'CEO to reopen the month.';
+      }
+    } catch (_) {}
+    if (mounted) setState(() => _busy = false);
+    return closed;
+  }
+
+  /// The costing standing on line [i] for the service of the form.
+  LineCosting? _costingOn(int i, List<FinTxn> txns, List<Party> vendors) =>
+      costingForLine(widget.invoice, i, txns,
           service: _service,
           vendorNameOf: (id) =>
               vendors.where((v) => v.id == id).firstOrNull?.name ?? '',
           personsOf: costUnitsOnInvoiceLine);
-      if (standing != null) {
-        return setState(() => _error =
-            'Costing already added for this service: ${standing.summary}. '
-            'Edit that costing instead of adding another.');
-      }
-    }
-    final vendor = vendors.firstWhere((v) => v.id == _vendorId);
+
+  /// The cost the form holds now, as bill [n] of the invoice. [replacesRef]
+  /// names the cost of the line whose removal still waits, whose place it
+  /// takes.
+  FinTxn _cost(int n, Party vendor, {String replacesRef = ''}) {
     final perms = ref.read(finPermsProvider);
-    final bill = buildCostBill(
-      invoice: inv,
-      n: nextCostNumber(inv.number, txns),
+    return buildCostBill(
+      invoice: widget.invoice,
+      n: n,
+      replacesRef: replacesRef,
       vendorId: vendor.id,
       vendorName: vendor.name,
       service: _service,
@@ -651,83 +1193,249 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
       fxAmount: _billFx,
       fxRate: _num(_rate),
     );
-    final foreign = _currency == 'PKR'
-        ? ''
-        : ' ($_currency ${_amount.text.trim()} at ${_rate.text.trim()})';
-    final old = _editing;
-    final sure = await confirmDialog(
-      context,
-      title: old == null ? 'Post this cost?' : 'Change this cost?',
-      message: old == null
-          ? '${moneyPkr(bill.amountPkr)}$foreign will be owed to '
-              '${vendor.name} for ${kCostServices[_service]} on invoice '
-              '${inv.number}. It goes to the vendor ledger as ${bill.refNo}. '
-              'It can be edited or removed afterwards from this screen.'
-          : '${old.bill.refNo} (${moneyPkr(old.bill.amountPkr)}) is taken '
-              'back out of the vendor ledger and ${moneyPkr(bill.amountPkr)}'
-              '$foreign to ${vendor.name} is posted in its place as '
-              '${bill.refNo}. Both entries stay on record.',
-      confirmLabel: old == null ? 'Post cost' : 'Save change',
-      destructive: false,
-    );
-    if (!sure || !mounted) return;
-    final writer = ref.read(invoiceCostWriterProvider);
-    await _guard(
-      () async {
-        if (old != null) {
-          await writer.post(
-            buildCostReversal(old.bill,
-                by: perms.email,
-                approved: perms.can('approve'),
-                now: DateTime.now()),
-            logAs: 'Cost ${old.bill.refNo} reversed to correct it',
-          );
-        }
-        await writer.post(
-          bill,
-          logAs: 'Cost ${bill.refNo}: ${moneyPkr(bill.amountPkr)} to '
-              '${vendor.name}',
-        );
-      },
-      old != null
+  }
+
+  /// What is said when [bill] is in the ledger. A change or a cost that
+  /// waits for an approver is not yet in the vendor's balance.
+  static String _done(FinTxn bill, Party vendor) => bill.approved
+      ? bill is CorrectedCost
           ? 'Cost changed.'
-          : bill.approved
-              ? 'Cost posted to ${vendor.name}.'
-              : 'Cost saved. It counts once a finance approver approves it.',
-    );
-    if (_error == null && mounted) {
-      _amount.clear();
-      _note.clear();
-      setState(() {
-        _line = null;
-        _other = false;
-        _editing = null;
-      });
+          : 'Cost posted to ${vendor.name}.'
+      : bill is CorrectedCost
+          ? 'Change saved. It counts once a finance approver approves it.'
+          : 'Cost saved. It counts once a finance approver approves it.';
+
+  /// The cost in the form is posted: the form is closed.
+  void _close() {
+    _unanswered.removeWhere(_sent.contains);
+    // The next cost has a moment of its own: also when it is just like this
+    // one, it is not taken for the same one sent again (sameCostEntry).
+    _backToNew();
+    _costDate = _costDate.add(const Duration(milliseconds: 1));
+    _amount.clear();
+    _note.clear();
+    setState(() {
+      // Posted: no longer "not yet posted, filled in below".
+      if (_editing == null && _onBooking) _bookingSource = '';
+      _line = null;
+      _other = false;
+      _editing = null;
+      _sent.clear();
+      _carried = null;
+      _error = null;
+    });
+  }
+
+  /// The one of [bills] that the ledger shows standing.
+  FinTxn? _standing(List<FinTxn> bills, List<FinTxn> txns) {
+    if (bills.isEmpty) return null;
+    final there =
+        standingCostBills(txns)[widget.invoice.number] ?? const <FinTxn>[];
+    return bills.where((b) => _isOneOf(there, b)).firstOrNull;
+  }
+
+  /// Said once, before a new cost is posted beside it: a cost sent without
+  /// an answer, from a form left since, is in the ledger after all. What is
+  /// in the form now may be that cost, entered again.
+  String? _foundSince(List<FinTxn> txns, List<Party> vendors,
+      {bool group = false}) {
+    final before = [..._unanswered];
+    final said = costFoundSince(widget.invoice.number, _unanswered, txns,
+        (id) => vendors.where((v) => v.id == id).firstOrNull?.name ?? '',
+        quietWhenThere: group);
+    // What is known of now is no longer "sent" from this form either.
+    _sent.removeWhere((b) => before.contains(b) && !_unanswered.contains(b));
+    return said;
+  }
+
+  /// The answer that was lost is read from the list: the cost stands in
+  /// the ledger, and the form, when it still holds that very cost, closes
+  /// as after any other. True when it did. Not while a write is under way,
+  /// unless [txns] was read [afresh] after a question, in the window's own
+  /// busy time.
+  bool _heard(List<FinTxn>? txns, List<Party> vendors, {bool afresh = false}) {
+    final there =
+        (_busy && !afresh) || txns == null ? null : _standing(_sent, txns);
+    final vendor = vendors.where((v) => v.id == _vendorId).firstOrNull;
+    if (there == null ||
+        vendor == null ||
+        !kCostServices.containsKey(_service) ||
+        !sameCostEntry(there, _cost(0, vendor))) {
+      return false;
     }
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(_done(there, vendor))));
+    _close();
+    return true;
   }
 
-  /// The lines of the same service that have no cost yet, other than
-  /// the one the form is open on.
-  List<int> _sameUncosted(List<InvoiceCostLine> lines) {
-    if (_line == null) return const [];
-    final costed = {
-      for (final l in lines)
-        if (!l.reversed) costLineIndexOf(l.bill.description),
-    };
-    return [
-      for (var i = 0; i < widget.invoice.items.length; i++)
-        if (i != _line &&
-            !costed.contains(i) &&
-            _choices(i).services.contains(_service))
-          i,
-    ];
+  static const _changedMeanwhile = 'What belongs to this cost changed on '
+      'another desk while the question was open. Nothing was changed. Look '
+      'at the costs again.';
+
+  /// The cost entries of this invoice as the writer's store has them now,
+  /// in [list], the list behind the window, which may lag behind another
+  /// desk's write while a question was open; null when the store does not
+  /// answer, for the list is then no leave to write (release 23, round 3:
+  /// it posted into a double on a lagging list). A writer with no store of
+  /// its own has nothing fresher than the list.
+  Future<List<FinTxn>?> _current(List<FinTxn> list) {
+    final writer = ref.read(invoiceCostWriterProvider);
+    if (writer is CostEntriesReader) {
+      return (writer as CostEntriesReader)
+          .currentCostEntries(widget.invoice.number, list);
+    }
+    return Future.value(list);
   }
 
-  /// The cost in the form, posted once against this line and every
-  /// other line of the same service still without a cost: eight visas
-  /// from one vendor at one price are entered once, not eight times.
-  Future<void> _postAll(List<FinTxn> txns, List<Party> vendors,
-      List<InvoiceCostLine> lines) async {
+  /// Said when [_current] could not read the entries: nothing is written.
+  String get _unread => entriesUnreadWords(widget.invoice.number);
+
+  /// Why nothing can be posted after the question, or null: the invoice
+  /// has moved to another department while this window was open, so the
+  /// ledger takes no entry with the department it opened with. [old] is
+  /// the bill a change or a removal would cancel, and [todo] names what
+  /// was wanted of it ('change it'). An invoice this account cannot read
+  /// is left to the rules.
+  Future<String?> _movedMeanwhile(FinTxn? old, String todo) async {
+    final inv = widget.invoice;
+    if (inv.id.isEmpty) return null;
+    final dept = await invoiceDeptOf(inv.id);
+    if (dept == null || dept == inv.dept) return null;
+    return old != null
+        ? _movedWords(old, todo)
+        : 'The invoice has moved to another department while this window '
+            'was open, so the ledger takes no cost with the department it '
+            'opened with. Close this window and open the invoice again. '
+            'Nothing was posted.';
+  }
+
+  /// What the writer approves along with [entries], for the question, and
+  /// the sentence that says so; or why it will post nothing: an earlier
+  /// cost of the service was cancelled, and the entry that did that waits
+  /// for an approver but cannot be approved any more. [lock] says which
+  /// entries the ledger takes no change of. The writer decides the same
+  /// again from the database when it writes.
+  ({Set<String> approves, String also, String? refused}) _settling(
+      Iterable<FinTxn> entries, List<FinTxn> txns, CostLock lock) {
+    if (!ref.read(finPermsProvider).can('approve')) {
+      return (approves: const {}, also: '', refused: null);
+    }
+    final refs = <String>{};
+    for (final entry in entries) {
+      final s = settlingOf(entry, txns, locked: lock);
+      if (s.refused != null) {
+        return (approves: const {}, also: '', refused: s.refused);
+      }
+      refs.addAll(s.approves.map((x) => x.refNo));
+    }
+    final one = refs.length == 1;
+    return (
+      approves: refs,
+      also: refs.isEmpty
+          ? ''
+          : ' ${refs.join(' and ')} still ${one ? 'waits' : 'wait'} for '
+              'approval and ${one ? 'is' : 'are'} approved with it.',
+      refused: null
+    );
+  }
+
+  /// Named, not approved along: a cost of another service on the same line
+  /// whose removal still waits. The vendor is owed it until an approver
+  /// acts, while the line shows no cost for it.
+  String _stillOwedOn(FinTxn bill, List<FinTxn> txns, Set<String> approving) {
+    final lines = costLineIndexesOf(bill.description);
+    if (lines.isEmpty) return '';
+    final backs = <String, FinTxn>{};
+    for (final t in txns) {
+      if (t.voucher == VoucherType.journal &&
+          !t.voided &&
+          t.refNo.endsWith('-REV')) {
+        backs[t.refNo] = t;
+      }
+    }
+    final owed = <String>[];
+    for (final t in txns) {
+      if (t.voucher != VoucherType.bill ||
+          t.voided ||
+          !t.approved ||
+          !t.refNo.startsWith('${widget.invoice.number}-COST-') ||
+          !costLineIndexesOf(t.description).any(lines.contains)) {
+        continue;
+      }
+      final back = backs[costReversalRef(t.refNo)];
+      if (back == null || back.approved || approving.contains(back.refNo)) {
+        continue;
+      }
+      owed.add('${t.refNo}, ${moneyPkr(t.amountPkr)},');
+    }
+    if (owed.isEmpty) return '';
+    final one = owed.length == 1;
+    return ' ${owed.join(' and ')} ${one ? 'is' : 'are'} still owed for this '
+        'line until ${one ? 'its' : 'their'} removal is approved.';
+  }
+
+  /// What becomes of [old] when a change of it is saved: an approver
+  /// cancels it at once; another desk leaves it to be cancelled. One that
+  /// waits and [locked] says cannot be approved (its month is closed) stays
+  /// waiting with the entry that cancels it: the two count nowhere.
+  static String _oldGoes(FinTxn old, bool approver, CostLocked? locked) =>
+      !approver
+          ? 'is to be cancelled and'
+          : old.approved
+              ? 'is cancelled and'
+              : locked != null
+                  ? 'waited for approval and cannot be approved now, for '
+                      '${locked.because}. It stays waiting with the entry '
+                      'that cancels it, and the two count nowhere.'
+                  : 'waited for approval. It is approved and cancelled in '
+                      'one step, and';
+
+  /// Said of [bill], which carries the department the invoice had when it
+  /// was entered: the ledger takes no change of it now.
+  static String _movedWords(FinTxn bill, String todo) =>
+      '${bill.refNo} carries the department the invoice had when it was '
+      'entered, and the invoice has moved to another department since, so '
+      'the ledger takes no change of it now. Put the department back, then '
+      '$todo. Nothing was changed.';
+
+  /// Said to a desk that cannot approve: the change waits, and [old] stays
+  /// owed while it counts.
+  static String _bothWait(FinTxn old, bool approver) => approver
+      ? ''
+      : 'Both wait for a finance approver'
+          '${old.approved ? ', and ${old.refNo} stays owed until then' : ''}. ';
+
+  /// What the reversal does to [bill]: an approver cancels it at once;
+  /// from another desk the reversal waits for one. A bill that waits and
+  /// [locked] says cannot be approved stays waiting with the reversal.
+  static String _removalGoes(FinTxn bill, bool approver, CostLocked? locked) {
+    if (approver) {
+      return bill.approved
+          ? 'is cancelled by a reversal entry'
+          : locked != null
+              ? 'waited for approval and cannot be approved now, for '
+                  '${locked.because}. It stays waiting with the reversal '
+                  'entry, and the two count nowhere'
+              : 'waited for approval. It is approved and cancelled in one step';
+    }
+    final owed = bill.approved
+        ? '; the cost stays owed until then'
+        : ', as the cost does';
+    return 'is to be cancelled by a reversal entry, which waits for a '
+        'finance approver$owed';
+  }
+
+  /// Said to a desk that cannot approve once the removal of [bill] is saved.
+  static String _removalWaits(FinTxn bill) => bill.approved
+      ? 'The cost stays owed until a finance approver approves it.'
+      : 'It waits for a finance approver.';
+
+  Future<void> _post(List<FinTxn> txns, List<Party> vendors) async {
+    // A press takes the last refusal away: what this press yields stands in
+    // its place, and no stale line stands beside the question (release 23,
+    // round 3).
+    setState(() => _error = null);
     final inv = widget.invoice;
     final problem = costLineProblem(
       invoice: inv,
@@ -739,8 +1447,196 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
       fxRate: _num(_rate),
     );
     if (problem != null) return setState(() => _error = problem);
-    final targets = [_line!, ..._sameUncosted(lines)]..sort();
-    final vendor = vendors.firstWhere((v) => v.id == _vendorId);
+    if (_heard(txns, vendors)) return;
+    // Sent before, posted after all, and changed in the form since: that is
+    // a correction of the posted cost, never one more.
+    final old = _standing(_sent, txns) ?? _editing?.bill;
+    if (old != null && _isOut(old)) {
+      return setState(() => _error = '${old.refNo} was changed or cancelled '
+          'meanwhile. Nothing was changed.');
+    }
+    // Duplicate guard: this service already has a costing (entered
+    // here, on the invoice, or in Booking CRM) — edit that one.
+    if (_line != null && (old == null || _lineOf(old) != _line)) {
+      final standing = _costingOn(_line!, txns, vendors);
+      if (standing != null) {
+        return setState(() => _error =
+            'Costing already added for this service: ${standing.summary}. '
+            'Edit that costing instead of adding another.');
+      }
+    }
+    final found = old == null ? _foundSince(txns, vendors) : null;
+    if (found != null) return setState(() => _error = found);
+    final closed = await _closedMonth();
+    if (!mounted) return;
+    if (closed != null) return setState(() => _error = closed);
+    final vendor = _vendorAmong(vendors);
+    if (vendor == null) return;
+    // A new cost on a line whose removal still waits takes that cost's
+    // place, and says so: the two are settled together.
+    final gone = old == null && _line != null
+        ? costAwaitingRemovalOn(inv.number, _line!, _service, txns)
+        : null;
+    final cost = _cost(nextCostNumber(inv.number, txns), vendor,
+        replacesRef: gone?.refNo ?? '');
+    final bill =
+        old == null ? cost : CorrectedCost(cost, replaces: old, now: _costDate);
+    final foreign = _currency == 'PKR'
+        ? ''
+        : ' ($_currency ${_amount.text.trim()} at ${_rate.text.trim()})';
+    // What is approved along, said only when it will be; else the refusal.
+    final lock = await costLockFor(dept: inv.dept);
+    if (!mounted) return;
+    // The ledger takes no change of a bill that carries another department
+    // than the invoice does now, so neither can the entry that cancels it.
+    if (old != null && lock(old) == CostLocked.otherDepartment) {
+      return setState(() => _error = _movedWords(old, 'change it'));
+    }
+    final plan = _settling([bill], txns, lock);
+    if (plan.refused != null) return setState(() => _error = plan.refused);
+    final approver = ref.read(finPermsProvider).can('approve');
+    final sure = await confirmDialog(
+      context,
+      title: old == null ? 'Post this cost?' : 'Change this cost?',
+      message: old == null
+          ? '${moneyPkr(bill.amountPkr)}$foreign will be owed to '
+              '${vendor.name} for ${kCostServices[_service]} on invoice '
+              '${inv.number}. It goes to the vendor ledger as ${bill.refNo}. '
+              'It can be edited or removed afterwards from this screen.'
+              '${plan.also}${_stillOwedOn(bill, txns, plan.approves)}'
+          : '${old.refNo} (${moneyPkr(old.amountPkr)}) '
+              '${_oldGoes(old, approver, lock(old))} '
+              '${moneyPkr(bill.amountPkr)}$foreign to ${vendor.name} is '
+              'posted in its place as ${bill.refNo}. '
+              '${_bothWait(old, approver)}Both entries stay on record.'
+              '${plan.also}',
+      confirmLabel: old == null ? 'Post cost' : 'Save change',
+      destructive: false,
+    );
+    if (!sure || !mounted) return;
+    await _working(() async {
+      // Another desk may have worked on this service, or moved the
+      // invoice, meanwhile: the entries are read from the database, for
+      // the list behind this window may lag.
+      final moved = await _movedMeanwhile(old, 'change it');
+      if (!mounted) return;
+      if (moved != null) return setState(() => _error = moved);
+      final now = await _current(ref.read(finTxnsProvider).value ?? txns);
+      if (!mounted) return;
+      if (now == null) return setState(() => _error = _unread);
+      // A cost sent before without an answer may stand in the ledger after
+      // all, though the list behind the window has not shown it yet.
+      if (_heard(now, vendors, afresh: true)) return;
+      if (old == null) {
+        final found = _foundSince(now, vendors);
+        if (found != null) return setState(() => _error = found);
+      }
+      final again = _settling([bill], now, lock);
+      if (again.refused != null) {
+        return setState(() => _error = again.refused);
+      }
+      if (again.also != plan.also) {
+        return setState(() => _error = _changedMeanwhile);
+      }
+      if (old != null && _isOut(old)) {
+        return setState(() => _error = '${old.refNo} was changed or '
+            'cancelled meanwhile. Nothing was changed.');
+      }
+      if (_line != null && (old == null || _lineOf(old) != _line)) {
+        final standing = _costingOn(_line!, now, vendors);
+        if (standing != null) {
+          return setState(() => _error =
+              'Costing already added for this service: ${standing.summary}. '
+                  'Edit that costing instead of adding another.');
+        }
+      }
+      final unanswered = _unanswered;
+      await _guard(
+        () async {
+          // Noted before it goes out: the window may be closed meanwhile.
+          _sent.add(bill);
+          unanswered.add(bill);
+          try {
+            await ref.read(invoiceCostWriterProvider).post(
+                  bill,
+                  logAs: 'Cost ${bill.refNo}: ${moneyPkr(bill.amountPkr)} '
+                      'to ${vendor.name}',
+                );
+          } catch (e) {
+            if (_refused(e)) {
+              _sent.remove(bill);
+              unanswered.remove(bill);
+            }
+            rethrow;
+          }
+        },
+        _done(bill, vendor),
+        newCost: old == null,
+      );
+      if (!mounted) return;
+      if (_error == null) return _close();
+      if (_error == _noAnswer) {
+        _heard(ref.read(finTxnsProvider).value, vendors);
+      }
+    });
+  }
+
+  /// The lines of the same service that have no cost yet, other than
+  /// the one the form is open on, and worked out the same way: "PKR
+  /// 50,000 per person" for a package is no rate for a hotel's nights.
+  /// A line that names no service (a guide, insurance) could take any
+  /// cost: the cost of a visa line is not for it.
+  List<int> _sameUncosted(List<InvoiceCostLine> lines) {
+    if (_line == null) return const [];
+    final costed = {
+      for (final l in lines)
+        if (!l.reversed) costLineIndexOf(l.bill.description),
+    };
+    return [
+      for (var i = 0; i < widget.invoice.items.length; i++)
+        if (i != _line &&
+            !costed.contains(i) &&
+            _choices(i).services.contains(_service) &&
+            _namesItself(i) == _namesItself(_line!) &&
+            _wayOf(i) == _wayOf(_line!))
+          i,
+    ];
+  }
+
+  /// Those lines and the open one, unless it has got its cost already:
+  /// pressed again after a lost connection it was posted a second time.
+  List<int> _allUncosted(List<FinTxn> txns, List<InvoiceCostLine> lines) => [
+        if (_costingOn(_line!, txns, const []) == null) _line!,
+        ..._sameUncosted(lines),
+      ]..sort();
+
+  /// The cost in the form, posted once against this line and every
+  /// other line of the same service still without a cost: eight visas
+  /// from one vendor at one price are entered once, not eight times.
+  Future<void> _postAll(List<FinTxn> txns, List<Party> vendors,
+      List<InvoiceCostLine> lines) async {
+    setState(() => _error = null);
+    final inv = widget.invoice;
+    final problem = costLineProblem(
+      invoice: inv,
+      vendorId: _vendorId,
+      service: _service,
+      amountPkr: _pkr,
+      currency: _currency,
+      fxAmount: _billFx,
+      fxRate: _num(_rate),
+    );
+    if (problem != null) return setState(() => _error = problem);
+    final found = _foundSince(txns, vendors, group: true);
+    if (found != null) return setState(() => _error = found);
+    final closed = await _closedMonth();
+    if (!mounted) return;
+    if (closed != null) return setState(() => _error = closed);
+    final targets = _allUncosted(txns, lines);
+    final n = targets.length;
+    final one = n == 1;
+    final vendor = _vendorAmong(vendors);
+    if (vendor == null) return;
     final perms = ref.read(finPermsProvider);
     // Entered per unit: each line's bill is unit cost × its units
     // (persons, or vehicles for a transport line).
@@ -749,29 +1645,13 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
       return _currency == 'PKR' ? fx : pkrFor(fx, _num(_rate));
     }
 
-    final allPkr =
-        targets.fold<num>(0, (a, i) => a + billPkrOf(i));
-    final sure = await confirmDialog(
-      context,
-      title: 'Post this cost on ${targets.length} services?',
-      message: '${moneyPkr(_currency == 'PKR' ? _whole : pkrFor(_whole, _num(_rate)))} '
-          '$_rateWord, ${moneyPkr(allPkr)} '
-          'in all, will be owed to ${vendor.name} for '
-          '${targets.length} ${kCostServices[_service]} lines on invoice '
-          '${inv.number}. Each line gets its own entry in the vendor '
-          'ledger, so one can be reversed without the others.',
-      confirmLabel: 'Post ${targets.length} costs',
-      destructive: false,
-    );
-    if (!sure || !mounted) return;
     final first = nextCostNumber(inv.number, txns);
     final extra = _note.text.trim();
-    var done = 0;
-    await _guard(() async {
-      for (final i in targets) {
-        final bill = buildCostBill(
+    final bills = [
+      for (final (k, i) in targets.indexed)
+        buildCostBill(
           invoice: inv,
-          n: first + done,
+          n: first + k,
           vendorId: vendor.id,
           vendorName: vendor.name,
           service: _service,
@@ -787,57 +1667,141 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
           currency: _currency,
           fxAmount: _billFxFor(i),
           fxRate: _num(_rate),
-        );
-        await ref.read(invoiceCostWriterProvider).post(bill,
-            logAs: 'Cost ${bill.refNo}: ${moneyPkr(bill.amountPkr)} to '
-                '${vendor.name}');
-        done++;
-      }
-    }, 'Cost posted on ${targets.length} services to ${vendor.name}.');
+          // A line whose removal still waits: the new cost takes its place.
+          replacesRef:
+              costAwaitingRemovalOn(inv.number, i, _service, txns)?.refNo ??
+                  '',
+        ),
+    ];
+    final allPkr = bills.fold<num>(0, (a, b) => a + b.amountPkr);
+    final lock = await costLockFor(dept: inv.dept);
     if (!mounted) return;
-    if (_error != null && done > 0) {
-      setState(() => _error = '$done of ${targets.length} were posted, then: '
-          '$_error Post the rest again; nothing is entered twice.');
-    }
-    if (_error == null) {
-      _amount.clear();
-      _note.clear();
-      setState(() {
-        _line = null;
-        _other = false;
-      });
-    }
+    final plan = _settling(bills, txns, lock);
+    if (plan.refused != null) return setState(() => _error = plan.refused);
+    final sure = await confirmDialog(
+      context,
+      title: 'Post this cost on $n service${one ? '' : 's'}?',
+      message: '${moneyPkr(_currency == 'PKR' ? _whole : pkrFor(_whole, _num(_rate)))} '
+          '${_rateWord(n)}, ${moneyPkr(allPkr)} '
+          'in all, will be owed to ${vendor.name} for '
+          '$n ${kCostServices[_service]} line${one ? '' : 's'} on invoice '
+          '${inv.number}. ${one ? 'It' : 'Each line'} gets its own entry in '
+          'the vendor ledger, so ${one ? 'it' : 'one'} can be reversed '
+          'without the others.${plan.also}',
+      confirmLabel: 'Post $n cost${one ? '' : 's'}',
+      destructive: false,
+    );
+    if (!sure || !mounted) return;
+    await _working(() async {
+      final moved = await _movedMeanwhile(null, '');
+      if (!mounted) return;
+      if (moved != null) return setState(() => _error = moved);
+      final now = await _current(ref.read(finTxnsProvider).value ?? txns);
+      if (!mounted) return;
+      if (now == null) return setState(() => _error = _unread);
+      final again = _settling(bills, now, lock);
+      if (again.refused != null) {
+        return setState(() => _error = again.refused);
+      }
+      if (again.also != plan.also) {
+        return setState(() => _error = _changedMeanwhile);
+      }
+      final unanswered = _unanswered;
+      var done = 0;
+      await _guard(() async {
+        for (final bill in bills) {
+          // Noted before it goes out: the answer may be lost, and the next
+          // press must know what was sent. Not in [_sent]: one bill of the
+          // group that is heard of must not close the form as if all were
+          // in.
+          unanswered.add(bill);
+          try {
+            await ref.read(invoiceCostWriterProvider).post(bill,
+                logAs: 'Cost ${bill.refNo}: ${moneyPkr(bill.amountPkr)} to '
+                    '${vendor.name}');
+          } catch (e) {
+            if (_refused(e)) unanswered.remove(bill);
+            rethrow;
+          }
+          unanswered.remove(bill);
+          done++;
+        }
+      }, 'Cost posted on $n service${one ? '' : 's'} to ${vendor.name}.',
+          newCost: true);
+      if (!mounted) return;
+      if (_error != null && done > 0) {
+        // Some of the group stand: that is said, and never "Nothing was
+        // changed" (release 23, round 3).
+        final refused = _error == ledgerRefusedWords(correction: false);
+        setState(() => _error = refused
+            ? groupRefusedWords(done, n)
+            : '$done of $n were posted, then: $_error'
+                '${_error == _noAnswer ? '' : ' Post the rest again; nothing '
+                    'is entered twice.'}');
+      }
+      if (_error == null) _close();
+    });
   }
 
   Future<void> _reverse(InvoiceCostLine l, String vendorName) async {
+    setState(() => _error = null);
     final perms = ref.read(finPermsProvider);
-    final sure = await confirmDialog(
-      context,
-      title: 'Remove this cost?',
-      message:
-          '${l.bill.refNo}, ${moneyPkr(l.bill.amountPkr)} to '
-          '$vendorName, will be taken back out of the vendor ledger by a '
-          'reversal entry. Both entries stay on record.',
-      confirmLabel: 'Remove cost',
-    );
-    if (!sure || !mounted) return;
+    final approver = perms.can('approve');
     final rev = buildCostReversal(
       l.bill,
       by: perms.email,
-      approved: perms.can('approve'),
+      approved: approver,
       now: DateTime.now(),
     );
-    await _guard(
-      () => ref
-          .read(invoiceCostWriterProvider)
-          .post(
-            rev,
-            logAs:
-                'Cost ${l.bill.refNo} reversed: '
-                '${moneyPkr(l.bill.amountPkr)} from $vendorName',
-          ),
-      '${l.bill.refNo} reversed.',
+    final lock = await costLockFor(dept: widget.invoice.dept);
+    if (!mounted) return;
+    if (lock(l.bill) == CostLocked.otherDepartment) {
+      return setState(() => _error = _movedWords(l.bill, 'remove it'));
+    }
+    final plan =
+        _settling([rev], ref.read(finTxnsProvider).value ?? const [], lock);
+    if (plan.refused != null) return setState(() => _error = plan.refused);
+    final sure = await confirmDialog(
+      context,
+      title: 'Remove this cost?',
+      message: '${l.bill.refNo}, ${moneyPkr(l.bill.amountPkr)} to '
+          '$vendorName, ${_removalGoes(l.bill, approver, lock(l.bill))}. '
+          'Both entries stay on record.${plan.also}',
+      confirmLabel: 'Remove cost',
     );
+    if (!sure || !mounted) return;
+    await _working(() async {
+      final moved = await _movedMeanwhile(l.bill, 'remove it');
+      if (!mounted) return;
+      if (moved != null) return setState(() => _error = moved);
+      final now =
+          await _current(ref.read(finTxnsProvider).value ?? const []);
+      if (!mounted) return;
+      if (now == null) return setState(() => _error = _unread);
+      final again = _settling([rev], now, lock);
+      if (again.refused != null) {
+        return setState(() => _error = again.refused);
+      }
+      if (again.also != plan.also) {
+        return setState(() => _error = _changedMeanwhile);
+      }
+      await _guard(
+        () => ref.read(invoiceCostWriterProvider).post(
+              rev,
+              logAs: 'Cost ${l.bill.refNo} reversed: '
+                  '${moneyPkr(l.bill.amountPkr)} from $vendorName',
+            ),
+        approver
+            ? '${l.bill.refNo} reversed.'
+            : 'Removal of ${l.bill.refNo} saved. ${_removalWaits(l.bill)}',
+      );
+      // It was open in the form: there is nothing left to change.
+      if (mounted &&
+          _error == null &&
+          _editing?.bill.refNo == l.bill.refNo) {
+        _close();
+      }
+    });
   }
 
   /// One line of the invoice with what has been entered against it. A
@@ -1048,9 +2012,11 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
     final parties = ref.watch(partiesProvider).value ?? const <Party>[];
     final vendors = [
       for (final p in parties)
-        if (p.type == 'vendor' && p.enabled) p,
+        // One switched off stays while the form is on a cost of his.
+        if (p.type == 'vendor' && (p.enabled || p.id == _vendorId)) p,
     ]..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
     final nameOf = {for (final p in parties) p.id: p.name};
+    ref.listen(finTxnsProvider, (_, now) => _heard(now.value, vendors));
     // Only the vendors that supply the service being costed.
     final shown = vendorsForService(vendors, _service,
         servicesOf: (v) => v.services,
@@ -1089,11 +2055,17 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
             'Invoice ${inv.number} · ${inv.customerName}',
             style: AppType.bodySmall(color: cc.textSecondary),
           ),
+          // The days this invoice was for, in front of the operator
+          // while the cost is entered (owner, 22 Dec).
+          if (invoiceDaysTags(inv).isNotEmpty) ...[
+            const SizedBox(height: AppSpace.xs),
+            InvoiceDaysTags(inv),
+          ],
         ],
       ),
       content: SizedBox(
         width: dialogWidth(context, 760),
-        child: SingleChildScrollView(
+        child: _errorBelow(SingleChildScrollView(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
@@ -1171,24 +2143,39 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
                       color: cc.mist,
                       borderRadius: BorderRadius.circular(AppRadius.md),
                       border: Border.all(color: cc.line)),
-                  child: Row(children: [
-                    Expanded(
-                      child: Text(
-                          'Cost every service on this invoice in one go: the '
-                          'same vendor and cost for all, or one supplier bill '
-                          'shared out.',
-                          style: AppType.bodySmall(color: cc.textSecondary)),
-                    ),
-                    const SizedBox(width: AppSpace.sm),
-                    FilledButton.icon(
+                  // The sentence and the button side by side where
+                  // there is room; stacked on a phone, where beside the
+                  // button the sentence was a syllable a line.
+                  child: LayoutBuilder(builder: (context, box) {
+                    final words = Text(
+                        'Cost every service on this invoice in one go: the '
+                        'same vendor and cost for all, or one supplier bill '
+                        'shared out.',
+                        style: AppType.bodySmall(color: cc.textSecondary));
+                    final button = FilledButton.icon(
                       key: const ValueKey('cost-steps'),
                       onPressed: _busy
                           ? null
                           : () => showCostEntrySteps(context, inv),
                       icon: const Icon(Icons.playlist_add_check, size: 18),
                       label: const Text('Enter all costs at once'),
-                    ),
-                  ]),
+                    );
+                    if (box.maxWidth < 480) {
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          words,
+                          const SizedBox(height: AppSpace.sm),
+                          button,
+                        ],
+                      );
+                    }
+                    return Row(children: [
+                      Expanded(child: words),
+                      const SizedBox(width: AppSpace.sm),
+                      button,
+                    ]);
+                  }),
                 ),
               if (inv.items.isNotEmpty) ...[
                 if (_bookingSource.isNotEmpty)
@@ -1196,8 +2183,9 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
                     padding: const EdgeInsets.only(bottom: 8),
                     child: Text(
                         'Entered on booking $_bookingSource: $_bookingCost. '
-                        'Not yet posted to the vendor. It is filled in '
-                        'below: check it and post, nothing is typed again.',
+                        'Not yet posted to the vendor.'
+                        '${_filledIn ? ' It is filled in below: check it and '
+                            'post, nothing is typed again.' : ''}',
                         key: const ValueKey('cost-entered-on-booking'),
                         style: AppType.bodySmall(color: cc.success)
                             .copyWith(fontWeight: FontWeight.w700)),
@@ -1318,8 +2306,14 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
                           onPressed: _busy
                               ? null
                               : () => setState(() {
+                                  // Left for another cost, as with another
+                                  // line: what was sent is told once.
+                                  if (_editing == null) _sent.clear();
                                   _line = null;
                                   _other = true;
+                                  // The whole bill, not one person's share.
+                                  final bill = _carriedFor(_service);
+                                  if (bill != null) _fill(bill);
                                 }),
                           child: const Text('A cost not listed above'),
                         )
@@ -1362,7 +2356,10 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
                       selected: _hotelMode,
                       onChanged: _busy
                           ? null
-                          : (m) => setState(() => _hotelMode = m),
+                          : (m) => setState(() {
+                              _hotelMode = m;
+                              _carried = null;
+                            }),
                     ),
                     Padding(
                       padding: const EdgeInsets.only(
@@ -1506,7 +2503,7 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
                         value: _costDate,
                         onPicked: (d) => setState(() => _costDate = d),
                       ),
-                      if (_bookingSource.isNotEmpty)
+                      if (_filledIn)
                         SizedBox(
                           width: double.infinity,
                           child: Text(
@@ -1522,10 +2519,12 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
                           key: const ValueKey('cost-amount'),
                           controller: _amount,
                           enabled: !_busy,
-                          keyboardType: TextInputType.number,
+                          keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true,
+                          ),
                           inputFormatters: [
                             FilteringTextInputFormatter.allow(
-                              RegExp(r'[0-9,]'),
+                              RegExp(r'[0-9,.]'),
                             ),
                           ],
                           decoration: InputDecoration(
@@ -1543,7 +2542,7 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
                                 : 'Actual cost per $_unitWord ($_currency) *',
                             isDense: true,
                           ),
-                          onChanged: (_) => setState(() {}),
+                          onChanged: (_) => _typed(),
                         ),
                       ),
                       if (_currency != 'PKR')
@@ -1610,17 +2609,9 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
                     ),
                 ],
               ],
-              if (_error != null) ...[
-                const SizedBox(height: AppSpace.sm),
-                Text(
-                  _error!,
-                  key: const ValueKey('cost-error'),
-                  style: AppType.bodySmall(color: cc.error),
-                ),
-              ],
             ],
           ),
-        ),
+        )),
       ),
       actions: [
         TextButton(
@@ -1635,7 +2626,7 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
                 : () => _post(txns, vendors),
             child: Text(_busy
                 ? 'Posting…'
-                : _editing != null
+                : _editing != null || _standing(_sent, txns ?? const []) != null
                     ? 'Save change'
                     : 'Post cost'),
           ),
@@ -1647,8 +2638,10 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
           FilledButton.tonal(
             key: const ValueKey('cost-post-all'),
             onPressed: _busy ? null : () => _postAll(txns, vendors, lines),
-            child: Text('Post same cost on all '
-                '${_sameUncosted(lines).length + 1} uncosted'),
+            child: Text(switch (_allUncosted(txns, lines).length) {
+              1 => 'Post same cost on the 1 uncosted line',
+              final n => 'Post same cost on all $n uncosted',
+            }),
           ),
       ],
     );

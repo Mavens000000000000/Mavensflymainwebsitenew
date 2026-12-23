@@ -15,7 +15,12 @@ function fakeDb(seed) {
     collection: (c) => ({ ...query(c), doc: (id) => doc(c, id || `auto${++n}`), add: async (v) => { data[c][`auto${++n}`] = v; } }),
     batch: () => { const ops = []; return { create: (r, v) => ops.push(() => { if (data[r.c][r.id]) throw new Error('exists'); data[r.c][r.id] = v; }),
       set: (r, v) => ops.push(() => { data[r.c][r.id] = v; }), update: (r, v) => ops.push(() => Object.assign(data[r.c][r.id], v)),
-      commit: async () => ops.forEach((f) => f()) }; } };
+      commit: async () => ops.forEach((f) => f()) }; },
+    // A transaction: reads answer live, writes land together at the end.
+    runTransaction: async (fn) => { const ops = []; const out = await fn({ get: (r) => r.get(),
+      create: (r, v) => ops.push(() => { if (data[r.c][r.id]) throw new Error('exists'); data[r.c][r.id] = v; }),
+      set: (r, v) => ops.push(() => { data[r.c][r.id] = v; }), update: (r, v) => ops.push(() => Object.assign(data[r.c][r.id], v)) });
+      ops.forEach((f) => f()); return out; } };
 }
 const day = new Date(Date.now() + 5 * 3600e3).toISOString().slice(0, 10);
 const rate = (cur, r) => ({ from: cur, to: 'PKR', rate: String(r), date: day, status: 'approved' });
@@ -52,6 +57,17 @@ r = await settleInvoice(db, { invoiceId: 'I', receivedFx: 100, method: 'Cash', w
 r = await settleInvoice(db, { invoiceId: 'I', receivedFx: 100, method: 'Cash', who: who }, {}); 
 db = fakeDb({ invoices: { I: inv({ currency: 'PKR', fxRate: '' }) } });
 r = await settleInvoice(db, { invoiceId: 'I', receivedFx: 100, method: 'Cash', who }); ok('rupee invoice refused', r.status === 400);
+// a payment that stayed with another account when the invoice went from there
+db = fakeDb({ fxDailyRates: { a: rate('SAR', 75) }, invoices: { I: inv() } });
+r = await settleInvoice(db, { invoiceId: 'I', receivedFx: 500, method: 'Cash', who }); ok('first payment is F1', r.body.receipt === 'MF-RCP-1-F1');
+Object.assign(db.data.finTxns.rcp_I_1, { invoiceId: '', offInvoice: 'MF-INV-1' });
+Object.assign(db.data.invoices['MF-RCP-1-F1'], { relatedNumber: null, offInvoice: 'MF-INV-1' });
+Object.assign(db.data.invoices.I, { paidPkr: 0, status: 'unpaid' });
+const stayed = () => JSON.stringify([db.data.finTxns.rcp_I_1, db.data.invoices['MF-RCP-1-F1']]);
+const asLeft = stayed();
+r = await settleInvoice(db, { invoiceId: 'I', receivedFx: 2000, method: 'Cash', who });
+ok('the next payment takes the next free number', r.status === 200 && r.body.receipt === 'MF-RCP-1-F2' && r.body.paid && db.data.finTxns.rcp_I_2.amountPkr === 150000);
+ok('and the one that stayed is not written over', stayed() === asLeft);
 // report
 db = fakeDb({ finTxns: {
   a: { voucher: 'sale', date: `${day}T05:00:00Z`, amountPkr: 225000, currency: 'SAR', amountFx: 3000, fxRate: 75, debitAccountId: 'ar', creditAccountId: 'sales_hotels' },

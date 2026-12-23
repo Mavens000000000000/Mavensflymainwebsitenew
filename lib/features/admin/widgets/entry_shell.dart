@@ -68,16 +68,24 @@ class EntryDialogShell extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final wide = MediaQuery.sizeOf(context).width >= 560;
+    // The whole message: what to do about it comes last. It scrolls where
+    // it would take more than a third of what the keyboard leaves.
+    final room = (MediaQuery.sizeOf(context).height -
+            MediaQuery.viewInsetsOf(context).bottom) /
+        3;
     final message = error.isNotEmpty
         ? Row(children: [
             Icon(Icons.error_outline, size: 17, color: cc.error),
             const SizedBox(width: 8),
             Expanded(
-              child: Text(error,
-                  key: const ValueKey('entry-shell-error'),
-                  maxLines: 3,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppType.bodySmall(color: cc.error)),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: room),
+                child: SingleChildScrollView(
+                  child: Text(error,
+                      key: const ValueKey('entry-shell-error'),
+                      style: AppType.bodySmall(color: cc.error)),
+                ),
+              ),
             ),
           ])
         : (info ?? const SizedBox.shrink());
@@ -117,9 +125,12 @@ class EntryDialogShell extends StatelessWidget {
                   ],
                 ),
               ),
+              // maybePop: a form with something unfinished asks first
+              // (PopScope).
               IconButton(
                   tooltip: 'Close',
-                  onPressed: canClose ? () => Navigator.pop(context) : null,
+                  onPressed:
+                      canClose ? () => Navigator.maybePop(context) : null,
                   icon: const Icon(Icons.close, size: 20)),
             ]),
           ),
@@ -189,7 +200,8 @@ class EntrySection extends StatelessWidget {
       );
 }
 
-bool _looksLikeCash(FinAccount a) =>
+/// A till, not a bank: the seeded Cash account, or one named so.
+bool looksLikeCash(FinAccount a) =>
     a.id == kCashId || a.name.toLowerCase().contains('cash');
 
 /// Which till or bank the money is in: every cash and bank account of
@@ -223,7 +235,7 @@ class CashAccountField extends ConsumerWidget {
       options: [
         for (final a in accounts)
           PickOption(a.id, a.name,
-              subtitle: a.id, tag: _looksLikeCash(a) ? 'Cash' : 'Bank'),
+              subtitle: a.id, tag: looksLikeCash(a) ? 'Cash' : 'Bank'),
       ],
       onChanged: (v) async {
         if (v != kPickerAddNew) return onChanged(v);

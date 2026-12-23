@@ -38,9 +38,11 @@ const kDocCategories = <String, String>{
   'other': 'Other Attachments',
 };
 
-String docSize(int bytes) => bytes >= 1024 * 1024
-    ? '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB'
-    : '${max(1, (bytes / 1024).round())} KB';
+String docSize(int bytes) => bytes >= 1024 * 1024 * 1024
+    ? '${(bytes / (1024 * 1024 * 1024)).toStringAsFixed(1)} GB'
+    : bytes >= 1024 * 1024
+        ? '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB'
+        : '${max(1, (bytes / 1024).round())} KB';
 
 /// Why a picked file cannot be attached, or '' when it can.
 String docPickProblem(String name, int bytes) {

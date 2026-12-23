@@ -205,8 +205,8 @@ const LIST_FIELDS = new Set(
  */
 const LIST_NUMBER = /^\s*\(?\p{Nd}{1,3}\s*(?:[.):\-]+\s*|\s+)/u;
 const HOLDS_NUMBER = /[\p{Nd}@]/u;
-const DANGLING = /[\s\-\u2013\u2014,.:;|/\\#*+&([{]+$/;
-const LEADING = /^[\s\-\u2013\u2014,.:;|/\\#*+&)\]}]+/;
+const DANGLING = /[\s\-\u2013\u2014\u00b7,.:;|/\\#*+&([{]+$/;
+const LEADING = /^[\s\-\u2013\u2014\u00b7,.:;|/\\#*+&)\]}]+/;
 const NUMBER_LABEL = new RegExp("(^|[^\\p{L}])(?:PP|PPT|P\\/P|PASSPORT|" +
   "D\\.?O\\.?B|DATE\\s+OF\\s+BIRTH|CNIC|NIC|ID|PH|PHONE|MOB|MOBILE|" +
   "CELL|TEL|CONTACT|WHATSAPP|EMAIL|AGE|NO|NUMBER)$", "iu");
@@ -235,6 +235,12 @@ function beforeNumber(text) {
 function travellerName(line) {
   const typed = String(line || "").trim().slice(0, LINE_CEILING)
     .replace(LIST_NUMBER, "").trim();
+  // A line from the Traveller Register ("Name · Passport … · Male"):
+  // the name is what stands before the first middle dot.
+  const first = typed.split(/\s+\u00b7\s+/)[0].trim();
+  if (first && first !== typed && !HOLDS_NUMBER.test(first)) {
+    return clip(first, 80);
+  }
   const hit = typed.search(HOLDS_NUMBER);
   if (hit < 0) return clip(typed, 80);
   // Back to the start of the word the digit or the @ sits in.

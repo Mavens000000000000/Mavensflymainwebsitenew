@@ -343,8 +343,14 @@ class _ReportsHubState extends ConsumerState<ReportsHubScreen> {
           borderRadius: BorderRadius.circular(AppRadius.md),
           hoverColor: cc.mist,
           onTap: onTap,
-          child: SizedBox(
-            width: 292,
+          // 292 px side by side on a desk; where only one card fits a
+          // row (a phone) it takes the whole width instead of stopping
+          // 80 px short of the right edge.
+          child: LayoutBuilder(builder: (context, box) => SizedBox(
+            width: box.maxWidth.isFinite &&
+                    box.maxWidth < 2 * 292 + AppSpace.smd
+                ? box.maxWidth
+                : 292,
             child: Padding(
               padding: const EdgeInsets.all(AppSpace.smd),
               child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -377,7 +383,7 @@ class _ReportsHubState extends ConsumerState<ReportsHubScreen> {
                 Icon(Icons.chevron_right, size: 18, color: cc.textTertiary),
               ]),
             ),
-          ),
+          )),
         ),
       );
 }

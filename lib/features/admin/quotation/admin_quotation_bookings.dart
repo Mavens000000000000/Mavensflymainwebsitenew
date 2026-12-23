@@ -390,59 +390,80 @@ class _BookingsTabState extends State<_BookingsTab> {
               // or jump to issuing its voucher — no builder
               // round-trip, no retyped numbers.
               rowActions: (ctx, b) => [
-                SizedBox(
-                  width: 520,
-                  child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerRight,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      OutlinedButton.icon(
-                        onPressed: () => _openQuotation(b),
-                        icon: const Icon(Icons.open_in_new_outlined, size: 15),
-                        label: const Text('Open quotation'),
-                        style: OutlinedButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 10, vertical: 8),
-                          minimumSize: Size.zero,
-                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                          textStyle: const TextStyle(fontSize: 12.5),
-                        ),
+                LayoutBuilder(builder: (context, box) {
+                  final buttons = [
+                    OutlinedButton.icon(
+                      onPressed: () => _openQuotation(b),
+                      icon: const Icon(Icons.open_in_new_outlined, size: 15),
+                      label: const Text('Open quotation'),
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 8),
+                        minimumSize: Size.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        textStyle: AppType.button().copyWith(fontSize: 12.5),
                       ),
-                      const SizedBox(width: 6),
-                      OutlinedButton.icon(
-                        key: ValueKey('booking-progress-${b.number}'),
-                        onPressed: b.quotationNo.isEmpty
-                            ? null
-                            : () => showQuotationDetail(ctx, b.quotationNo),
-                        icon: const Icon(Icons.account_tree_outlined, size: 15),
-                        label: const Text('Costs and progress'),
-                        style: OutlinedButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 10, vertical: 8),
-                          minimumSize: Size.zero,
-                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                          textStyle: const TextStyle(fontSize: 12.5),
-                        ),
+                    ),
+                    OutlinedButton.icon(
+                      key: ValueKey('booking-progress-${b.number}'),
+                      onPressed: b.quotationNo.isEmpty
+                          ? null
+                          : () => showQuotationDetail(ctx, b.quotationNo),
+                      icon: const Icon(Icons.account_tree_outlined, size: 15),
+                      label: const Text('Costs and progress'),
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 8),
+                        minimumSize: Size.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        textStyle: AppType.button().copyWith(fontSize: 12.5),
                       ),
-                      const SizedBox(width: 6),
-                      FilledButton.icon(
-                        onPressed: () => widget.onIssueVoucher(b.quotationNo),
-                        icon: const Icon(Icons.receipt_long_outlined, size: 15),
-                        label: const Text('Issue voucher'),
-                        style: FilledButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 10, vertical: 8),
-                          minimumSize: Size.zero,
-                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                          textStyle: const TextStyle(fontSize: 12.5),
-                        ),
+                    ),
+                    FilledButton.icon(
+                      onPressed: () => widget.onIssueVoucher(b.quotationNo),
+                      icon: const Icon(Icons.receipt_long_outlined, size: 15),
+                      label: const Text('Issue voucher'),
+                      style: FilledButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 8),
+                        minimumSize: Size.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        textStyle: AppType.button().copyWith(fontSize: 12.5),
                       ),
-                    ],
-                  ),
-                  ),
-                ),
+                    ),
+                  ];
+                  // On a phone card the slot has a width, so the
+                  // three buttons wrap to new lines (the old
+                  // fixed-width FittedBox shrank them to slivers).
+                  // In the table row the slot is a Row with no width
+                  // to give: there they fit by scaling a touch.
+                  if (box.maxWidth.isFinite) {
+                    return Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      alignment: WrapAlignment.end,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: buttons,
+                    );
+                  }
+                  return SizedBox(
+                    width: 520,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerRight,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          buttons[0],
+                          const SizedBox(width: 6),
+                          buttons[1],
+                          const SizedBox(width: 6),
+                          buttons[2],
+                        ],
+                      ),
+                    ),
+                  );
+                }),
               ],
               columns: [
                 AppColumn<AdminBooking>(

@@ -104,8 +104,8 @@ final pendingLedgerInvoicesProvider = Provider<List<InvoiceDoc>>((ref) {
 /// Posts one invoice's vouchers. Swapped in tests.
 final invoicePosterProvider =
     Provider<Future<InvoiceSaveResult> Function(InvoiceDoc doc)>((ref) =>
-        (doc) =>
-            ref.read(adminRepoProvider).saveInvoice(doc, existingId: doc.id));
+        (doc) => ref.read(adminRepoProvider).saveInvoice(doc,
+            existingId: doc.id, paidWhenOpened: doc.paidPkr));
 
 class InvoicePostingQueue extends ConsumerStatefulWidget {
   const InvoicePostingQueue({super.key});
@@ -134,16 +134,24 @@ class _QueueState extends ConsumerState<InvoicePostingQueue> {
     setState(() => _posting.add(d.id));
     try {
       final r = await ref.read(invoicePosterProvider)(d);
-      messenger.showSnackBar(SnackBar(
-          backgroundColor: r.ledgerPosted ? cc.success : cc.error,
-          content: Text(r.ledgerPosted
-              ? 'Invoice ${d.number} posted to the ledger.'
-              : 'Invoice ${d.number} was NOT posted. ${r.reason}')));
-    } catch (_) {
-      messenger.showSnackBar(SnackBar(
-          backgroundColor: cc.error,
-          content: Text('Invoice ${d.number} was NOT posted. Check your '
-              'connection and try again.')));
+      // Posted with something said about its advance is still posted, but
+      // the note must be read.
+      // The bar comes through the messenger of the screen that holds this
+      // queue: a window that holds it has its own, in front of the list.
+      final note = r.ledgerPosted && r.reason.isNotEmpty;
+      final said = r.ledgerPosted
+          ? 'Invoice ${d.number} posted to the ledger.'
+              '${note ? ' ${r.reason}' : ''}'
+          : 'Invoice ${d.number} was NOT posted. ${r.reason}';
+      messenger.showSnackBar(r.ledgerPosted && !note
+          ? successBar(said)
+          : failureBar(said, duration: const Duration(seconds: 10)));
+    } catch (e) {
+      messenger.showSnackBar(failureBar(
+          'Invoice ${d.number} was NOT posted. '
+          '${e is StateError ? e.message : 'Check your connection and try '
+              'again.'}',
+          duration: failureTime(e)));
     }
     if (mounted) setState(() => _posting.remove(d.id));
   }
@@ -238,20 +246,37 @@ class _WaitingState extends ConsumerState<PartyWaitingInvoices> {
     if (!sure || !mounted) return;
     setState(() => _busy = true);
     final failed = <String>[];
+    final notes = <String>[];
     for (final d in docs) {
       try {
         final r = await ref.read(invoicePosterProvider)(d);
-        if (!r.ledgerPosted) failed.add('${d.number}: ${r.reason}');
-      } catch (_) {
-        failed.add('${d.number}: check your connection');
+        if (!r.ledgerPosted) {
+          failed.add('${d.number}: ${r.reason}');
+        } else if (r.reason.isNotEmpty) {
+          notes.add('${d.number}: ${r.reason}');
+        }
+      } catch (e) {
+        failed.add('${d.number}: '
+            '${e is StateError ? e.message : 'check your connection'}');
       }
     }
-    messenger.showSnackBar(SnackBar(
-        backgroundColor: failed.isEmpty ? cc.success : cc.error,
-        content: Text(failed.isEmpty
-            ? '${docs.length} invoice${docs.length == 1 ? '' : 's'} posted '
-                'to ${widget.party.name}\'s account.'
-            : 'NOT posted: ${failed.join('; ')}')));
+    final said = [
+      failed.isEmpty
+          ? '${docs.length} invoice${docs.length == 1 ? '' : 's'} posted '
+              'to ${widget.party.name}\'s account.'
+          : 'NOT posted: ${failed.join('; ')}',
+      ...notes,
+    ].join(' ');
+    if (failed.isNotEmpty) {
+      // This list sits on the full-screen statement too, where a bar at
+      // the bottom of the page could not be seen: the refusal comes where
+      // the person is looking.
+      await showFailure(mounted ? context : null, said, messenger: messenger);
+    } else {
+      messenger.showSnackBar(notes.isEmpty
+          ? successBar(said)
+          : failureBar(said, duration: const Duration(seconds: 10)));
+    }
     if (mounted) setState(() => _busy = false);
   }
 

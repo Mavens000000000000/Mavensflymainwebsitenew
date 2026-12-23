@@ -14,21 +14,27 @@ import '../../core/design/console_palette.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../core/utils/export/file_ready_sheet.dart';
-import '../../core/utils/format.dart' show count;
+import '../../core/utils/format.dart' show count, money2;
 import '../../core/utils/export/csv_download_stub.dart'
     if (dart.library.js_interop) '../../core/utils/export/csv_download_web.dart';
 import '../../core/widgets/package_card.dart' show formatPkr;
 import '../../data/document_vault.dart' show docSize;
+import '../../data/invoice_money_move.dart';
 import '../../data/models/cms_models.dart';
 import '../../data/safeguards_api.dart';
 import 'admin_providers.dart';
+import '../../data/invoice_payment.dart' show receiptSeenFromMap;
+import 'widgets/admin_ui.dart' show confirmDialog, failureText, showFailure;
 
 void _say(BuildContext context, String text, {bool error = false}) {
   if (!context.mounted) return;
-  ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      backgroundColor: error ? cc.error : null,
-      duration: Duration(seconds: error ? 8 : 4),
-      content: Text(text)));
+  // One at a time: what was done never waits behind "Preparing…".
+  ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(
+        backgroundColor: error ? cc.error : null,
+        duration: Duration(seconds: error ? 8 : 4),
+        content: Text(text)));
 }
 
 String _when(Object? iso) {
@@ -193,6 +199,31 @@ Future<void> sendOnWhatsapp(BuildContext context,
         'phone number with its country code first.', error: true);
     return;
   }
+  // One at a time: a second press while the first is on its way made a
+  // second PDF, and sent the customer a second message.
+  if (_sendingNow) {
+    _say(context, 'Already preparing: please wait.');
+    return;
+  }
+  _sendingNow = true;
+  _say(context, 'Preparing $label…');
+  try {
+    await _handOver(context,
+        phone: phone, message: message, label: label,
+        buildPdf: buildPdf, filename: filename);
+  } finally {
+    _sendingNow = false;
+  }
+}
+
+bool _sendingNow = false;
+
+Future<void> _handOver(BuildContext context,
+    {required String phone,
+    required String message,
+    required String label,
+    Future<Uint8List> Function()? buildPdf,
+    required String filename}) async {
   Uint8List? pdf;
   try {
     pdf = await buildPdf?.call();
@@ -223,7 +254,7 @@ Future<void> sendOnWhatsapp(BuildContext context,
       context,
       '${why == null ? '' : '$why '}'
       '${opened ? 'WhatsApp is open with the message ready' : 'WhatsApp could not be opened'}'
-      '${pdf == null ? '.' : savesThroughSheet ? '; send $filename from the "Your file is ready" box.' : '; $filename is in your downloads to attach.'}',
+      '${pdf == null ? '.' : savesThroughSheet ? '; send $filename from the "Your file is ready" box.' : '; $filename is being downloaded: attach it from your downloads.'}',
       error: !opened);
 }
 
@@ -317,74 +348,210 @@ Future<void> showOverdue(BuildContext context,
             ));
 
 // ── Approvals ─────────────────────────────────────────────────────
-/// Applies an approved change with the requester's own login.
-Future<void> applyApproved(WidgetRef ref, Map<String, dynamic> a) async {
+/// Applies an approved change with the requester's own login, and answers
+/// what the window says about it: "Applied.", or the sentence the invoice
+/// form would show when the change landed and the ledger did not follow.
+///
+/// The change is made FIRST and the approval marked as used after it. A
+/// refusal, in words or by the database, therefore keeps the approval: the
+/// books changed while it waited, and the person who asked opens the record
+/// again or asks afresh. It used to be marked as used before the change was
+/// tried, and a change refused in that very moment was gone, while the list
+/// called it applied. An approval is still never applied twice: marked as
+/// used it leaves the list, and the same approval pressed in two windows at
+/// once is refused by the change itself the second time (the invoice is
+/// cancelled already, the receipt was corrected in the meantime, the same
+/// invoice is saved once more). Once approved, a request is not rejected any
+/// more (functions/safeguards.js, decideApproval), so nothing is applied
+/// that the CEO took back.
+Future<String> applyApproved(WidgetRef ref, Map<String, dynamic> a) async {
+  // Said after a refusal in words: the books moved while it waited, and the
+  // list goes on showing it as approved.
+  const askAfresh =
+      'Ask for a new approval; this one cannot be used any more.';
   final repo = ref.read(adminRepoProvider);
-  // The imported travellers held for a discounted invoice become its
-  // own before the approval is used up: one taken meanwhile stops here.
-  final held = a['payload'];
-  if ('${a['type']}' == 'discount' && held is Map && held['doc'] is Map) {
-    final d = InvoiceDoc.fromMap(
-        '${held['docId']}', Map<String, dynamic>.from(held['doc'] as Map));
-    final rowIds = [
-      for (final i in d.items)
-        if (i.rowId.isNotEmpty) i.rowId,
-    ];
-    if (rowIds.isNotEmpty) {
-      await linkInvoiceTravellers(
-          number: d.number,
-          ids: rowIds,
-          partyType: d.partyType,
-          agentId: d.agentId,
-          agentName: d.customerName,
-          customerName: d.customerName,
-          amounts: {
-            for (final i in d.items)
-              if (i.rowId.isNotEmpty) i.rowId: i.totalPkr,
-          });
+  final type = '${a['type']}';
+  if (a['status'] != 'approved' || a['mine'] != true) {
+    throw StateError('This approval cannot be applied: it is '
+        '${a['status'] == 'approved' ? 'not yours' : '${a['status']}'}. Only '
+        'the person who asked applies an approved change.');
+  }
+  final held = a['payload'] is Map
+      ? Map<String, dynamic>.from(a['payload'] as Map)
+      : <String, dynamic>{};
+  // The copy as it was opened when the approval was asked for, where the
+  // window sent it along: the price corrected or the invoice given to
+  // another account since, the approval would put them back.
+  final openedHeld = held['opened'];
+  final opened = openedHeld is Map
+      ? InvoiceDoc.fromMap('${held['existingId'] ?? held['docId'] ?? ''}',
+          Map<String, dynamic>.from(openedHeld))
+      : null;
+  // The invoice also goes to another account, and it was answered where
+  // the money received on it belongs. That money has to be on it still,
+  // on the same account, before anything is used up or written: the whole
+  // of it, and the part applied with Excess Amount, which another desk
+  // may have exchanged for a receipt of the same amount meanwhile.
+  final answer = InvoiceMoneyAnswer.values.asNameMap()['${held['moneyAnswer']}'];
+  InvoiceMoney? money;
+  if (answer != null) {
+    final id = '${held['existingId']}';
+    final asked = InvoiceDoc.fromMap(
+        id, Map<String, dynamic>.from(held['doc'] as Map));
+    // With the copy as it was opened, the question is asked again as the
+    // invoice form asks it: given to another account, cancelled, corrected
+    // in price or paid further since, the answer is of no use any more.
+    try {
+      money = opened != null
+          ? await repo.moneyOnMovedInvoice(opened, asked)
+          : await repo.moneyOnStoredInvoice(id, asked);
+    } on StateError catch (e) {
+      throw StateError('${e.message} $askAfresh');
+    }
+    final appliedHeld = held['moneyAppliedPkr'] as num?;
+    if (money == null ||
+        money.totalPkr != held['moneyPkr'] ||
+        money.from.id != held['moneyFrom'] ||
+        (appliedHeld != null && money.allocatedPkr != money2(appliedHeld)) ||
+        // Received further since the question (the applied part exchanged
+        // for a receipt, with the total unchanged): the copy would show less
+        // paid than the receipts that go with the invoice.
+        money2(asked.paidPkr) < money.staysPkr(answer)) {
+      throw StateError('The money received on ${a['number']} changed since '
+          'this was sent for approval. Nothing was saved. Open the invoice '
+          'and save it again. $askAfresh');
     }
   }
-  final p = await takeApproval('${a['id']}');
-  final doc = InvoiceDoc.fromMap(
-      '${p['docId']}', Map<String, dynamic>.from(p['doc'] as Map));
-  switch ('${a['type']}') {
-    case 'discount':
-      await repo.saveInvoice(doc, existingId: p['existingId'] as String?);
-    case 'refund':
-      await repo.cancelInvoiceDoc(doc,
-          refund: true, refundPkr: (p['refundPkr'] as num));
-    case 'receipt':
-      await repo.editReceipt(doc,
-          amountPkr: (p['amountPkr'] as num),
-          method: '${p['method']}',
-          paidAt: DateTime.parse('${p['paidAt']}'),
-          reference: '${p['reference'] ?? ''}');
+  if (held['doc'] is! Map) {
+    throw StateError('This approval carries no record to apply. Ask for a '
+        'new one.');
   }
+  final doc = InvoiceDoc.fromMap(
+      '${held['docId']}', Map<String, dynamic>.from(held['doc'] as Map));
+  // Paid may have changed while it waited. What cannot be done any more
+  // is refused here, in words, before anything is written. (The money of an
+  // invoice that changes its account was looked at above.)
+  if (money == null) {
+    try {
+      await repo.checkApproved(type, doc,
+          existingId: held['existingId'] as String?,
+          paidWhenOpened: held['paidWhenOpened'] as num?,
+          opened: opened,
+          amountPkr: held['amountPkr'] as num?,
+          paidAt: DateTime.tryParse('${held['paidAt'] ?? ''}'),
+          seen: receiptSeenFromMap(held['seen']));
+    } on StateError catch (e) {
+      throw StateError('${e.message} $askAfresh');
+    }
+  }
+  // The imported travellers held for a discounted invoice become its
+  // own before that too: one taken meanwhile stops here.
+  final rowIds = [
+    for (final i in doc.items)
+      if (type == 'discount' && i.rowId.isNotEmpty) i.rowId,
+  ];
+  if (rowIds.isNotEmpty) {
+    await linkInvoiceTravellers(
+        number: doc.number,
+        ids: rowIds,
+        partyType: doc.partyType,
+        agentId: doc.agentId,
+        agentName: doc.customerName,
+        customerName: doc.customerName,
+        amounts: {
+          for (final i in doc.items)
+            if (i.rowId.isNotEmpty) i.rowId: i.totalPkr,
+        });
+  }
+  var said = 'Applied.';
+  try {
+    switch (type) {
+      case 'discount':
+        // The copy is from the day the discount was asked for: Paid may
+        // have changed since (none is named on an older request).
+        final saved = money == null
+            ? await repo.saveInvoice(doc,
+                existingId: held['existingId'] as String?,
+                paidWhenOpened: held['paidWhenOpened'] as num?,
+                opened: opened)
+            : await repo.saveInvoiceWithMoney(doc,
+                money: money,
+                answer: answer!,
+                paidWhenOpened: held['paidWhenOpened'] as num?,
+                opened: opened);
+        // The same words as the invoice form: saved and posted, saved with
+        // a note on its advance, or saved and NOT in the ledger.
+        if (saved.reason.isNotEmpty) {
+          said = saved.ledgerPosted
+              ? 'Applied, and posted to the ledger. ${saved.reason}'
+              : 'Applied, but not posted to the ledger. ${saved.reason}';
+        }
+      case 'refund':
+        final done = await repo.cancelInvoiceDoc(doc,
+            refund: true, refundPkr: (held['refundPkr'] as num? ?? 0));
+        if (done.note.isNotEmpty) said = 'Applied. ${done.note}';
+      case 'receipt':
+        await repo.editReceipt(doc,
+            amountPkr: (held['amountPkr'] as num),
+            method: '${held['method']}',
+            paidAt: DateTime.parse('${held['paidAt']}'),
+            reference: '${held['reference'] ?? ''}',
+            seen: receiptSeenFromMap(held['seen']));
+      default:
+        throw StateError('Unknown approval type "$type". Nothing was changed.');
+    }
+  } on StateError catch (e) {
+    // Refused in words: the books changed in that very moment. Nothing was
+    // written, and the approval stays in the list, of no use any more.
+    throw StateError('${e.message} $askAfresh');
+  } catch (e) {
+    // The database refused it, or did not answer. In plain words, never the
+    // database's own text, and the approval is kept.
+    throw StateError(e.toString().contains('permission-denied')
+        ? '${failureText(e)} Nothing was changed. The approval is kept.'
+        : 'The database did not answer just now, so nothing was changed. The '
+            'approval is kept. Try again in a minute.');
+  }
+  // It is done: the approval is used up. Marked as used already (the same
+  // window twice, or two windows), the change above was refused or made no
+  // difference, and the list is only brought up to date.
+  try {
+    await takeApproval('${a['id']}');
+  } on SafeguardRefused catch (e) {
+    said = '$said The approval was not marked as used (${e.message}). If it '
+        'still shows here, do not apply it again.';
+  }
+  return said;
 }
 
-Future<void> showApprovals(BuildContext context, WidgetRef ref) =>
-    showDialog<void>(
-        context: context, builder: (_) => _ApprovalsDialog(ref));
+Future<void> showApprovals(BuildContext context) => showDialog<void>(
+    context: context, builder: (_) => const _ApprovalsDialog());
 
-class _ApprovalsDialog extends StatefulWidget {
-  const _ApprovalsDialog(this.ref);
-  final WidgetRef ref;
+class _ApprovalsDialog extends ConsumerStatefulWidget {
+  const _ApprovalsDialog();
   @override
-  State<_ApprovalsDialog> createState() => _ApprovalsDialogState();
+  ConsumerState<_ApprovalsDialog> createState() => _ApprovalsDialogState();
 }
 
-class _ApprovalsDialogState extends State<_ApprovalsDialog> {
+class _ApprovalsDialogState extends ConsumerState<_ApprovalsDialog> {
   late Future<List<Map<String, dynamic>>> _list = fetchApprovals();
   bool _busy = false;
 
-  Future<void> _do(Future<void> Function() work, String done) async {
+  /// [done] is said unless [work] answers its own words.
+  Future<void> _do(Future<Object?> Function() work, String done) async {
     setState(() => _busy = true);
     try {
-      await work();
-      if (mounted) _say(context, done);
+      final said = await work();
+      if (mounted) {
+        _say(context, said is String && said.isNotEmpty ? said : done);
+      }
     } catch (e) {
       if (mounted) {
-        _say(context, e is StateError ? e.message : '$e', error: true);
+        // Inside this window a bar at the bottom of the page lies behind
+        // it, unseen on a phone and dimmed on a laptop: the refusal is
+        // said on top, in a small "Not done" window with one OK button.
+        await showFailure(
+            context, e is StateError ? e.message : failureText(e));
       }
     }
     if (mounted) {
@@ -449,7 +616,7 @@ class _ApprovalsDialogState extends State<_ApprovalsDialog> {
                                 onPressed: _busy
                                     ? null
                                     : () => _do(
-                                        () => applyApproved(widget.ref, a),
+                                        () => applyApproved(ref, a),
                                         'Applied.'),
                                 child: const Text('Apply the change')),
                         ]),
@@ -549,8 +716,16 @@ class _BooksDialogState extends State<_BooksDialog> {
       if (mounted) _say(context, done);
       await _load();
     } catch (e) {
-      if (mounted) _say(context, '$e', error: true);
+      // The window first shows how it stands now (a failed press can still
+      // have changed what is on screen), then the refusal is said where the
+      // person is looking: on top of this window, in plain words, never the
+      // database's own text. The small window waits for OK, so the reload
+      // must not wait behind it.
       if (showAnyway) await _load();
+      if (mounted) {
+        await showFailure(
+            context, e is StateError ? e.message : failureText(e));
+      }
     }
     if (mounted) setState(() => _busy = false);
   }
@@ -595,8 +770,24 @@ class _BooksDialogState extends State<_BooksDialog> {
                               key: const ValueKey('books-close'),
                               onPressed: _busy
                                   ? null
-                                  : () => _do(() => closeMonth(lastMonth),
-                                      '${monthName(lastMonth)} is closed.'),
+                                  : () async {
+                                      final month = monthName(lastMonth);
+                                      final again = b.accountsMayReopen
+                                          ? 'It can be opened again with a '
+                                              'reason.'
+                                          : 'Only the CEO can open it again, '
+                                              'with a reason.';
+                                      final sure = await confirmDialog(context,
+                                          title: 'Close $month?',
+                                          message: 'No voucher dated in it or '
+                                              'before can be added, changed or '
+                                              'voided afterwards. $again',
+                                          confirmLabel: 'Close $month');
+                                      if (sure) {
+                                        await _do(() => closeMonth(lastMonth),
+                                            '$month is closed.');
+                                      }
+                                    },
                               child: Text('Close ${monthName(lastMonth)}')),
                         if (b.closedThrough.isNotEmpty &&
                             (b.isCeo || (b.isAccounts && b.accountsMayReopen)))

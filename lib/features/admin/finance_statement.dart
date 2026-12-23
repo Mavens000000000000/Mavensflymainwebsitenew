@@ -22,11 +22,16 @@ import '../../data/finance_providers.dart';
 import '../../data/invoice_costs.dart'
     show
         costLineIndexesOf,
+        costReversalRef,
         costStatementDetails,
+        isReversedCostPair,
         linkedInvoiceOf,
-        passengerNamesOnLine;
+        passengerNamesOnLine,
+        staffCostDetails,
+        statementServiceOf;
 import '../../data/fx_api.dart';
 import '../../data/import_dedupe.dart';
+import '../../data/invoice_payment.dart' show invoiceNumberFromReceipt;
 import '../../data/models/cms_models.dart'
     show
         Department,
@@ -36,6 +41,7 @@ import '../../data/models/cms_models.dart'
         serviceCategoryOf;
 import '../../data/models/finance_models.dart';
 import '../../data/repositories.dart' show paymentSettingsProvider;
+import 'admin_finance.dart' show editVoucherEntry, voidVoucherEntry;
 import 'admin_invoices.dart' show showInvoiceEditor;
 import 'invoice_costs_dialog.dart' show canAllocateCosts, showInvoiceCosts;
 import 'admin_providers.dart';
@@ -195,6 +201,9 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
   num _stmtCacheOpening = 0;
   num _stmtCacheFxOpening = 0;
   num _stmtCacheFxPosted = 0;
+  num _stmtCacheFxHidden = 0;
+  int _stmtCacheOtherEntries = 0;
+  num _stmtCacheOtherPkr = 0;
   bool _stmtCacheAnyFx = false;
   String _stmtCacheCur = kVendorStatementCurrency;
   List<num> _stmtCacheAging = const [0, 0, 0, 0];
@@ -238,12 +247,13 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
   // "not in ledger yet" and both post (audit H-14).
   bool _importing = false;
 
-  /// The currency the statement is printed in, and rupees per one of
-  /// it. PKR prints the ledger as it is.
+  /// What "Print in" stands on. PKR prints the ledger as it is; another
+  /// currency divides it by the rupees per one of it in [_printRate];
+  /// "SAR as recorded" prints the actual SAR amount of every SAR entry
+  /// and no rupee figure (owner, 22 Dec).
   String _printCur = 'PKR';
   final _printRate = TextEditingController();
-  double get _printRateValue =>
-      _printCur == 'PKR' ? 0 : (double.tryParse(_printRate.text.trim()) ?? 0);
+  static const _asRecorded = ' as recorded';
 
   @override
   void dispose() {
@@ -256,7 +266,7 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
       _printCur = cur;
       _printRate.text = '';
     });
-    if (cur == 'PKR') return;
+    if (cur == 'PKR' || cur.endsWith(_asRecorded)) return;
     try {
       final stamp = await ref.read(fxApiProvider).rate(cur);
       if (!mounted || _printCur != cur || _printRate.text.isNotEmpty) return;
@@ -266,6 +276,21 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
     } catch (_) {
       // No daily rate to offer: the operator types one.
     }
+  }
+
+  /// Why the recorded amounts alone would not be this account, in a line.
+  String _whyNotRecorded(FxStatement fx, DateTime until) {
+    final n = fx.otherEntries;
+    final entries = '$n ${n == 1 ? 'entry' : 'entries'} up to '
+        '${_d.format(until)}';
+    final why = fx.otherOpeningPkr == 0
+        ? '$entries ${n == 1 ? 'is' : 'are'} not in ${fx.currency} '
+            '(Rs ${_n.format(fx.otherPkr)})'
+        : n == 0
+            ? 'the opening balance is in rupees '
+                '(Rs ${_n.format(fx.otherOpeningPkr.abs())})'
+            : 'the opening balance and $entries are not in ${fx.currency}';
+    return '${fx.currency}$_asRecorded is not offered: $why.';
   }
 
   static final _d = DateFormat('d MMM yy');
@@ -409,9 +434,20 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
           onRetry: () => ref.invalidate(finTxnsProvider),
           builder: (_) => const SizedBox.shrink());
     }
-    final parties = (ref.watch(partiesProvider).value ?? const [])
-        .where((p) => p.enabled && p.type == _type)
-        .toList(growable: false);
+    final everyone = [
+      for (final p in ref.watch(partiesProvider).value ?? const <Party>[])
+        if (p.type == _type) p,
+    ];
+    final moved = {
+      for (final t in txnsAsync.value!)
+        if (!t.voided && t.approved) t.partyId,
+    };
+    // One that was switched off keeps his statement, at the end.
+    final parties = [
+      for (final p in everyone) if (p.enabled) p,
+      for (final p in everyone)
+        if (!p.enabled && (p.openingPkr != 0 || moved.contains(p.id))) p,
+    ];
     final txns = txnsAsync.value!;
     final party = widget.fixedParty ??
         parties.where((p) => p.id == _partyId).firstOrNull;
@@ -464,6 +500,12 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
     var stmtCur = kVendorStatementCurrency;
     // Exchange gain (+) or loss (−) already posted inside the period.
     num fxPosted = 0;
+    // The exchange difference that fell on a pair not on show.
+    num fxHidden = 0;
+    // What the whole account holds outside that currency, up to the
+    // period's end and whatever service is on show.
+    var otherEntries = 0;
+    num otherPkr = 0;
     var lines = <StatementLine>[];
     // The ledger entry behind each line, same index: a statement row
     // opens its invoice or voucher (owner, 20 Dec), it is not a dead
@@ -483,6 +525,9 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
       opening = _stmtCacheOpening;
       fxOpening = _stmtCacheFxOpening;
       fxPosted = _stmtCacheFxPosted;
+      fxHidden = _stmtCacheFxHidden;
+      otherEntries = _stmtCacheOtherEntries;
+      otherPkr = _stmtCacheOtherPkr;
       anyFx = _stmtCacheAnyFx;
       stmtCur = _stmtCacheCur;
       aging = _stmtCacheAging;
@@ -522,16 +567,54 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
             .first
             .key;
       }
+      // A reversed cost pair (old combined bill + its reversal)
+      // nets to nothing: the vendor statement shows only the
+      // standing entries, balance unchanged (owner, 22 Dec).
+      final reversals = {
+        for (final t in history)
+          if (t.voucher == VoucherType.journal &&
+              t.refNo.endsWith('-REV') &&
+              t.refNo.contains('-COST-') &&
+              t.date.isBefore(rangeEnd))
+            t.refNo: t,
+      };
+      // The standing bill each of them takes back: none when it was
+      // voided by hand, and then the reversal still counts.
+      final takenBack = {
+        for (final t in history)
+          if (t.voucher == VoucherType.bill &&
+              t.date.isBefore(rangeEnd) &&
+              reversals.containsKey(costReversalRef(t.refNo)))
+            costReversalRef(t.refNo): t,
+      };
+      // Left out only where the two cancel on one side of the period's
+      // first day. A bill of last month corrected this month was owed
+      // when last month closed: it is in this opening, and its
+      // reversal is a row.
+      final leftOut = <String>{};
+      for (final MapEntry(key: ref, value: bill) in takenBack.entries) {
+        final back = reversals[ref]!;
+        if (bill.date.isBefore(range.start) ==
+                back.date.isBefore(range.start) &&
+            bill.amountPkr == back.amountPkr &&
+            bill.currency == back.currency &&
+            bill.amountFx == back.amountFx) {
+          leftOut.add(ref);
+        }
+      }
       var bal = opening;
       num fxBal = 0;
       final carry = FxCarry();
       for (final t in mine) {
+        // Left out of the rows, never of the exchange working: every
+        // month must carry the same riyals at the same rupees.
+        final hidden = isReversedCostPair(t, leftOut);
         final signed = partySignedAmount(party, t);
         if (signed == 0) continue;
         final fx = t.currency == stmtCur && t.amountFx > 0
             ? (signed > 0 ? t.amountFx : -t.amountFx)
             : null;
-        if (fx != null && !t.date.isAfter(rangeEnd)) anyFx = true;
+        if (fx != null && !hidden && !t.date.isAfter(rangeEnd)) anyFx = true;
         // An exchange difference already posted for this vendor: it
         // moves the rupee balance only, and is counted against the
         // gain or loss still to post.
@@ -542,15 +625,24 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
           fxPosted += party.isReceivable ? signed : -signed;
         }
         // A vendor settled for fewer rupees is a gain; a customer who
-        // paid fewer rupees than billed is a loss.
+        // paid fewer rupees than billed is a loss. A reversal settles
+        // nothing, it only takes its bill back out.
         final carried = fx == null || !t.date.isBefore(rangeEnd)
             ? null
-            : carry.apply(fx, signed.abs());
+            : !reversals.containsKey(t.refNo)
+                ? carry.apply(fx, signed.abs())
+                : takenBack.containsKey(t.refNo)
+                    ? carry.takeBack(fx, signed.abs())
+                    : null;
         final fxDiff = carried == null
             ? null
             : party.isReceivable
                 ? -carried
                 : carried;
+        if (hidden) {
+          if (!t.date.isBefore(range.start)) fxHidden += fxDiff ?? 0;
+          continue;
+        }
         if (t.date.isBefore(range.start)) {
           opening += signed;
           bal = opening;
@@ -577,7 +669,8 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
           passenger: t.voucher == VoucherType.sale
               ? statementPassengers(invoiceByNumber[t.refNo])
               : costPassengerNames(t, invoicesList),
-          service: t.dept == null ? '' : serviceCategoryLabel(t.dept),
+          service: statementServiceOf(
+              t, t.dept == null ? '' : serviceCategoryLabel(t.dept)),
           payRef: t.voucher == VoucherType.sale ? '' : statementPayRef(t),
           debit: signed > 0 ? signed : 0,
           credit: signed < 0 ? -signed : 0,
@@ -589,6 +682,19 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
           fxPosting: isFxPost,
         ));
         lineTxns.add(t);
+      }
+      // A rupee entry before the period, or of another service, is as
+      // much a part of what is owed as one on show. An exchange
+      // difference is rupees by nature and leaves nothing out.
+      for (final t in history) {
+        if (!t.date.isBefore(rangeEnd) ||
+            t.refNo.startsWith(kFxDiffPrefix) ||
+            (t.currency == stmtCur && t.amountFx > 0) ||
+            isReversedCostPair(t, leftOut)) {
+          continue;
+        }
+        otherEntries++;
+        otherPkr += t.amountPkr;
       }
       // As of the statement's own period end — a Jan–Mar statement
       // must not print today's buckets under a Jan–Mar heading.
@@ -609,6 +715,9 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
       _stmtCacheOpening = opening;
       _stmtCacheFxOpening = fxOpening;
       _stmtCacheFxPosted = fxPosted;
+      _stmtCacheFxHidden = fxHidden;
+      _stmtCacheOtherEntries = otherEntries;
+      _stmtCacheOtherPkr = otherPkr;
       _stmtCacheAnyFx = anyFx;
       _stmtCacheCur = stmtCur;
       _stmtCacheAging = aging;
@@ -617,9 +726,33 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
     final totalDebit = lines.fold<num>(0, (a, l) => a + l.debit);
     final totalCredit = lines.fold<num>(0, (a, l) => a + l.credit);
     final fx = party != null && anyFx
-        ? FxStatement(stmtCur, fxOpening, lines)
+        ? FxStatement(stmtCur, fxOpening, lines,
+            otherEntries: otherEntries,
+            otherPkr: otherPkr,
+            otherOpeningPkr: party.openingPkr,
+            hiddenGain: fxHidden)
         : null;
     final fxToPost = fx == null ? 0 : fx.gain - fxPosted;
+    // "SAR as recorded" is a choice only while the whole account is in
+    // SAR; chosen for one period or party, it falls back to PKR on
+    // another where it is not.
+    final recorded =
+        fx != null && fx.whole ? '${fx.currency}$_asRecorded' : '';
+    final printChoice =
+        _printCur.endsWith(_asRecorded) && _printCur != recorded
+            ? 'PKR'
+            : _printCur;
+    final printAtRate = printChoice != 'PKR' && printChoice != recorded;
+    final printRate =
+        printAtRate ? (double.tryParse(_printRate.text.trim()) ?? 0) : 0.0;
+    // Until the rate is typed the paper stays in rupees.
+    final printCur = printChoice == recorded
+        ? stmtCur
+        : printRate > 0
+            ? printChoice
+            : 'PKR';
+    // A paper in rupees says rupees only; the screen keeps both.
+    final paperFx = printCur == fx?.currency ? fx : null;
     // Owner, 20 Dec: the CEO and the Accounts & Finance Manager may
     // change an entry from the statement; every other reader opens
     // and downloads only.
@@ -757,7 +890,11 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                   customerName: party.name,
                   periodText:
                       '${_d.format(range.start)} to ${_d.format(range.end)}',
-                  dueText: closing > 0 ? formatPkr(closing) : '',
+                  // The e-mail can only call it "Balance due": what we
+                  // owe a vendor is left to the statement it carries.
+                  dueText: closing > 0 && party.isReceivable
+                      ? formatPkr(closing)
+                      : '',
                   fileTitle: 'statement-${party.name}',
                   buildPdf: () => buildPartyStatementPdfBytes(
                     party: party,
@@ -770,9 +907,9 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                     lines: lines,
                     aging: aging,
                     docSettings: ref.read(docSettingsProvider).value,
-                    fx: fx,
-                    printCurrency: _printCur,
-                    printRate: _printRateValue,
+                    fx: paperFx,
+                    printCurrency: printCur,
+                    printRate: printRate,
                   ),
                 ),
                 icon: const Icon(Icons.outgoing_mail, size: 16),
@@ -787,7 +924,7 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                   message: 'Assalam o Alaikum ${party.name},\n'
                       'Your statement from ${_d.format(range.start)} to '
                       '${_d.format(range.end)} is attached.'
-                      '${closing > 0 ? ' Balance due: ${formatPkr(closing)}.' : ''}'
+                      '${closing > 0 ? ' Balance ${party.isReceivable ? 'due' : 'payable to you'}: ${formatPkr(closing)}.' : ''}'
                       '\nThank you, MavensFLY.',
                   filename: 'statement-${party.name}.pdf',
                   buildPdf: () => buildPartyStatementPdfBytes(
@@ -801,9 +938,9 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                     lines: lines,
                     aging: aging,
                     docSettings: ref.read(docSettingsProvider).value,
-                    fx: fx,
-                    printCurrency: _printCur,
-                    printRate: _printRateValue,
+                    fx: paperFx,
+                    printCurrency: printCur,
+                    printRate: printRate,
                   ),
                 ),
                 icon: const Icon(Icons.chat_outlined, size: 16),
@@ -829,9 +966,9 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                     aging: aging,
                     docSettings:
                         ref.read(docSettingsProvider).value,
-                    fx: fx,
-                    printCurrency: _printCur,
-                    printRate: _printRateValue,
+                    fx: paperFx,
+                    printCurrency: printCur,
+                    printRate: printRate,
                   ),
                   label: 'statement PDF',
                 ),
@@ -852,9 +989,9 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                     aging: aging,
                     docSettings:
                         ref.read(docSettingsProvider).value,
-                    fx: fx,
-                    printCurrency: _printCur,
-                    printRate: _printRateValue,
+                    fx: paperFx,
+                    printCurrency: printCur,
+                    printRate: printRate,
                   ),
                   label: 'statement PDF',
                 ),
@@ -923,35 +1060,41 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                   value: _partyId,
                   options: [
                     for (final p in parties)
-                      PickOption(p.id, p.name, subtitle: p.phone, tag: p.code),
+                      PickOption(
+                          p.id, p.enabled ? p.name : '${p.name} (disabled)',
+                          subtitle: p.phone, tag: p.code),
                   ],
                   onChanged: (v) => setState(() => _partyId = v),
                 ),
               ),
             ],
-            // Print in rupees, or in another currency at a typed rate.
+            // Print in rupees, as the entries were recorded, or in
+            // another currency at a typed rate.
             SizedBox(
-              width: 130,
+              width: recorded.isEmpty ? 130 : 200,
               child: DropdownButtonFormField<String>(
                 key: const ValueKey('statement-print-currency'),
-                initialValue: _printCur,
+                initialValue: printChoice,
+                isExpanded: true,
                 decoration: const InputDecoration(
                     labelText: 'Print in', isDense: true),
                 items: [
                   for (final c in <String>{
                     'PKR',
+                    if (recorded.isNotEmpty) recorded,
                     for (final c
                         in ref.watch(fxCurrenciesProvider).value ??
                             const <FxCurrency>[])
                       c.code,
                     'SAR', 'USD', 'AED',
                   })
-                    DropdownMenuItem(value: c, child: Text(c)),
+                    DropdownMenuItem(
+                        value: c, child: Text(c, maxLines: 1)),
                 ],
                 onChanged: (v) => _pickPrintCurrency(v ?? 'PKR'),
               ),
             ),
-            if (_printCur != 'PKR')
+            if (printAtRate)
               SizedBox(
                 width: 190,
                 child: TextField(
@@ -962,8 +1105,8 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                   onChanged: (_) => setState(() {}),
                   decoration: InputDecoration(
                     isDense: true,
-                    labelText: 'ROE (PKR per 1 $_printCur)',
-                    errorText: _printRateValue > 0 ? null : 'Enter the rate',
+                    labelText: 'ROE (PKR per 1 $printChoice)',
+                    errorText: printRate > 0 ? null : 'Enter the rate',
                   ),
                 ),
               ),
@@ -1001,10 +1144,28 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
               ),
             FilledButton.icon(
               key: const ValueKey('statement-apply'),
-              onPressed: _from == null || _to == null ? null : _applyDates,
+              onPressed: _from == null && _to == null
+                  ? null
+                  : () {
+                      _from ??= range.start;
+                      _to ??= range.end;
+                      _applyDates();
+                    },
               icon: const Icon(Icons.filter_alt_outlined, size: 16),
               label: const Text('Apply filter'),
             ),
+            // The way back to the statements list.
+            if (widget.fixedParty == null && party != null)
+              OutlinedButton.icon(
+                key: const ValueKey('statement-all'),
+                onPressed: () => setState(() => _partyId = null),
+                icon: const Icon(Icons.arrow_back, size: 16),
+                label: Text(switch (_type) {
+                  'agent' => 'All agents',
+                  'vendor' => 'All vendors',
+                  _ => 'All customers',
+                }),
+              ),
             OutlinedButton.icon(
               key: const ValueKey('statement-reset'),
               onPressed: () => setState(() {
@@ -1048,6 +1209,13 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                 'against them.'),
           ],
         ),
+        if (fx != null && !fx.whole)
+          Padding(
+            padding: const EdgeInsets.only(top: AppSpace.xs),
+            child: Text(_whyNotRecorded(fx, range.end),
+                key: const ValueKey('statement-print-why'),
+                style: AppType.bodySmall(color: cc.textSecondary)),
+          ),
         const SizedBox(height: AppSpace.md),
         if (party == null)
           // The statements list (owner, 20 Dec): every customer or
@@ -1103,7 +1271,8 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                                   style: AppType.h3(color: cc.ink800)
                                       .copyWith(fontSize: 13)),
                             ),
-                            title: Text(p.name,
+                            title: Text(
+                                p.enabled ? p.name : '${p.name} (disabled)',
                                 style:
                                     AppType.h3().copyWith(fontSize: 14)),
                             subtitle: Text(
@@ -1114,7 +1283,9 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                                       '${entries == 1 ? 'entry' : 'entries'}',
                                   'tap for statement',
                                 ].join(' · '),
-                                maxLines: 1,
+                                // Two lines on a phone: one line cut
+                                // the count and the hint ("… 0 entries · ta…").
+                                maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
                                 style: AppType.bodySmall()
                                     .copyWith(fontSize: 11)),
@@ -1124,7 +1295,7 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                               mainAxisAlignment:
                                   MainAxisAlignment.center,
                               children: [
-                                Text('Rs ${_rs(bal)}',
+                                Text('Rs ${_rs(bal.abs())}',
                                     softWrap: false,
                                     style: AppType.h3().copyWith(
                                         fontSize: 15,
@@ -1137,9 +1308,7 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                                           FontFeature.tabularFigures()
                                         ])),
                                 Text(
-                                    p.isReceivable
-                                        ? 'owes us'
-                                        : 'we owe',
+                                    partyBalanceWords(p.isReceivable, bal),
                                     style: AppType.bodySmall()
                                         .copyWith(fontSize: 10)),
                               ],
@@ -1939,7 +2108,7 @@ bool showLedgerEntry(BuildContext context, WidgetRef ref, FinTxn txn) {
   var balance = party.openingPkr;
   final mine = [
     for (final t in ref.read(finTxnsProvider).value ?? const <FinTxn>[])
-      if (t.partyId == party.id && !t.voided) t,
+      if (t.partyId == party.id && !t.voided && t.approved) t,
   ]..sort((a, b) => a.date.compareTo(b.date));
   for (final t in mine) {
     balance += partySignedAmount(party, t);
@@ -2018,6 +2187,9 @@ class _StatementEntryDialog extends ConsumerWidget {
         break;
       }
     }
+    // A vendor's bill is his bill, not the customer's invoice it is for.
+    final costBill = txn.voucher == VoucherType.bill &&
+        txn.refNo.contains('-COST-');
     final bank = ref.watch(paymentSettingsProvider).value;
     final settings = ref.watch(docSettingsProvider).value;
     final detailLines = line.details
@@ -2054,11 +2226,14 @@ class _StatementEntryDialog extends ConsumerWidget {
                   doc != null
                       ? (doc.kind == 'receipt'
                           ? 'Receipt ${doc.number}'
-                          : 'Invoice ${doc.number}')
+                          : costBill
+                              ? 'Vendor bill ${txn.refNo}'
+                              : 'Invoice ${doc.number}')
                       : '${line.voucherLabel} ${txn.refNo}',
                   style: AppType.h2Page()),
               Text(
                   '${party.name}  ·  ${d.format(txn.date)}'
+                  '${doc != null && costBill ? '  ·  Against invoice ${doc.number}' : ''}'
                   '${canEdit ? '' : '  ·  View only'}',
                   style: AppType.bodySmall(color: cc.textSecondary)),
             ],
@@ -2088,9 +2263,9 @@ class _StatementEntryDialog extends ConsumerWidget {
               // bill shows what the vendor is to be paid — bill
               // number, linked invoice, passengers, per-pax Riyal +
               // PKR — not only the invoice's selling side below.
-              if (costStatementDetails(txn, docs).isNotEmpty) ...[
+              if (staffCostDetails(txn, docs).isNotEmpty) ...[
                 _entrySection('VENDOR COST — TO PAY'),
-                for (final line in costStatementDetails(txn, docs))
+                for (final line in staffCostDetails(txn, docs))
                   Padding(
                     padding: const EdgeInsets.only(bottom: 4),
                     child: Text(line,
@@ -2116,8 +2291,8 @@ class _StatementEntryDialog extends ConsumerWidget {
                 DetailRow('Account email', party.email),
               DetailRow(
                   'Narration',
-                  costStatementDetails(txn, docs).isNotEmpty
-                      ? costStatementDetails(txn, docs).join('\n')
+                  staffCostDetails(txn, docs).isNotEmpty
+                      ? staffCostDetails(txn, docs).join('\n')
                       : txn.description),
               if (txn.serviceLabel.isNotEmpty)
                 DetailRow('Service', txn.serviceLabel),
@@ -2176,7 +2351,7 @@ class _StatementEntryDialog extends ConsumerWidget {
               if (doc != null) ...[
                 _entrySection(doc.kind == 'receipt'
                     ? 'RECEIPT'
-                    : costStatementDetails(txn, docs).isNotEmpty
+                    : staffCostDetails(txn, docs).isNotEmpty
                         ? 'LINKED INVOICE (SELLING SIDE)'
                         : 'INVOICE'),
                 DetailRow('Number', doc.number),
@@ -2291,7 +2466,19 @@ class _StatementEntryDialog extends ConsumerWidget {
           onPressed: () => Navigator.pop(context),
           child: const Text('Close'),
         ),
-        if (doc != null) ...[
+        // The customer's paper behind a vendor's bill stays in reach, by
+        // its own name: it carries what we sell at.
+        if (doc != null && costBill)
+          TextButton.icon(
+            key: const ValueKey('statement-entry-invoice'),
+            icon: const Icon(Icons.visibility_outlined, size: 16),
+            label: const Text('Open the invoice'),
+            onPressed: () => runPdfGuarded(
+                () => previewInvoicePdf(doc!,
+                    bankDetails: bank, docSettings: settings),
+                label: 'PDF for ${doc!.number}'),
+          ),
+        if (doc != null && !costBill) ...[
           OutlinedButton.icon(
             key: const ValueKey('statement-entry-preview'),
             icon: const Icon(Icons.visibility_outlined, size: 16),
@@ -2359,13 +2546,26 @@ class _StatementEntryDialog extends ConsumerWidget {
             label: const Text('Edit receipt'),
             onPressed: () => showReceiptEditor(context, ref, doc!),
           ),
+        // The CEO / Finance Manager correction of a hand-posted entry
+        // (date, narration, amount) and the void go through the same
+        // whole-entry doors as the Vouchers register and the entry
+        // window (22 Dec): this screen's own one-row editor changed one
+        // leg of a two-line journal (an agent's leg to 40,000 with the
+        // bank's still 45,000, the difference left in Journal Clearing)
+        // and its own void voided one leg. A journal of several lines
+        // is refused with the reason and the right way; every line is
+        // voided together, in one batch.
         if (canEdit && doc == null && !txn.voided)
           OutlinedButton.icon(
             key: const ValueKey('statement-entry-edit'),
             icon: const Icon(Icons.edit_outlined, size: 16),
             label: const Text('Edit entry'),
-            onPressed: () =>
-                _editEntry(context, ref, party: party, txn: txn),
+            onPressed: () async {
+              // Voided from the box that refuses to edit a journal: the
+              // window goes with it, as after Void entry below.
+              final voided = await editVoucherEntry(context, ref, txn);
+              if (voided && context.mounted) Navigator.pop(context);
+            },
           ),
         if (canEdit && !txn.voided)
           TextButton.icon(
@@ -2373,161 +2573,15 @@ class _StatementEntryDialog extends ConsumerWidget {
             icon: Icon(Icons.block_outlined, size: 16, color: cc.error),
             label: Text('Void entry',
                 style: TextStyle(color: cc.error)),
-            onPressed: () => _voidEntry(context, ref, txn),
+            onPressed: () async {
+              // This window shows the entry as it was opened: once the
+              // void has landed it closes, as it always did.
+              final done = await voidVoucherEntry(context, ref, txn);
+              if (done && context.mounted) Navigator.pop(context);
+            },
           ),
       ],
     );
-  }
-}
-
-/// The CEO / Finance Manager correction of a hand-posted entry:
-/// date, narration and amount. A sale or receipt is changed on its
-/// invoice/receipt instead, so the document and ledger stay one.
-Future<void> _editEntry(BuildContext context, WidgetRef ref,
-    {required Party party, required FinTxn txn}) async {
-  final narration = TextEditingController(text: txn.description);
-  final amount =
-      TextEditingController(text: '${txn.amountPkr.round()}');
-  var date = txn.date;
-  String? error;
-  var saving = false;
-  await showDialog<void>(
-    context: context,
-    builder: (context) => StatefulBuilder(
-      builder: (context, setState) => AlertDialog(
-        title: Text('Edit ${txn.refNo}'),
-        content: SizedBox(
-          width: dialogWidth(context, 460),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (error != null) ...[
-                Text(error!,
-                    style: AppType.bodySmall(color: cc.error)),
-                const SizedBox(height: AppSpace.sm),
-              ],
-              InkWell(
-                key: const ValueKey('statement-entry-date'),
-                onTap: () async {
-                  final picked = await showDatePicker(
-                      context: context,
-                      initialDate: date,
-                      firstDate: DateTime(2015),
-                      lastDate:
-                          DateTime.now().add(const Duration(days: 1)));
-                  if (picked != null) setState(() => date = picked);
-                },
-                child: InputDecorator(
-                  decoration: const InputDecoration(
-                      labelText: 'Date',
-                      isDense: true,
-                      suffixIcon:
-                          Icon(Icons.event_outlined, size: 18)),
-                  child: Text(DateFormat('d MMM yyyy').format(date)),
-                ),
-              ),
-              const SizedBox(height: AppSpace.smd),
-              TextField(
-                key: const ValueKey('statement-entry-narration'),
-                controller: narration,
-                decoration:
-                    const InputDecoration(labelText: 'Narration'),
-              ),
-              const SizedBox(height: AppSpace.smd),
-              TextField(
-                key: const ValueKey('statement-entry-amount'),
-                controller: amount,
-                keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true),
-                decoration: const InputDecoration(
-                    labelText: 'Amount (PKR)'),
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-              onPressed:
-                  saving ? null : () => Navigator.pop(context),
-              child: const Text('Cancel')),
-          FilledButton(
-            key: const ValueKey('statement-entry-save'),
-            onPressed: saving
-                ? null
-                : () async {
-                    final value = double.tryParse(
-                        amount.text.replaceAll(',', '').trim());
-                    if (value == null || value <= 0) {
-                      setState(() =>
-                          error = 'Enter an amount above zero.');
-                      return;
-                    }
-                    setState(() {
-                      saving = true;
-                      error = null;
-                    });
-                    try {
-                      await ref.read(adminRepoProvider).saveDoc(
-                          'finTxns', txn.id, {
-                        'date': date.toIso8601String(),
-                        'description': narration.text.trim(),
-                        'amountPkr': value,
-                      },
-                          logAs: 'Statement entry ${txn.refNo} '
-                              'edited for ${party.name}');
-                      if (context.mounted) Navigator.pop(context);
-                    } catch (e) {
-                      if (context.mounted) {
-                        setState(() {
-                          saving = false;
-                          error = 'Could not save: $e';
-                        });
-                      }
-                    }
-                  },
-            child: Text(saving ? 'Saving…' : 'Save entry'),
-          ),
-        ],
-      ),
-    ),
-  );
-  narration.dispose();
-  amount.dispose();
-}
-
-Future<void> _voidEntry(
-    BuildContext context, WidgetRef ref, FinTxn txn) async {
-  final ok = await showDialog<bool>(
-    context: context,
-    builder: (context) => AlertDialog(
-      title: Text('Void ${txn.refNo}?'),
-      content: Text(
-          'Rs ${MoneyFormat().format(txn.amountPkr)} will be excluded '
-          'from every balance, statement and report, but stays visible '
-          'for the audit trail. Entries are voided, never deleted.'),
-      actions: [
-        TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel')),
-        FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Void entry')),
-      ],
-    ),
-  );
-  if (ok != true || !context.mounted) return;
-  try {
-    await ref.read(adminRepoProvider).saveDoc(
-        'finTxns', txn.id, {'voided': true},
-        logAs: 'Statement entry ${txn.refNo} voided');
-    if (context.mounted) Navigator.pop(context);
-  } catch (e) {
-    if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          backgroundColor: cc.error,
-          content: Text('Could not void ${txn.refNo}: $e')));
-    }
   }
 }
 
@@ -2578,6 +2632,8 @@ String costPassengerNames(FinTxn t, Iterable<InvoiceDoc> invoices) {
 /// The invoice a ledger entry belongs to: its own number for a sale,
 /// the invoice it settles for a receipt.
 String statementInvoiceNo(FinTxn t, Map<String, InvoiceDoc> invoiceByNumber) {
+  // Money on account is on no invoice, whatever its number looks like.
+  if (t.offInvoice.isNotEmpty) return '';
   if (invoiceByNumber.containsKey(t.refNo)) return t.refNo;
   final costAt = t.refNo.indexOf('-COST-');
   if (costAt > 0 && invoiceByNumber.containsKey(t.refNo.substring(0, costAt))) {
@@ -2587,11 +2643,8 @@ String statementInvoiceNo(FinTxn t, Map<String, InvoiceDoc> invoiceByNumber) {
   for (final d in invoiceByNumber.values) {
     if (viaId.isNotEmpty && d.id == viaId) return d.number;
   }
-  final m = RegExp(r'^(.*)RCP(.*?)(-P[\d.]+)?$').firstMatch(t.refNo);
-  if (m != null) {
-    final guess = '${m[1]}INV${m[2]}';
-    if (invoiceByNumber.containsKey(guess)) return guess;
-  }
+  final settled = invoiceNumberFromReceipt(t.refNo);
+  if (invoiceByNumber.containsKey(settled)) return settled;
   return RegExp(r'MF-INV-[A-Z0-9-]+').firstMatch(t.description)?[0] ?? '';
 }
 

@@ -56,7 +56,16 @@ COPY . .
 # compile-time dry run passes, the REAL browser runtime does not. Do
 # not re-add the flag without driving a real wasmGC browser through
 # every form submit first.
-RUN flutter build web --release --no-web-resources-cdn
+#
+# --no-wasm-dry-run (22 Dec 2026): since Flutter 3.35 a plain build also
+# compiles the whole app a second time to wasm, only to print a hint that
+# --wasm would work. Nothing from it is shipped. That second compile took
+# the build from 1.8 GB to 4.5 GB of memory, on the same 8 GB server that
+# runs the live console, website and API, and on 22 Dec it froze all
+# three. The check keeps an older Flutter image, without the flag, building.
+RUN extra=""; \
+    if flutter build web --help | grep -q 'wasm-dry-run'; then extra="--no-wasm-dry-run"; fi; \
+    flutter build web --release --no-web-resources-cdn $extra
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Stage 2 — Prerender crawlable SEO HTML for every marketing route

@@ -30,7 +30,7 @@ void main() {
     expect(e(0), contains('delete it'));
     expect(e(85500), isNull);
     expect(e(80000), isNull);
-    expect(e(90000), contains('PKR 90000 received on an invoice of PKR 85500'));
+    expect(e(90000), contains('Rs 90,000 received on an invoice of Rs 85,500'));
     // Two receipts of 40,000 and 45,500: the first may grow only by
     // what is still outstanding (nothing).
     expect(e(40001, old: 40000, paid: 85500), isNotNull);
@@ -50,14 +50,21 @@ void main() {
   });
 
   Future<Map<String, Object?>> open(WidgetTester t,
-      {Future<void> Function()? onSave}) async {
+      {Future<void> Function()? onSave,
+      InvoiceDoc? receipt,
+      String? fixed}) async {
     final sent = <String, Object?>{};
     await t.pumpWidget(MaterialApp(
         home: Scaffold(
             body: ReceiptEditDialog(
-                receipt: _receipt,
+                receipt: receipt ?? _receipt,
                 load: () async =>
-                    (amountPkr: 85500, totalPkr: 85500, paidPkr: 85500),
+                    (
+                      amountPkr: 85500,
+                      totalPkr: 85500,
+                      paidPkr: 85500,
+                      fixed: fixed
+                    ),
                 save: (
                     {required amountPkr,
                     required method,
@@ -107,5 +114,42 @@ void main() {
     await t.pump();
     await t.pump();
     expect(find.text('The period is closed.'), findsOneWidget);
+  });
+
+  testWidgets('a share of a combined receipt opens with its reference',
+      (t) async {
+    final sent = await open(t,
+        receipt: InvoiceDoc.fromMap(_receipt.id, {
+          ..._receipt.toMap(),
+          'notes': 'Combined receipt MF-CRV-261214-0001 · Ref: TT-9 '
+              '· Paid by: Nadia Gill',
+        }));
+    expect(find.text('TT-9'), findsOneWidget,
+        reason: 'it opened empty, and the save took the reference away');
+    await t.tap(find.byKey(const ValueKey('receipt-edit-save')));
+    await t.pump();
+    expect(sent['reference'], 'TT-9');
+  });
+
+  testWidgets('an amount that cannot be corrected says why, the rest can be '
+      'saved', (t) async {
+    final why = settledAmountText('MF-RCP-261214-723921', 'SAR');
+    final sent = await open(t, fixed: why);
+    expect(find.text(why), findsOneWidget);
+    expect(
+        t
+            .widget<TextField>(
+                find.byKey(const ValueKey('receipt-edit-amount')))
+            .enabled,
+        isFalse);
+    await t.enterText(
+        find.byKey(const ValueKey('receipt-edit-reference')), 'TXN 44');
+    await t.tap(find.byKey(const ValueKey('receipt-edit-save')));
+    await t.pump();
+    expect(sent, {
+      'amount': 85500,
+      'method': 'Bank Transfer',
+      'reference': 'TXN 44',
+    });
   });
 }

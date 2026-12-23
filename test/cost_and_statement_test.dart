@@ -9,6 +9,7 @@ import 'package:mavensfly/core/theme/app_theme.dart';
 import 'package:mavensfly/data/agent_statement.dart';
 import 'package:mavensfly/data/finance_providers.dart';
 import 'package:mavensfly/data/invoice_costs.dart';
+import 'package:mavensfly/data/invoice_service_lines.dart';
 import 'package:mavensfly/data/models/cms_models.dart';
 import 'package:mavensfly/data/models/finance_models.dart';
 import 'package:mavensfly/data/models/rate_table.dart';
@@ -151,6 +152,182 @@ void main() {
       // The vendor ledger moves by exactly this.
       expect(partySignedAmount(_hilton, b), 120000);
       expect(partySignedAmount(_agent, b), 0);
+    });
+
+    FinTxn cost(int n,
+            {num amount = 77000,
+            String service = 'hotels',
+            String vendor = 'VE2',
+            String by = 'acc@example.test',
+            bool approved = false,
+            DateTime? at,
+            String note = 'Vendor invoice 4411',
+            String currency = 'SAR'}) =>
+        buildCostBill(
+            invoice: _invoice,
+            n: n,
+            vendorId: vendor,
+            vendorName: 'Makkah Hilton',
+            service: service,
+            amountPkr: amount,
+            by: by,
+            approved: approved,
+            now: at ?? _now,
+            note: note,
+            currency: currency,
+            fxAmount: 1000,
+            fxRate: 77);
+
+    test('a corrected cost is the new bill, and takes the old one out', () {
+      final old = cost(1, approved: true);
+      final bill = cost(2, note: 'Vendor invoice 4412');
+      final c = CorrectedCost(bill, replaces: old);
+      Map<String, dynamic> stored(FinTxn t) => t.toMap()..remove('createdAt');
+      expect(stored(c), {...stored(bill), 'replacesRef': 'MF-INV-7-COST-1'},
+          reason: 'nothing of the bill is lost');
+      expect(c.reversal.refNo, 'MF-INV-7-COST-1-REV');
+      expect([c.reversal.createdBy, c.reversal.approved],
+          ['acc@example.test', false]);
+      expect(
+          partySignedAmount(_hilton, old) +
+              partySignedAmount(_hilton, c.reversal),
+          0);
+    });
+
+    test('one and the same entry is told from one like it', () {
+      final sent = cost(1);
+      FinTxn stored(Map<String, dynamic> change) =>
+          FinTxn.fromMap('MF-INV-7-COST-1', {...sent.toMap(), ...change});
+      expect(sameCostEntry(sent, stored({})), isTrue);
+      expect(sameCostEntry(sent, stored({'approved': true})), isTrue,
+          reason: 'approved meanwhile');
+      expect(sameCostEntry(sent, stored({'voided': true})), isFalse);
+      final moment = _now.add(const Duration(milliseconds: 1));
+      for (final (what, other) in [
+        ('another moment', cost(1, at: moment)),
+        ('another login', cost(1, by: 'other@example.test')),
+        ('another vendor', cost(1, vendor: 'VE1')),
+        ('another amount', cost(1, amount: 77000.5)),
+        ('the same rupees, but no riyals', cost(1, currency: 'PKR')),
+        ('another service', cost(1, service: 'visas')),
+        ('another note', cost(1, note: '')),
+      ]) {
+        expect(sameCostEntry(sent, other), isFalse, reason: what);
+      }
+    });
+
+    test('a vendor statement names the passengers, never a passport '
+        'number or a gender', () {
+      // A traveller fact is written "Name · Passport X · Gender" by the
+      // service form and the import alike (8b73a488): only its first
+      // part is the name, and nothing else of it reaches a vendor.
+      const inv = InvoiceDoc(
+        id: 'inv9',
+        number: 'MF-INV-9',
+        customerName: 'Sample Agency',
+        phone: '',
+        dept: 'sales',
+        partyType: 'b2b',
+        createdBy: 'sana@example.test',
+        items: [
+          InvoiceItem(
+              title: 'Visa · Umrah Visa · Saudia · 2 travellers',
+              qty: 2,
+              unitPkr: 50000,
+              details: [
+                ItemDetail('Travellers', '2'),
+                ItemDetail('Traveller 1',
+                    'Sample Person One · Passport ZZ1234567 · Male'),
+                ItemDetail('Traveller 2',
+                    'Sample Person Two · Passport ZZ7654321 · Female'),
+              ]),
+        ],
+      );
+      expect(passengerNamesOnLine(inv.items.single),
+          ['Sample Person One', 'Sample Person Two']);
+      final bill = buildCostBill(
+          invoice: inv,
+          n: 1,
+          vendorId: 'VE3',
+          vendorName: 'Sample Visa Desk',
+          service: 'visas',
+          amountPkr: 60000,
+          by: 'acc@example.test',
+          approved: true,
+          now: _now,
+          note: costLineTag(0, inv.items.single.title));
+      final stmt = costStatementDetails(bill, [inv]).join('\n');
+      expect(stmt, contains('Against invoice MF-INV-9'));
+      expect(stmt, contains('Sample Person One, Sample Person Two'));
+      for (final leak in [
+        'Passport', 'ZZ1234567', 'ZZ7654321', 'Male', 'Female',
+      ]) {
+        expect(stmt, isNot(contains(leak)), reason: leak);
+      }
+    });
+
+    test('a bill with only its total is shared over the travellers it '
+        'names, never over vehicles or room nights', () {
+      // Bills from before the working was written on them, and those of
+      // Posting Center's Add entry, carry the total alone.
+      String cost(InvoiceItem item, String service, num pkr) {
+        final inv = InvoiceDoc(
+            id: 'inv9',
+            number: 'MF-INV-9',
+            customerName: 'Sample Agency',
+            phone: '',
+            dept: 'umrah',
+            items: [item]);
+        final bill = buildCostBill(
+            invoice: inv,
+            n: 1,
+            vendorId: 'VE3',
+            vendorName: 'ZZ Test Desk',
+            service: service,
+            amountPkr: pkr,
+            by: 'acc@example.test',
+            approved: true,
+            now: _now,
+            note: costLineTag(0, item.title));
+        return costStatementDetails(bill, [inv]).last;
+      }
+
+      const two = 'Test Traveller One · Passport ZZ1000001 · Male\n'
+          'Test Traveller Two · Passport ZZ1000002 · Female';
+      expect(
+          cost(
+              visaLine(
+                  visaType: 'Umrah Visa',
+                  country: 'Saudi Arabia',
+                  travellers: 2,
+                  travellerNames: two,
+                  feePkr: 50000),
+              'visas',
+              72380),
+          'Cost: PKR 36,190 per person × 2 persons = PKR 72,380');
+      // A transfer is charged for its vehicle, however many ride in it.
+      expect(
+          cost(
+              transportLine(
+                  route: 'JED to Makkah',
+                  vehicle: 'GMC',
+                  passengers: two,
+                  ratePkr: 30000),
+              'transport',
+              20000),
+          'Cost: PKR 20,000');
+      InvoiceItem hotel({int children = 0}) => hotelLine(
+          hotel: 'Sample Hotel',
+          city: 'Makkah',
+          checkIn: DateTime(2027, 1, 10),
+          checkOut: DateTime(2027, 1, 20),
+          rooms: 2,
+          guests: 4,
+          children: children,
+          ratePerNightPkr: 20000);
+      // Two rooms for ten nights are not twenty persons.
+      expect(cost(hotel(), 'hotels', 240000), 'Cost: PKR 240,000');
+      expect(cost(hotel(children: 1), 'hotels', 240000), 'Cost: PKR 240,000');
     });
 
     test('a foreign bill keeps the amount, the rate and the rupees apart',
@@ -412,7 +589,8 @@ void main() {
     expect(costServiceForCategory('ZIYARAT', ''), 'transport');
     expect(costServiceForCategory('OTHER', 'Air Ticket, Air Blue'), 'ticketing');
     expect(costServiceForCategory('OTHER', 'Zamzam'), '');
-    // Vendors: only those marked for the service, once any is marked.
+    // Vendors: only those marked for the service, once any is marked for
+    // it.
     const vs = [
       Party(id: 'A', name: 'A', type: 'vendor', services: ['hotels']),
       Party(id: 'B', name: 'B', type: 'vendor'),
@@ -427,7 +605,9 @@ void main() {
     expect(ids('hotels'), ['A']);
     expect(ids('hotels', keep: 'B'), ['A', 'B']);
     expect(ids('hotels', all: true), ['A', 'B']);
-    expect(ids('visas'), ['A', 'B']); // nobody marked for visas yet
+    // Nobody marked for visas: every vendor is offered, or a login that
+    // may not change the Vendor Master could enter no vendor at all.
+    expect(ids('visas'), ['A', 'B']);
     expect(Party.fromMap('A', vs.first.toMap()).services, ['hotels']);
     final hotelCost = FinTxn(
         id: 'MF-INV-8-COST-1',

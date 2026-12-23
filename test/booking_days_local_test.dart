@@ -364,8 +364,13 @@ void main() {
     for (final density in const [1.0, 1.25, 1.5]) {
       testWidgets('every stage is whole beside READY at the column\'s '
           'width (screen density $density)', (t) async {
-        final rows = [
+        // A cancelled booking is never READY (audit 29, BOOKINGS-E12).
+        final stages = [
           for (final s in BookingStage.values)
+            if (s != BookingStage.cancelled) s,
+        ];
+        final rows = [
+          for (final s in stages)
             ConfirmedBooking(
               number: 'MF-BKG-261210-1${s.index}',
               customerName: 'Bilal Ahmed',
@@ -379,7 +384,7 @@ void main() {
 
         final room = 228 - 2 * AppSpace.sm;
         final pairs = <BookingStage, double>{};
-        for (final s in BookingStage.values) {
+        for (final s in stages) {
           final label = find.text(s.label.toUpperCase());
           expect(label, findsOneWidget, reason: s.label);
           final drawn = t.renderObject<RenderParagraph>(label);
@@ -400,7 +405,7 @@ void main() {
         // The other tests in this group pump the widest pair. This is
         // what makes that true; if a new stage takes its place, pump
         // that one there and correct the comment on the column.
-        for (final s in BookingStage.values) {
+        for (final s in stages) {
           expect(pairs[s], lessThanOrEqualTo(pairs[done.stage]!),
               reason: '${s.label} beside READY is now the widest pair');
         }
