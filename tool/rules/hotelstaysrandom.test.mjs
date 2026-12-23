@@ -7,11 +7,11 @@
 // (22 December) and wrote before them, priced in each of the four ways, by
 // the form or raised from a booking: a save that only changes such words,
 // or loses a line's facts, changes no stay, and no quantity is ever a
-// number of guests.
+// number of guests. The same for a thousand bookings the desk made itself.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { hotelLine } from './hotel-world.mjs';
+import { hotelLine, visaLine, paper as printed } from './hotel-world.mjs';
 
 const require = createRequire(import.meta.url);
 const stays = require('../../functions/invoice-stays.js');
@@ -33,24 +33,40 @@ const read = (c, k) => {
   return String((c.fields || {})[k] || '');
 };
 
-/** The line raised from a booking: everybody counted, behind the days; before the rooms only the days. */
-const raised = (o) => {
-  const { title, details } = hotelLine(o);
-  const [, , , days, size] = title.split(' · ').filter((p) => !/ guests?$/.test(p)); const all = o.adults + o.children;
-  const [nights, rooms] = size.split(' × ');
-  return { title: `Hotel · ${o.hotel}, ${o.city}, ${o.room} · ${days.replace('›', 'to')}${o.old ? ''
-    : ` · ${rooms} × ${nights} · ${all} guest${all === 1 ? '' : 's'}`}`, qty: 1, unitPkr: o.unit,
-  details: details.filter((d) => !/^(Rate basis|Calculation)$/.test(d.l)).map((d) => (d.l === 'Guests'
-    ? { l: 'Guests', v: `${/[a-z]/.test(d.v) ? d.v : `${d.v} adults`} (${all} in all)` } : d))
-    .concat(o.old ? [] : [{ l: 'Rate basis', v: 'Total' }]) };
+const words = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+/**
+ * The lines of a stay raised from its booking: everybody counted, behind
+ * the days. [way]: how the booking priced it. Before the rooms ([old]) a
+ * total said the days only, and no price by person said the rooms.
+ */
+const raised = (o, way = 'total') => {
+  const all = o.adults + o.children;
+  const [rooms, nights, people] = [words(o.rooms, 'room'), words(o.nights, 'night'), words(all, 'person')];
+  const head = `Hotel · ${o.hotel}, ${o.city}, ${o.room} · ${printed(o.from)} to ${printed(o.to)}`;
+  const before = o.old ? '' : `${rooms} · `;
+  const [tail, qty, basis] = {
+    total: [o.old ? '' : ` · ${rooms} × ${nights} · ${words(all, 'guest')}`, 1, 'Total'],
+    roomNight: [` · ${rooms} × ${nights} (per room per night)`, o.rooms * o.nights, ''],
+    personNight: [` · ${before}${people} × ${nights} (per person per night)`, all * o.nights, 'Per person per night'],
+    person: [` · ${before}${people} (per person)`, all, 'Per person for the stay'],
+    age: [` · ${words(o.adults, 'adult')} (per adult)`, o.adults, ''] }[way];
+  const facts = hotelLine(o).details.filter((d) => !/^(Rate basis|Calculation)$/.test(d.l)).map((d) => (d.l === 'Guests'
+    ? { l: 'Guests', v: `${/[a-z]/.test(d.v) ? d.v : words(o.adults, 'adult')} (${all} in all)` } : d));
+  return [{ title: head + tail, qty, unitPkr: o.unit, details: facts.concat(o.old || !basis ? [] : [{ l: 'Rate basis', v: basis }]) },
+    ...(way === 'age' && o.children ? [{ title: `${head} · ${words(o.children, 'child', 'children')} (per child)`,
+      qty: o.children, unitPkr: o.unit }] : [])];
 };
+/** A description typed anew: the console drops the facts of its line. */
+const typed = ({ title, qty, unitPkr }) => ({ title, qty, unitPkr });
 /** How many guests a stay has. */
 const guests = (c) => ['adults', 'children', 'infants']
   .reduce((n, k) => n + (Number((c.fields || {})[k]) || 0), 0) || Number(c.pax) || 0;
 
-function play(seed, runs, words = false) {
-  let s = seed;
-  const rnd = () => { s = (s * 1103515245 + 12345) % 2147483648; return s / 2147483648; };
+const dice = (seed) => { let s = seed;
+  return () => { s = (s * 1103515245 + 12345) % 2147483648; return s / 2147483648; }; };
+
+function play(seed, runs, inWords = false) {
+  const rnd = dice(seed);
   const pick = (a) => a[Math.floor(rnd() * a.length)];
   let uid = 0;
   const hotel = () => {
@@ -60,7 +76,7 @@ function play(seed, runs, words = false) {
       from: Math.floor(rnd() * 40), nights: 1 + Math.floor(rnd() * 6),
       rooms: 1 + Math.floor(rnd() * 3), guest: pick(['Adeel Sample', 'Sana Sample', 'Omar Sample']),
       hcn: rnd() < 0.3 ? `H-${uid}` : '', posted: rnd() < 0.3, qty: pick([1, 5, 10]),
-      ...(words ? { adults: 1 + Math.floor(rnd() * 60), children: rnd() < 0.3 ? 1 + Math.floor(rnd() * 2) : 0,
+      ...(inWords ? { adults: 1 + Math.floor(rnd() * 60), children: rnd() < 0.3 ? 1 + Math.floor(rnd() * 2) : 0,
         lost: false, ...anew() } : {}) };
   };
   /** Which words a line is written in: the way to price, the console before or now, the form or a booking. */
@@ -77,13 +93,13 @@ function play(seed, runs, words = false) {
         details: facts({ 'Guest name': x.guest, 'Hotel': x.hotel, 'City': x.city,
           'Check-in': iso(x.from), 'Check-out': iso(x.from + x.nights),
           'Rooms': String(x.rooms), 'Room type': x.room, 'Confirmation number': x.hcn,
-          'Guests': words ? String(x.adults + x.children) : '' }) };
+          'Guests': inWords ? String(x.adults + x.children) : '' }) };
     }
-    if (words) {
-      const line = (x.raised ? raised : hotelLine)({ ...x, from: iso(x.from), to: iso(x.from + x.nights),
-        unit: 1000 + x.uid, guests: [`${x.guest} · Passport ZZ0000001 · Male`] });
-      // A description typed anew: the console drops the facts of its line.
-      return x.lost ? { title: line.title, qty: line.qty, unitPkr: line.unitPkr } : line;
+    if (inWords) {
+      const o = { ...x, from: iso(x.from), to: iso(x.from + x.nights), unit: 1000 + x.uid,
+        guests: [`${x.guest} · Passport ZZ0000001 · Male`] };
+      const line = x.raised ? raised(o)[0] : hotelLine(o);
+      return x.lost ? typed(line) : line;
     }
     return { title: `Hotel · ${x.hotel}, ${x.city} · ${x.room} · ${paper(x.from)} › ` +
         `${paper(x.from + x.nights)}`, qty: x.qty, unitPkr: 1000 + x.uid,
@@ -106,7 +122,7 @@ function play(seed, runs, words = false) {
     let b = bookingOf(invoice(lines, status), '2026-12-21T06:00:00.000Z');
     b = applied(b, sync(b, invoice(lines, status)));
     for (let step = 0; step < 6; step += 1) {
-      const said = words ? rnd() : 1; // under 0.3: only words change
+      const said = inWords ? rnd() : 1; // under 0.3: only words change
       const act = said < 0.3 ? 2 : rnd();
       const mine = lines.filter((x) => !x.visa);
       const live = b.components.filter((c) => c.kind === 'hotel' && c.status !== 'cancelled');
@@ -120,7 +136,7 @@ function play(seed, runs, words = false) {
       } else if (act < 0.35 && mine.length) {
         const x = pick(mine);
         x[pick(['from', 'nights', 'room', 'hotel', 'rooms', 'guest', 'hcn', 'qty',
-          ...(words ? ['adults', 'children'] : [])])] = undefined;
+          ...(inWords ? ['adults', 'children'] : [])])] = undefined;
         for (const [k, v] of Object.entries(hotel())) if (x[k] === undefined) x[k] = v;
       } else if (act < 0.5) lines = [...lines, hotel()];
       else if (act < 0.65 && lines.length > 1) {
@@ -185,7 +201,7 @@ function play(seed, runs, words = false) {
           assert.equal((link(c.id).says || {})[k], says[k],
             `${why}: ${k} differs from the invoice and nothing says so`);
         }
-        if (!words) continue;
+        if (!inWords) continue;
         const [n, all] = [guests(c), x.adults + x.children];
         const before = was.components.find((o) => o.id === c.id);
         if (!x.lost) assert.equal(n, all, `${why}: the guests of line ${at + 1}`);
@@ -202,3 +218,34 @@ for (const seed of [1, 7, 11]) {
   test(`random invoices, seed ${seed}`, () => play(seed, 1000));
   test(`random invoices in the words of the rooms and before them, seed ${seed}`, () => play(seed, 1000, true));
 }
+
+test('bookings the desk made, billed again and again in other words: no stay is added, ended or changed', () => {
+  const rnd = dice(3); const pick = (a) => a[Math.floor(rnd() * a.length)]; const upTo = (n) => 1 + Math.floor(rnd() * n);
+  const midnight = (day) => new Date(`${day}T00:00:00+05:00`).toISOString();
+  const lines = (x) => { const all = x.form ? [hotelLine(x)] : raised(x, x.way); return x.lost ? all.map(typed) : all; };
+  const anew = (x) => Object.assign(x, { form: rnd() < 0.2, basis: pick(['room', 'person', 'stay', 'total']),
+    way: pick(['total', 'roomNight', 'personNight', 'person', 'age']), old: rnd() < 0.5, lost: rnd() < 0.25 });
+  for (let run = 0; run < 1000; run += 1) {
+    const stay = (_, i) => { const from = upTo(12); const nights = upTo(6);
+      return { id: `c${i + 1}`, hotel: pick(['Sample Towers', 'Sample Garden']), city: 'Makkah', room: pick(['Quad', 'Triple']),
+        from: iso(from), to: iso(from + nights), nights, rooms: upTo(4), adults: upTo(8), children: rnd() < 0.3 ? upTo(2) : 0,
+        hcn: rnd() < 0.5 ? `H-${i}` : '', guests: rnd() < 0.5 ? [pick(['Adeel Sample', 'Sana Sample'])] : [], unit: 100 + i }; };
+    const xs = Array.from({ length: upTo(4) }, stay);
+    let b = { number: 'MF-BKG-1', stage: 'confirmed', tasks: [], components: xs.map((x) => ({ id: x.id, kind: 'hotel', status: 'draft',
+      supplierRef: x.hcn, pax: 0, deadlines: [], startAt: midnight(x.from), endAt: midnight(x.to), fields: { hotelName: x.hotel,
+        city: x.city, roomType: x.room, rooms: String(x.rooms), adults: String(x.adults), children: String(x.children || ''),
+        travellers: x.guests.join('\n') } })) };
+    for (const x of xs) Object.assign(anew(x), { form: false, lost: false });
+    const first = JSON.stringify(b.components);
+    for (let step = 0; step < 6; step += 1) {
+      const items = [...xs.flatMap(lines), visaLine()];
+      const p = stays.planInvoiceStays({ booking: b, invoice: { number: N, kind: 'invoice', items }, number: N, doc: 'i1' });
+      const why = `run ${run} step ${step}: ${items.map((l) => l.title + (l.details ? '' : ' [no facts]')).join(' | ')}`;
+      assert.deepEqual([p.events.filter((e) => step || e.what !== 'linked'), p.changes], [[], []], why);
+      assert.equal(JSON.stringify(p.components), first, why);
+      b = { ...b, components: p.components, invoiceStays: p.invoiceStays };
+      if (!step && rnd() < 0.3) b.ops = { [pick(xs).id]: { status: 'checkedIn' } };
+      for (const x of xs) if (rnd() < 0.7) anew(x);
+    }
+  }
+});
