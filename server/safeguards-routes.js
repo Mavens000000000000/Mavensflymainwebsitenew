@@ -6,6 +6,7 @@ const fs = require("fs");
 const { backupState, brokenOff } = require("../functions/offsite-backup.js");
 const access = require("../functions/access.js");
 const sg = require("../functions/safeguards.js");
+const vs = require("../functions/vendor-statement.js");
 
 module.exports = function mount(app, { db, express, requireStaffAny, SUPER_ADMINS, log,
   driveState, driveBackup }) {
@@ -24,6 +25,7 @@ module.exports = function mount(app, { db, express, requireStaffAny, SUPER_ADMIN
     const s = (await db.collection("staff").doc(gate.email).get()).data() || {};
     return { email: gate.email, name: String(s.name || gate.email),
       department: String(s.department || ""), role: String(s.role || ""),
+      departments: access.departmentsOf(s),
       accounts: access.isAccounts(s),
       holds: (id) => access.holds(s, id,
         { owner: SUPER_ADMINS.includes(gate.email) }),
@@ -79,6 +81,19 @@ module.exports = function mount(app, { db, express, requireStaffAny, SUPER_ADMIN
       ? Math.round(Number(req.query.days)) : books.overdueDays;
     return { status: 200, body: { ok: true, ...(await sg.overdue(db, { days })) } };
   });
+
+  // A vendor's statement (functions/vendor-statement.js): Accounts, the
+  // CEO, and whoever he gave "Vendor statements". Without "Statements of
+  // every account" only the vendors of the login's own bills.
+  const vendorReader = (who) => ({ email: who.email,
+    departments: who.departments, every: who.holds("statements.every"),
+    chart: finance(who) });
+  route("get", "/admin/vendor-accounts",
+    (who) => vs.vendorAccounts(db, vendorReader(who)),
+    true, ["statements.vendor"]);
+  route("get", "/admin/vendor-statement",
+    (who, req) => vs.vendorStatement(db, vendorReader(who), req.query),
+    true, ["statements.vendor"]);
 
   route("get", "/admin/backups", async (who) => (who.super
     ? { status: 200, body: { ok: true, ...(await backupState(db, driveState)) } }

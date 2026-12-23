@@ -1,0 +1,610 @@
+{
+ "about": "A vendor's ledger entries as his statement tells them: what each does to what we owe him, the service it is under, and the words of a bill (none for any other entry). One table for the two places that build the statement: lib/data/invoice_costs.dart and lib/data/finance_providers.dart (Accounts' own window; test/vendor_statement_table_test.dart) and functions/vendor-statement.js (whoever the CEO gave vendor statements; tool/rules/vendorstatement.test.mjs). Never our own rate (@ SAR n), a passport, or who the invoice is made out to.",
+ "invoices": {
+  "family": {
+   "id": "doc-1",
+   "number": "MF-INV-1",
+   "kind": "invoice",
+   "dept": "umrah",
+   "customerName": "Sample Agency",
+   "items": [
+    {
+     "title": "Umrah visa · Test Traveller One · Passport ZZ1000001",
+     "qty": 1,
+     "unitPkr": 50050,
+     "details": [
+      {
+       "l": "Traveller",
+       "v": "Test Traveller One"
+      },
+      {
+       "l": "Passport no.",
+       "v": "ZZ1000001"
+      },
+      {
+       "l": "Gender",
+       "v": "Male"
+      },
+      {
+       "l": "Passport expiry",
+       "v": "2031-01-01"
+      }
+     ]
+    },
+    {
+     "title": "Visa: Umrah visa - Adult x 2 @ SAR 555",
+     "qty": 2,
+     "unitPkr": 42735
+    },
+    {
+     "title": "Transport · Jeddah - Makkah · Coaster",
+     "qty": 1,
+     "unitPkr": 60000,
+     "details": [
+      {
+       "l": "Passengers",
+       "v": "Test Traveller One, Test Traveller Two"
+      },
+      {
+       "l": "Vehicles",
+       "v": "1"
+      }
+     ]
+    },
+    {
+     "title": "Hotel · Sample Stay, Makkah · Double",
+     "qty": 10,
+     "unitPkr": 20000,
+     "details": [
+      {
+       "l": "Check-in",
+       "v": "2026-12-24"
+      },
+      {
+       "l": "Check-out",
+       "v": "2026-12-29"
+      },
+      {
+       "l": "Guest name",
+       "v": "Test Traveller Two"
+      }
+     ]
+    },
+    {
+     "title": "Sample Hotel Quad",
+     "qty": 8,
+     "unitPkr": 9000,
+     "details": [
+      {
+       "l": "Rate basis",
+       "v": "Per person / night (sharing)"
+      }
+     ]
+    },
+    {
+     "title": "Air ticket · Test Traveller Two · Airblue (PA)",
+     "qty": 1,
+     "unitPkr": 90000,
+     "details": [
+      {
+       "l": "Passenger name",
+       "v": "Test Traveller Two"
+      },
+      {
+       "l": "Passport number",
+       "v": "ZZ1000002"
+      },
+      {
+       "l": "Nationality",
+       "v": "Pakistani"
+      }
+     ]
+    }
+   ]
+  },
+  "ages": {
+   "id": "doc-2",
+   "number": "MF-INV-2",
+   "kind": "invoice",
+   "dept": "visas",
+   "customerName": "Sample Customer",
+   "items": [
+    {
+     "title": "Visa · Umrah visa visa · Saudia · Adult",
+     "qty": 2,
+     "unitPkr": 40000,
+     "details": [
+      {
+       "l": "Traveller 1",
+       "v": "Test Traveller Three · Passport ZZ1000003 · Male"
+      },
+      {
+       "l": "Traveller 2",
+       "v": "Test Traveller Four · Passport ZZ1000004"
+      },
+      {
+       "l": "Passport number",
+       "v": "ZZ1000003"
+      }
+     ]
+    },
+    {
+     "title": "Visa · Umrah visa visa · Saudia · Child",
+     "qty": 3,
+     "unitPkr": 30000
+    }
+   ]
+  }
+ },
+ "entries": [
+  {
+   "about": "A visa entered per person in riyals",
+   "entry": {
+    "voucher": "bill",
+    "refNo": "MF-INV-1-COST-1",
+    "invoiceId": "doc-1",
+    "dept": "umrah",
+    "debitAccountId": "cos_visas",
+    "creditAccountId": "ap_vendors",
+    "amountPkr": 108570,
+    "currency": "SAR",
+    "amountFx": 1410,
+    "fxRate": 77,
+    "description": "Cost of invoice MF-INV-1 — Visa — ZZ Test Desk — Line 1: Umrah visa · Test Traveller One · Passport ZZ1000001 — SAR 470 per person × 3 persons = SAR 1,410 at 77 = PKR 108,570"
+   },
+   "signed": 108570,
+   "service": "visas",
+   "details": [
+    "Vendor bill MF-INV-1-COST-1 · Against invoice MF-INV-1",
+    "Umrah visa — Test Traveller One",
+    "Cost: SAR 470 per person × 3 persons = SAR 1,410 at 77 = PKR 108,570"
+   ]
+  },
+  {
+   "about": "A quotation line, whose title carries the rate we sell at",
+   "entry": {
+    "voucher": "bill",
+    "refNo": "MF-INV-1-COST-2",
+    "invoiceId": "doc-1",
+    "dept": "umrah",
+    "debitAccountId": "cos_visas",
+    "creditAccountId": "ap_vendors",
+    "amountPkr": 72380,
+    "currency": "SAR",
+    "amountFx": 940,
+    "fxRate": 77,
+    "description": "Cost of invoice MF-INV-1 — Visa — ZZ Test Desk — Line 2: Visa: Umrah visa - Adult x 2 @ SAR 555 — SAR 470 per person × 2 persons = SAR 940 at 77 = PKR 72,380"
+   },
+   "signed": 72380,
+   "service": "visas",
+   "details": [
+    "Vendor bill MF-INV-1-COST-2 · Against invoice MF-INV-1",
+    "Visa: Umrah visa - Adult x 2",
+    "Cost: SAR 470 per person × 2 persons = SAR 940 at 77 = PKR 72,380"
+   ]
+  },
+  {
+   "about": "An old bill with a total only: shared by the line's quantity",
+   "entry": {
+    "voucher": "bill",
+    "refNo": "MF-INV-1-COST-3",
+    "invoiceId": "doc-1",
+    "dept": "umrah",
+    "debitAccountId": "cos_visas",
+    "creditAccountId": "ap_vendors",
+    "amountPkr": 72380,
+    "currency": "SAR",
+    "amountFx": 940,
+    "fxRate": 77,
+    "description": "Cost of invoice MF-INV-1 — Visa — ZZ Test Desk — Line 2: Visa: Umrah visa - Adult x 2 @ SAR 555"
+   },
+   "signed": 72380,
+   "service": "visas",
+   "details": [
+    "Vendor bill MF-INV-1-COST-3 · Against invoice MF-INV-1",
+    "Visa: Umrah visa - Adult x 2",
+    "Cost: SAR 470 per person × 2 persons = SAR 940 at 77 = PKR 72,380"
+   ]
+  },
+  {
+   "about": "An old bill in rupees: shared by the travellers named",
+   "entry": {
+    "voucher": "bill",
+    "refNo": "MF-INV-2-COST-4",
+    "invoiceId": "doc-2",
+    "dept": "visas",
+    "debitAccountId": "cos_visas",
+    "creditAccountId": "ap_vendors",
+    "amountPkr": 72380.5,
+    "description": "Cost of invoice MF-INV-2 — Visa — ZZ Test Desk — Line 1: Visa · Umrah visa visa · Saudia · Adult"
+   },
+   "signed": 72380.5,
+   "service": "visas",
+   "details": [
+    "Vendor bill MF-INV-2-COST-4 · Against invoice MF-INV-2",
+    "Visa — Umrah visa visa · Saudia — Test Traveller Three, Test Traveller Four",
+    "Cost: PKR 36,190.25 per person × 2 persons = PKR 72,380.50"
+   ]
+  },
+  {
+   "about": "The children's line, whose facts stand on the adults' line",
+   "entry": {
+    "voucher": "bill",
+    "refNo": "MF-INV-2-COST-5",
+    "invoiceId": "doc-2",
+    "dept": "visas",
+    "debitAccountId": "cos_visas",
+    "creditAccountId": "ap_vendors",
+    "amountPkr": 46353,
+    "currency": "SAR",
+    "amountFx": 600,
+    "fxRate": 77.255,
+    "description": "Cost of invoice MF-INV-2 — Visa — ZZ Test Desk — Line 2: Visa · Umrah visa visa · Saudia · Child"
+   },
+   "signed": 46353,
+   "service": "visas",
+   "details": [
+    "Vendor bill MF-INV-2-COST-5 · Against invoice MF-INV-2",
+    "Visa — Umrah visa visa · Saudia",
+    "Cost: SAR 200 per person × 3 persons = SAR 600 at 77.255 = PKR 46,353"
+   ]
+  },
+  {
+   "about": "One bill for two lines",
+   "entry": {
+    "voucher": "bill",
+    "refNo": "MF-INV-1-COST-6",
+    "invoiceId": "doc-1",
+    "dept": "umrah",
+    "debitAccountId": "cos_visas",
+    "creditAccountId": "ap_vendors",
+    "amountPkr": 144760,
+    "currency": "SAR",
+    "amountFx": 1880,
+    "fxRate": 77,
+    "description": "Cost of invoice MF-INV-1 — Visa — ZZ Test Desk — Line 1: Umrah visa · Test Traveller One · Passport ZZ1000001 — Line 2: Visa: Umrah visa - Adult x 2 @ SAR 555"
+   },
+   "signed": 144760,
+   "service": "visas",
+   "details": [
+    "Vendor bill MF-INV-1-COST-6 · Against invoice MF-INV-1",
+    "Umrah visa — Test Traveller One",
+    "Visa: Umrah visa - Adult x 2",
+    "Cost: SAR 626.67 per person × 3 persons = SAR 1,880 at 77 = PKR 144,760"
+   ]
+  },
+  {
+   "about": "A transfer: charged for its vehicle, no share told",
+   "entry": {
+    "voucher": "bill",
+    "refNo": "MF-INV-1-COST-7",
+    "invoiceId": "doc-1",
+    "dept": "umrah",
+    "debitAccountId": "cos_transport",
+    "creditAccountId": "ap_vendors",
+    "amountPkr": 67950,
+    "currency": "SAR",
+    "amountFx": 900,
+    "fxRate": 75.5,
+    "description": "Cost of invoice MF-INV-1 — Transport — ZZ Test Desk — Line 3: Transport · Jeddah - Makkah · Coaster"
+   },
+   "signed": 67950,
+   "service": "transport",
+   "details": [
+    "Vendor bill MF-INV-1-COST-7 · Against invoice MF-INV-1",
+    "Transport — Jeddah - Makkah · Coaster — Test Traveller One, Test Traveller Two",
+    "Cost: SAR 900 at 75.50 = PKR 67,950"
+   ]
+  },
+  {
+   "about": "A hotel stay: its quantity is room nights, no share told",
+   "entry": {
+    "voucher": "bill",
+    "refNo": "MF-INV-1-COST-8",
+    "invoiceId": "doc-1",
+    "dept": "umrah",
+    "debitAccountId": "cos_hotels",
+    "creditAccountId": "ap_vendors",
+    "amountPkr": 180000,
+    "description": "Cost of invoice MF-INV-1 — Hotel — ZZ Test Desk — Line 4: Hotel · Sample Stay, Makkah · Double"
+   },
+   "signed": 180000,
+   "service": "hotels",
+   "details": [
+    "Vendor bill MF-INV-1-COST-8 · Against invoice MF-INV-1",
+    "Hotel — Sample Stay, Makkah · Double — Test Traveller Two",
+    "Cost: PKR 180,000"
+   ]
+  },
+  {
+   "about": "A hotel line priced from Service Rates",
+   "entry": {
+    "voucher": "bill",
+    "refNo": "MF-INV-1-COST-9",
+    "invoiceId": "doc-1",
+    "dept": "umrah",
+    "debitAccountId": "cos_hotels",
+    "creditAccountId": "ap_vendors",
+    "amountPkr": 60000,
+    "description": "Cost of invoice MF-INV-1 — Hotel — ZZ Test Desk — Line 5: Sample Hotel Quad"
+   },
+   "signed": 60000,
+   "service": "hotels",
+   "details": [
+    "Vendor bill MF-INV-1-COST-9 · Against invoice MF-INV-1",
+    "Sample Hotel Quad",
+    "Cost: PKR 60,000"
+   ]
+  },
+  {
+   "about": "A hotel cost per room per night",
+   "entry": {
+    "voucher": "bill",
+    "refNo": "MF-INV-1-COST-10",
+    "invoiceId": "doc-1",
+    "dept": "umrah",
+    "debitAccountId": "cos_hotels",
+    "creditAccountId": "ap_vendors",
+    "amountPkr": 180000,
+    "description": "Cost of invoice MF-INV-1 — Hotel — ZZ Test Desk — Line 4: Hotel · Sample Stay, Makkah · Double — PKR 18,000 × 2 rooms × 5 nights = PKR 180,000"
+   },
+   "signed": 180000,
+   "service": "hotels",
+   "details": [
+    "Vendor bill MF-INV-1-COST-10 · Against invoice MF-INV-1",
+    "Hotel — Sample Stay, Makkah · Double — Test Traveller Two",
+    "Cost: PKR 18,000 × 2 rooms × 5 nights = PKR 180,000"
+   ]
+  },
+  {
+   "about": "A ticket on an Umrah invoice is a ticket",
+   "entry": {
+    "voucher": "bill",
+    "refNo": "MF-INV-1-COST-11",
+    "invoiceId": "doc-1",
+    "dept": "umrah",
+    "debitAccountId": "cos_ticketing",
+    "creditAccountId": "ap_vendors",
+    "amountPkr": 85000,
+    "description": "Cost of invoice MF-INV-1 — Air ticket — ZZ Test Desk — Line 6: Air ticket · Test Traveller Two · Airblue (PA)"
+   },
+   "signed": 85000,
+   "service": "ticketing",
+   "details": [
+    "Vendor bill MF-INV-1-COST-11 · Against invoice MF-INV-1",
+    "Air ticket — Test Traveller Two · Airblue (PA)",
+    "Cost: PKR 85,000"
+   ]
+  },
+  {
+   "about": "A bill for the whole invoice: every traveller, no line",
+   "entry": {
+    "voucher": "bill",
+    "refNo": "MF-INV-1-COST-12",
+    "invoiceId": "doc-1",
+    "dept": "umrah",
+    "debitAccountId": "cos_umrah",
+    "creditAccountId": "ap_vendors",
+    "amountPkr": 400000,
+    "description": "Cost of invoice MF-INV-1 — Umrah / Hajj package — ZZ Test Desk"
+   },
+   "signed": 400000,
+   "service": "umrah",
+   "details": [
+    "Vendor bill MF-INV-1-COST-12 · Against invoice MF-INV-1",
+    "Umrah / Hajj package — Test Traveller One, Test Traveller One, Test Traveller Two, Test Traveller Two",
+    "Cost: PKR 400,000"
+   ]
+  },
+  {
+   "about": "A line that is no longer on the invoice",
+   "entry": {
+    "voucher": "bill",
+    "refNo": "MF-INV-1-COST-13",
+    "invoiceId": "doc-1",
+    "dept": "umrah",
+    "debitAccountId": "cos_visas",
+    "creditAccountId": "ap_vendors",
+    "amountPkr": 36190,
+    "description": "Cost of invoice MF-INV-1 — Visa — ZZ Test Desk — Line 9: Umrah visa · Test Traveller Nine"
+   },
+   "signed": 36190,
+   "service": "visas",
+   "details": [
+    "Vendor bill MF-INV-1-COST-13 · Against invoice MF-INV-1",
+    "Visa — Test Traveller One, Test Traveller One, Test Traveller Two, Test Traveller Two",
+    "Cost: PKR 36,190"
+   ]
+  },
+  {
+   "about": "A bill whose invoice is not known: told from the bill alone",
+   "entry": {
+    "voucher": "bill",
+    "refNo": "MF-INV-77-COST-14",
+    "invoiceId": "gone",
+    "dept": "umrah",
+    "debitAccountId": "cos_visas",
+    "creditAccountId": "ap_vendors",
+    "amountPkr": 36190,
+    "currency": "SAR",
+    "amountFx": 470,
+    "fxRate": 77,
+    "description": "Cost of invoice MF-INV-77 — Visa — ZZ Test Desk — Line 1: Umrah visa · Secret Customer · Passport ZZ1000007 @ SAR 555"
+   },
+   "signed": 36190,
+   "service": "visas",
+   "details": [
+    "Vendor bill MF-INV-77-COST-14 · Against invoice MF-INV-77",
+    "Visa",
+    "Cost: SAR 470 at 77 = PKR 36,190"
+   ]
+  },
+  {
+   "about": "A cost under an account that is no service",
+   "entry": {
+    "voucher": "bill",
+    "refNo": "MF-INV-1-COST-15",
+    "invoiceId": "doc-1",
+    "dept": "umrah",
+    "debitAccountId": "misc_expense",
+    "creditAccountId": "ap_vendors",
+    "amountPkr": 5000,
+    "description": "Cost of invoice MF-INV-1 — Other — ZZ Test Desk"
+   },
+   "signed": 5000,
+   "service": "umrah",
+   "details": [
+    "Vendor bill MF-INV-1-COST-15 · Against invoice MF-INV-1",
+    "Service — Test Traveller One, Test Traveller One, Test Traveller Two, Test Traveller Two",
+    "Cost: PKR 5,000"
+   ]
+  },
+  {
+   "about": "The entry that takes a bill back",
+   "entry": {
+    "voucher": "journal",
+    "refNo": "MF-INV-1-COST-1-REV",
+    "invoiceId": "doc-1",
+    "dept": "umrah",
+    "debitAccountId": "ap",
+    "creditAccountId": "cos_visas",
+    "amountPkr": 108570,
+    "currency": "SAR",
+    "amountFx": 1410,
+    "fxRate": 77,
+    "description": "Reversal of MF-INV-1-COST-1 — Cost of invoice MF-INV-1 — Visa — ZZ Test Desk — Line 1: Umrah visa · Test Traveller One · Passport ZZ1000001 — SAR 470 per person × 3 persons = SAR 1,410 at 77 = PKR 108,570 — wrong vendor"
+   },
+   "signed": -108570,
+   "service": "visas",
+   "details": [
+    "Reversal of vendor bill MF-INV-1-COST-1 · Against invoice MF-INV-1",
+    "Umrah visa — Test Traveller One",
+    "Cost: SAR 470 per person × 3 persons = SAR 1,410 at 77 = PKR 108,570"
+   ]
+  },
+  {
+   "about": "A bill typed by hand and tied to an invoice",
+   "entry": {
+    "voucher": "bill",
+    "refNo": "VB-40",
+    "invoiceId": "doc-1",
+    "dept": "umrah",
+    "debitAccountId": "cos_hotels",
+    "creditAccountId": "ap_vendors",
+    "amountPkr": 90000,
+    "description": "Rooms, ask Imran"
+   },
+   "signed": 90000,
+   "service": "umrah",
+   "details": [
+    "Vendor bill VB-40 · Against invoice MF-INV-1",
+    "Hotel — Test Traveller One, Test Traveller One, Test Traveller Two, Test Traveller Two",
+    "Cost: PKR 90,000"
+   ]
+  },
+  {
+   "about": "A bill typed by hand",
+   "entry": {
+    "voucher": "bill",
+    "refNo": "VB-41",
+    "dept": "hotels",
+    "debitAccountId": "cos_hotels",
+    "creditAccountId": "ap",
+    "amountPkr": 40000,
+    "description": "Rooms for October"
+   },
+   "signed": 40000,
+   "service": "hotels",
+   "details": []
+  },
+  {
+   "about": "A payment",
+   "entry": {
+    "voucher": "payment",
+    "refNo": "PV-1",
+    "dept": "visas",
+    "debitAccountId": "ap_vendors",
+    "creditAccountId": "bank",
+    "amountPkr": 50000.25,
+    "description": "Half now · via Cash"
+   },
+   "signed": -50000.25,
+   "service": "visas",
+   "details": []
+  },
+  {
+   "about": "A debit note",
+   "entry": {
+    "voucher": "journal",
+    "refNo": "DN-1",
+    "dept": "hotels",
+    "debitAccountId": "ap",
+    "creditAccountId": "cos_hotels",
+    "amountPkr": 5000,
+    "description": "Debit note DN-1 — ZZ Test Desk: rooms not used"
+   },
+   "signed": -5000,
+   "service": "hotels",
+   "details": []
+  },
+  {
+   "about": "A credit note",
+   "entry": {
+    "voucher": "journal",
+    "refNo": "CN-1",
+    "dept": "hotels",
+    "debitAccountId": "cos_hotels",
+    "creditAccountId": "ap_special",
+    "amountPkr": 700,
+    "description": "Credit note CN-1"
+   },
+   "signed": 700,
+   "service": "hotels",
+   "details": []
+  },
+  {
+   "about": "An exchange gain on his account",
+   "entry": {
+    "voucher": "journal",
+    "refNo": "FXD-PV-1-1",
+    "debitAccountId": "ap",
+    "creditAccountId": "fx_gain",
+    "amountPkr": 350,
+    "description": "Exchange gain on PV-1"
+   },
+   "signed": -350,
+   "service": "",
+   "details": []
+  },
+  {
+   "about": "An entry on his name that touches no payable account",
+   "entry": {
+    "voucher": "journal",
+    "refNo": "JV-9",
+    "dept": "visas",
+    "debitAccountId": "office",
+    "creditAccountId": "bank",
+    "amountPkr": 100,
+    "description": "Tea"
+   },
+   "signed": 0,
+   "service": "visas",
+   "details": []
+  },
+  {
+   "about": "Money back from him, banked",
+   "entry": {
+    "voucher": "receipt",
+    "refNo": "RV-1",
+    "dept": "visas",
+    "debitAccountId": "bank",
+    "creditAccountId": "ap_vendors",
+    "amountPkr": 900,
+    "description": "Refund"
+   },
+   "signed": 900,
+   "service": "visas",
+   "details": []
+  }
+ ]
+}

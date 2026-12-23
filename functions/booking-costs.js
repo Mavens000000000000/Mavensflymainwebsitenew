@@ -846,5 +846,5 @@ async function runBookingCostSweep(db, { FieldValue, log }) {
 }
 
 module.exports = { needs, vendorBills, allBills, withPosted, costedWords,
-  costedNames, COLLECTION, clean, hasLegacy, legacyOf, merged, stripped,
-  applyOp, readAll, change, moveOne, runBookingCostSweep };
+  costedNames, factsBehind, COLLECTION, clean, hasLegacy, legacyOf, merged,
+  stripped, applyOp, readAll, change, moveOne, runBookingCostSweep };

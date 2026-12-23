@@ -148,6 +148,27 @@ console.log('\n2. statements of every account');
   check('the option alone opens nothing', (await call(await only('statements.every'), '/admin/statement-accounts')).status === 403);
 }
 
+console.log('\n2b. statements of vendors');
+{
+  await db.doc('finTxns/bill1').set({ voucher: 'bill', refNo: 'MF-INV-20261218-0001-COST-1', invoiceId: 'MF-INV-20261218-0001', partyId: 'VE1', dept: 'sales', amountPkr: 30000,
+    debitAccountId: 'cos_hotels', creditAccountId: 'ap_vendors', date: day(-4), createdBy: ACC, approved: true, description: 'x' });
+  const paths = ['/admin/vendor-accounts', '/admin/vendor-statement?party=VE1'];
+  const others = await without('statements.vendor', 'sales', [...SALES_TICKS, 'accounts.view', 'accounts.reports']);
+  for (const [who, as] of [['every option but this one', others], ['a Manager', MANAGER], ['a login never configured', NEVER], ['never configured, of another department', NEVER_HR],
+    ['a seller saved before the module', SELLER], ['finance ticks left on a seller', LEFTOVER], ['"Financial reports" by name', REPORTER]]) {
+    const all = await Promise.all(paths.map((x) => call(as, x)));
+    check(`refused in words: ${who}`, all.every((r) => inWords(r, '"Vendor statements"')), all.map(say).join(' '));
+  }
+  const vendor = await only('statements.vendor');
+  for (const [who, as] of [['this one option by name', vendor], ['Accounts', ACC], ['the Accounts desk by name', DESK], ['the CEO', CEO]]) {
+    const [list, one] = await Promise.all(paths.map((x) => call(as, x)));
+    check(`served: ${who}`, list.status === 200 && list.body.accounts.map((x) => x.name).join() === 'Swiss Hotels KSA' && one.status === 200 && one.body.balance === 30000, `${say(list)} ${say(one)}`);
+  }
+  check('and it opens nothing else', (await call(vendor, '/admin/statement-accounts')).status === 403 && (await call(vendor, '/admin/agent-statement?party=AG1')).status === 403
+    && (await call(vendor, '/admin/overdue')).status === 403 && (await call(vendor, '/admin/books')).status === 403);
+  await db.doc('finTxns/bill1').delete();
+}
+
 console.log('\n3. a payment handed in');
 {
   const off = await without('receipts.submit', 'sales', SALES_TICKS);
