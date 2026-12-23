@@ -529,7 +529,7 @@ void main() {
     final papers = await _statement(t, [doc], await _costs(doc));
     final excel = _excel(papers);
     expect([for (var n = 1; n <= 4; n++) _service(excel['MF-INV-Q-COST-$n']!)], [
-      'Hotel: Sample Hotel (Makkah, Double) - 5 nights x 2 rooms '
+      'Hotel: Sample Hotel (Makkah, Double) - 5 nights x 2 rooms (4 pax) '
           '+ 1 extra beds',
       'Visa: Umrah visa - Adult x 2',
       'Transport: Airport transfer - JED to Makkah - GMC x 1',
@@ -825,7 +825,7 @@ void main() {
     });
     // How a service is counted is no price.
     expect(details(bills['MF-INV-F-COST-1']!),
-        contains('   Rate basis: Per person'));
+        contains('   Rate basis: Per person per night'));
     expect(details(bills['MF-INV-P-COST-1']!),
         contains('   Priced: 2 rooms × 5 nights, per room per night'));
 
@@ -844,7 +844,7 @@ void main() {
     }
     expect(details(txns.first),
         contains('Hotel: Sample Hotel (Makkah, Double) - 5 nights x 2 rooms '
-            '+ 1 extra beds'));
+            '(4 pax) + 1 extra beds'));
     for (final x in [visa, back, oldBack]) {
       expect(details(x), contains('Visa: Umrah visa - Adult x 2'));
     }
@@ -904,7 +904,31 @@ void main() {
     expect(
         costEntryWords(old(0, 'hotels')),
         endsWith('Hotel: Sample — Hotel (Makkah, Double) - 5 nights x 2 rooms '
-            '+ 1 extra beds'));
+            '(4 pax) + 1 extra beds'));
+    // A hotel line names its other count in brackets before our rate
+    // ("x 2 rooms (4 pax) @ SAR 666", "x 4 pax (2 rooms) @ SAR 666"): the
+    // rate stays off an old bill's voucher behind either shape.
+    for (final qty in ['x 2 rooms (4 pax)', 'x 4 pax (2 rooms)']) {
+      final bill = FinTxn(
+          voucher: VoucherType.bill,
+          date: DateTime(2026, 11, 1),
+          debitAccountId: 'cos_hotels',
+          creditAccountId: kAccountsPayableId,
+          amountPkr: 36190,
+          partyId: _vendor.id,
+          invoiceId: doc.id,
+          description: 'Cost of invoice MF-INV-D — Hotel — ZZ Test Desk — '
+              'Line 1: Hotel: Sample — Hotel (Makkah, Double) - 5 nights '
+              '$qty @ SAR 666 + 1 extra beds @ SAR 51/night — Booking '
+              'MF-BKG-1',
+          refNo: 'MF-INV-D-COST-9');
+      expect(
+          costEntryWords(bill),
+          'Cost of invoice MF-INV-D — Hotel — ZZ Test Desk — Line 1: Hotel: '
+          'Sample — Hotel (Makkah, Double) - 5 nights $qty + 1 extra beds — '
+          'Booking MF-BKG-1',
+          reason: qty);
+    }
     // His own rate, and what staff wrote behind, stay as they were written.
     const working = 'SAR 300 per vehicle × 1 vehicle = SAR 300 at 77 '
         '= PKR 23,100';

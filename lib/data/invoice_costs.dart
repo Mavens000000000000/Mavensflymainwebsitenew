@@ -453,8 +453,11 @@ String costEntryWords(FinTxn txn) {
       words.substring(end).replaceAllMapped(_quotedRate, (m) => m[1]!);
 }
 
-/// " x 1 @ SAR 444", " x 2 rooms @ SAR 300", "1 extra beds @ SAR 50/night".
-final _quotedRate = RegExp(r'( x \d+(?: rooms| pax)?|\d+ extra beds)'
+/// " x 1 @ SAR 444", " x 2 rooms @ SAR 300", " x 2 rooms (4 pax) @ SAR 666",
+/// " x 4 pax (2 rooms) @ SAR 666", "1 extra beds @ SAR 50/night": the other
+/// count of a hotel line stands in brackets before the rate.
+final _quotedRate = RegExp(
+    r'( x \d+(?: rooms| pax)?(?: \(\d+ (?:pax|rooms)\))?|\d+ extra beds)'
     r' @ [A-Z]{3} [\d,.]+(?:/night)?');
 
 /// A fact that says who a line is for.
