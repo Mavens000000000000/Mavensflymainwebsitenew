@@ -173,6 +173,13 @@ EntryNames _namesFrom(List<FinAccount> accounts, List<Party> parties) {
 /// [confirmKey], when given, is the key of the confirm's yes button (the
 /// Posting Center's entry list keeps `entry-void-confirm`, which its test
 /// presses); without it the confirm is release 24's `confirmDialog`.
+/// The ledger's current copy of [pressed] when the ledger has it: a window
+/// shows the line as it was opened, and the plan must see the line as it
+/// is now (money taken off with Excess Amount meanwhile, a void that
+/// landed from another screen). Release 2's `_now`, for the actions.
+FinTxn currentLineOf(FinTxn pressed, Iterable<FinTxn> ledger) =>
+    ledger.firstWhere((t) => t.id == pressed.id, orElse: () => pressed);
+
 Future<bool> voidEntry(
   BuildContext context,
   WidgetRef ref,
@@ -183,6 +190,7 @@ Future<bool> voidEntry(
   void Function()? working,
   Key? confirmKey,
 }) async {
+  pressed = currentLineOf(pressed, ledger);
   final found = await _resolved(
     context,
     ref,
@@ -260,6 +268,7 @@ Future<bool> approveEntry(
   void Function()? working,
   Key? confirmKey,
 }) async {
+  pressed = currentLineOf(pressed, ledger);
   final entry = ledgerEntryOf(pressed, ledger, invoices);
   final books = await ref.read(entryActionReadsProvider).books();
   if (!context.mounted) return false;
@@ -296,6 +305,7 @@ Future<bool> unvoidEntry(
   void Function()? working,
   Key? confirmKey,
 }) async {
+  pressed = currentLineOf(pressed, ledger);
   // What the rows alone decide (the system took the line off) needs no
   // read; the cancelled-invoice rule may need the invoice read first.
   if (planUnvoid(ledgerEntryOf(pressed, ledger, invoices)) is EntryHidden) {
@@ -366,6 +376,7 @@ Future<bool> editEntry(
   CostDeskOpener? onCostDesk,
   String from = '',
 }) async {
+  pressed = currentLineOf(pressed, ledger);
   var entry = ledgerEntryOf(pressed, ledger, invoices);
   var route = editRouteOf(entry);
   if (route.kind == EditRouteKind.none) return false;
