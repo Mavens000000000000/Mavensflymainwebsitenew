@@ -14,6 +14,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:mavensfly/core/design/console_palette.dart';
 import 'package:mavensfly/core/theme/app_theme.dart';
 
 /// The vertical padding a button style resolves to.
@@ -229,6 +230,17 @@ void main() {
       expect(AppType.labelSmall().fontSize, 10.5);
       expect(AppType.labelSmall().fontWeight, FontWeight.w600);
       expect(AppType.labelSmall().letterSpacing, greaterThan(0.3));
+    });
+  });
+
+  group('the night has the letters of the day', () {
+    test('on a chip too', () {
+      final day = console.chipTheme.labelStyle!;
+      final night = consoleTheme(ConsolePalette.night, console);
+      expect(day.fontFamily, isNotNull);
+      expect(night.chipTheme.labelStyle,
+          day.copyWith(color: ConsolePalette.night.textPrimary),
+          reason: 'it named no font at night, and the browser took its own');
     });
   });
 
