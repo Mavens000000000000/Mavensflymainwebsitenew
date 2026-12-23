@@ -65,6 +65,18 @@ check('the next day has its own', r.sent === true && (await db.collection('notif
 for (const number of ['A', 'B', 'G']) for (const line of [1, 2]) await db.doc(`finTxns/c${number}${line}`).set(bill(number, line, { refNo: `${number}-COST-${line}-b` }));
 r = await ur.runUncostedReminder(db, at('2026-12-14T05:00:00Z'));
 check('with every sale costed there is no reminder', r.sent === false && (await db.collection('notifications').get()).docs.length === 2);
+// A cost can be a vendor bill of its own, linked to the service on the booking: the console counts it (linkedInvoiceLinesProvider).
+for (const [number, items] of [['H', [{ title: 'Hotel', unitPkr: 80000 }]], ['J', [{ title: 'Hotel', unitPkr: 60000 }, { title: 'Visa', unitPkr: 20000 }]]]) {
+  await db.doc(`invoices/${number}`).set(inv(number, items));
+  await db.doc(`confirmedBookings/BK-${number}`).set({ number: `BK-${number}`, invoiceNumber: number, components: number === 'H'
+    ? [{ id: 'c0', kind: 'hotel', status: 'cancelled' }, { id: 'c1', kind: 'hotel' }] : [{ id: 'inv1', kind: 'hotel' }, { id: 'inv2', kind: 'visa' }] });
+  await db.doc(`bookingCosts/BK-${number}`).set({ components: {}, links: { [number === 'H' ? 'c1' : 'inv2']: { txnId: 'vb1', refNo: 'VB-1', vendorId: 'V1', amountPkr: 70000 } } });
+}
+invoices.push({}, {});
+r = await ur.runUncostedReminder(db, at('2026-12-15T05:00:00Z'));
+const linked = (await db.doc('notifications/uncosted_2026-12-15').get()).data() || {};
+check('a service costed by a vendor bill linked on its booking is no missing cost', r.count === 1 && String(linked.title).startsWith('1 sale ')
+  && String(linked.body).includes('Rs 60,000') && String(linked.body).includes('J Cust J'), JSON.stringify([r, linked]));
 check('the reminder writes nothing else', (await db.collection('invoices').get()).docs.length === invoices.length);
 const index = readFileSync(new URL('../../server/index.js', import.meta.url), 'utf8');
 check('the server runs it on a timer', /runUncostedReminder\(db\)/.test(index) && /setInterval\(remindUncosted/.test(index));
