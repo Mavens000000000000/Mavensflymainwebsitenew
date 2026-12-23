@@ -19,12 +19,22 @@ import 'package:mavensfly/core/utils/format.dart' show money2;
 import 'package:mavensfly/data/document_email.dart';
 import 'package:mavensfly/data/finance_providers.dart';
 import 'package:mavensfly/data/invoice_allocation.dart';
+import 'package:mavensfly/data/ledger_entry.dart'
+    show EntryWords, ReceiptPaidChange, correctionDocId;
+import 'package:mavensfly/data/ledger_entry_writer.dart'
+    show EntryInvoiceReader, LedgerEntryWriter;
 import 'package:mavensfly/data/models/cms_models.dart';
 import 'package:mavensfly/data/models/finance_models.dart';
 import 'package:mavensfly/data/repositories.dart' show paymentSettingsProvider;
 import 'package:mavensfly/data/safeguards_api.dart';
 import 'package:mavensfly/features/admin/admin_providers.dart';
 import 'package:mavensfly/features/admin/excess_allocation_dialog.dart';
+import 'package:mavensfly/features/admin/ledger_entry_actions.dart'
+    show
+        EntryActionReads,
+        entryActionReadsProvider,
+        entryInvoiceReaderProvider,
+        ledgerEntryWriterProvider;
 
 const kInv = 'MF-INV-261219-0001';
 const kOnAccount = 'MF-VCH-261220-000077';
@@ -256,6 +266,12 @@ class ExcessBooks {
           docEmailHistoryProvider.overrideWith((ref, arg) async => const []),
           booksFetchProvider.overrideWithValue(() => lock()),
           adminRepoProvider.overrideWithValue(repo),
+          // Release 3's doors write through the entry writer and read the
+          // invoice directly: here they go through [FakeRepo] and these
+          // books, so `calls`, `written` and `refuses` keep their meaning.
+          ledgerEntryWriterProvider.overrideWithValue(BooksEntryWriter(this)),
+          entryInvoiceReaderProvider.overrideWithValue(_BooksReader(this)),
+          entryActionReadsProvider.overrideWithValue(_BooksReads(this)),
         ],
         child: MaterialApp(
           debugShowCheckedModeBanner: false,
@@ -461,6 +477,133 @@ class FakeRepo implements AdminRepo {
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+/// Release 3's entry writer over [FakeRepo]: every line goes through
+/// `saveDoc`, so a test reads the write in `calls` and `written` as before,
+/// the books follow, and `refuses` refuses it; a receipt's invoice follows
+/// the Paid change the plan worked out.
+class BooksEntryWriter implements LedgerEntryWriter {
+  BooksEntryWriter(this._books);
+  final ExcessBooks _books;
+
+  @override
+  Future<void> setVoided(List<FinTxn> lines,
+      {required bool voided,
+      List<ReceiptPaidChange> receipts = const [],
+      required String logAs}) async {
+    for (final t in lines) {
+      await _books.repo
+          .saveDoc('finTxns', t.id, {'voided': voided}, logAs: logAs);
+    }
+    for (final c in receipts) {
+      if (c.invoiceId.isEmpty ||
+          _books.invoices.value.every((d) => d.id != c.invoiceId)) {
+        continue;
+      }
+      _books.change(
+          c.invoiceId, {'paidPkr': c.paidAfter, 'status': c.statusAfter});
+    }
+  }
+
+  @override
+  Future<void> approve(List<FinTxn> lines, {required String logAs}) async {
+    for (final t in lines) {
+      await _books.repo
+          .saveDoc('finTxns', t.id, {'approved': true}, logAs: logAs);
+    }
+  }
+
+  @override
+  Future<void> setDetails(
+          {required FinTxn line,
+          DateTime? date,
+          required String description,
+          required String logAs}) =>
+      _books.repo.saveDoc(
+          'finTxns',
+          line.id,
+          {
+            if (date != null) 'date': date.toUtc().toIso8601String(),
+            'description': description,
+          },
+          logAs: logAs);
+
+  @override
+  Future<void> correct(
+      {required FinTxn old,
+      required String newRef,
+      required Map<String, dynamic> copy,
+      Map<String, dynamic>? blob,
+      required String logAs}) async {
+    await _books.repo.saveDoc(
+        'finTxns',
+        old.id,
+        {
+          'voided': true,
+          'voidReason': EntryWords.correctedByReason(newRef),
+          'invoiceAllocations': const [],
+        },
+        logAs: logAs);
+    final id = correctionDocId(old.id);
+    final row = {...copy, 'refNo': newRef};
+    await _books.repo.saveDoc('finTxns', id, row, logAs: logAs);
+    // The copy is a new row: the books learn it here.
+    if (_books.txns.value.every((t) => t.id != id)) {
+      _books.txns.value = [..._books.txns.value, FinTxn.fromMap(id, row)];
+    }
+  }
+}
+
+/// The direct invoice read, from these books (the loaded ones and the
+/// older ones the console has not loaded); it fails like the repository
+/// while [FakeRepo.canReadInvoices] is off.
+class _BooksReader implements EntryInvoiceReader {
+  _BooksReader(this._books);
+  final ExcessBooks _books;
+
+  List<InvoiceDoc> get _all => [..._books.invoices.value, ..._books.older];
+
+  void _check() {
+    if (!_books.repo.canReadInvoices) throw StateError('unavailable');
+  }
+
+  @override
+  Future<InvoiceDoc?> byId(String id) async {
+    _check();
+    return _all.where((d) => d.id == id).firstOrNull;
+  }
+
+  @override
+  Future<List<InvoiceDoc>> byNumber(String number) async {
+    _check();
+    return _all.where((d) => d.number == number).take(2).toList();
+  }
+}
+
+/// What the actions read before planning, from these books: the month-end
+/// lock as the server answers it, the money applied with Excess Amount,
+/// the invoices the allocations name.
+class _BooksReads implements EntryActionReads {
+  _BooksReads(this._books);
+  final ExcessBooks _books;
+
+  @override
+  Future<Map<String, dynamic>?> books() async {
+    final closed = (await _books.lock()).closedThrough;
+    final m = RegExp(r'^(\d{4})-(\d{2})$').firstMatch(closed);
+    if (m == null) return null;
+    final after = DateTime.utc(int.parse(m[1]!), int.parse(m[2]!) + 1);
+    return {'closedUntilIso': after.toIso8601String()};
+  }
+
+  @override
+  Future<num?> appliedPkr(InvoiceDoc invoice) async => appliedTotalPkr(
+      appliedToInvoice(invoice.number, _books.txns.value));
+
+  @override
+  Future<List<InvoiceDoc>?> invoicesNamedBy(Iterable<FinTxn> lines) =>
+      _books.repo.invoicesNamedBy(lines);
 }
 
 class _NoEmails implements DocumentEmailApi {
