@@ -505,7 +505,8 @@ Future<bool> _write(BuildContext context, WidgetRef ref, List<FinTxn> seen,
   var refused = '';
   final answered = await runGuarded(context, () async {
     try {
-      refused = await commitCostStep(seen, asked, rule);
+      refused = await commitCostStep(seen, asked, rule,
+          by: ref.read(finPermsProvider).email);
     } catch (e) {
       if (e is FirebaseException && e.code == 'permission-denied') rethrow;
       // The line went down, or the answer did not come in time: the write
@@ -544,9 +545,13 @@ Future<bool> _write(BuildContext context, WidgetRef ref, List<FinTxn> seen,
 /// transaction. When the answer to a run is lost, the Firestore client runs
 /// the body again by itself; the second run finds the entries as asked and
 /// says '' too, for this very press did it.
+///
+/// [by] is written on what is voided, with the time, as every other void
+/// says it: the VOID box of an entry tells who voided it and when. What
+/// comes back carries neither.
 @visibleForTesting
 Future<String> commitCostStep(List<FinTxn> seen, CostStep asked,
-    CostStep Function(List<FinTxn> txns) rule) {
+    CostStep Function(List<FinTxn> txns) rule, {String by = ''}) {
   final db = FirebaseFirestore.instance;
   final txns = db.collection('finTxns');
   final ids = {
@@ -579,9 +584,14 @@ Future<String> commitCostStep(List<FinTxn> seen, CostStep asked,
           'was open. Nothing was changed. Look at the cost again.';
     }
     sent = true;
+    final at = DateTime.now().toUtc().toIso8601String();
     for (final (:entry, :approved, :voided) in step.changes) {
-      tx.update(txns.doc(entry.id),
-          {'approved': ?approved, 'voided': ?voided});
+      tx.update(txns.doc(entry.id), {
+        'approved': ?approved,
+        'voided': ?voided,
+        if (voided != null) 'voidedBy': voided ? by : null,
+        if (voided != null) 'voidedAt': voided ? at : null,
+      });
     }
     return '';
   });
