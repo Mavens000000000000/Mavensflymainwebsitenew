@@ -676,7 +676,7 @@ class _PostingCheckWindowState extends State<PostingCheckWindow> {
                     ? 'A new one.'
                     : heard && r.already.isNotEmpty
                         ? r.already
-                        : 'The same as row ${same.line} of ${same.source}.',
+                        : 'The same as ${like.placeOf(same)}.',
                 same == null ? cc.textSecondary : cc.success),
           ),
           TextButton(

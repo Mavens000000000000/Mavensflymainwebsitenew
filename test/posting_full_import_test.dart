@@ -145,6 +145,41 @@ void main() {
     expect(c.isEmpty, isTrue);
   });
 
+  test('two that stand in the same row of two sheets of one name are told '
+      'apart: a desk calls every sheet of the month the same', () {
+    Map<String, dynamic> one(String id, int line,
+            [String source = 'hotel-dec.xlsx']) =>
+        {
+          'id': id, 'line': line, 'source': source,
+          'adds': [{'label': 'Room type', 'value': 'Double'}], //
+        };
+    List<String> called(List<Map<String, dynamic>> all,
+        String Function(SheetTwin like, SheetTwin t) how) {
+      final like = SheetTwin.fromJson({...all.first, 'others': all.sublist(1)})!;
+      return [for (final t in like.all) how(like, t)];
+    }
+
+    final three = [one('a', 2), one('b', 2), one('c', 9)];
+    expect(called(three, (like, t) => like.buttonOf(t)),
+        ['Row 2 (the first)', 'Row 2 (the second)', 'Row 9']);
+    expect(called(three, (like, t) => like.gainOf(t)).first,
+        'Row 2 (the first) would get: Room type Double.');
+    expect(called(three, (like, t) => like.placeOf(t)), [
+      'row 2 of hotel-dec.xlsx (the first)',
+      'row 2 of hotel-dec.xlsx (the second)', 'row 9 of hotel-dec.xlsx', //
+    ]);
+    expect(
+        called([one('a', 9), one('b', 2), one('c', 2, 'old.xlsx'), one('d', 2)],
+            (like, t) => like.buttonOf(t)),
+        [
+          'Row 9 of hotel-dec.xlsx', 'Row 2 of hotel-dec.xlsx (the second)',
+          'Row 2 of old.xlsx', 'Row 2 of hotel-dec.xlsx (the fourth)', //
+        ],
+        reason: 'in the order the question names them');
+    expect(called([one('a', 2)], (like, t) => like.placeOf(t)),
+        ['row 2 of hotel-dec.xlsx']);
+  });
+
   test('the question whether a row is there already is read as the contract '
       'prints it', () {
     // CONTRACT.md, "Fill it in" / "It is a new one" on the CEO's page.

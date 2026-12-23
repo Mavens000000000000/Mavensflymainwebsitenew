@@ -905,7 +905,21 @@ class SheetTwin {
   /// "Row 4" for [t], one of [all], with its sheet when they come from more
   /// than one.
   String _rowOf(SheetTwin t) => 'Row ${t.line}'
-      '${all.every((o) => o.source == source) ? '' : ' of ${t.source}'}';
+      '${all.every((o) => o.source == source) ? '' : ' of ${t.source}'}'
+      '${_whichOf(t)}';
+
+  /// "row 4 of tickets-dec.xlsx" for [t], one of [all].
+  String placeOf(SheetTwin t) => 'row ${t.line} of ${t.source}${_whichOf(t)}';
+
+  /// Which one [t] is of two in the same row of two sheets of one name, as a
+  /// desk calls them day after day: " (the second)" that the question names.
+  String _whichOf(SheetTwin t) {
+    bool same(SheetTwin o) => o.line == t.line && o.source == t.source;
+    if (all.where(same).length < 2) return '';
+    const nth = ['first', 'second', 'third', 'fourth', 'fifth'];
+    final at = all.indexOf(t);
+    return ' (the ${at < nth.length ? nth[at] : '${at + 1}th'})';
+  }
 
   /// The button that says it is [t]: "Row 4" when there is more than one to
   /// choose from.
