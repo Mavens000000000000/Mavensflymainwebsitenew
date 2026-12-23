@@ -663,8 +663,11 @@ void main() {
       final id = await _invoice();
       final shown = inv(id);
       await _receive(id, 50000, by: _nida);
+      // It is named, with what to do when more came in.
       await expectLater(_receive(id, 50000, copy: shown),
-          refusal('Paid on $kInv changed after the payment window was opened'));
+          refusal('Rs 50,000 by Bank Transfer is already on $kInv (receipt '
+              '$_rcp-P50000). Nothing was posted this time. If more came in, '
+              'record it once more.'));
       expect(_receipts(), ['-P50000 50000']);
     });
 
@@ -677,8 +680,10 @@ void main() {
           .toUtc()
           .toIso8601String();
       final before = Map.of(store.docs);
-      await expectLater(_receive(id, 50000, copy: shown),
-          refusal('Paid on $kInv changed after the payment window was opened'));
+      await expectLater(
+          _receive(id, 50000, copy: shown),
+          refusal('Rs 50,000 by Bank Transfer is already on $kInv (receipt '
+              '$_rcp-P50000). Nothing was posted this time.'));
       expect(store.docs, before);
     });
 
