@@ -40,6 +40,11 @@ class DocPdfColors {
   /// Base navy — simple bars gradient top (0287, sampled).
   static const PdfColor navy = PdfColor.fromInt(0xFF23466E);
 
+  /// The logo's own navy, for the bars of the Summary: the console's
+  /// AppColors.ink800, the other papers' mfNavy and the page behind Copy
+  /// link have the same one. White on it measures 14.9:1.
+  static const PdfColor brandNavy = PdfColor.fromInt(0xFF102748);
+
   /// Simple navy bar gradient bottom (0287, sampled).
   static const PdfColor navyBarBottom = PdfColor.fromInt(0xFF345A82);
 

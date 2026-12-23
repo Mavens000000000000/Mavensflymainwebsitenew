@@ -495,7 +495,23 @@ pw.Widget _summary(QuotationDocument doc, DocStrings l) {
         ? pw.CrossAxisAlignment.end
         : pw.CrossAxisAlignment.start,
     children: [
-      _heading(l.summary, l),
+      // As the nights beside "Accommodation": the sentence takes no line of
+      // its own, so a short quotation stays on one page.
+      pw.Row(
+        mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+        crossAxisAlignment: pw.CrossAxisAlignment.end,
+        children: rtl([
+          _heading(l.summary, l),
+          pw.Padding(
+            padding: const pw.EdgeInsets.only(bottom: 6),
+            child: pw.Text(
+              l.noHiddenCharges,
+              textAlign: blockAlign(l),
+              style: l.b(9, DocPdfColors.muted),
+            ),
+          ),
+        ], l),
+      ),
       // Charged by age: each group at its own rate (QA-11: a group whose
       // lines cover different numbers of people prints each part). The
       // total is never divided equally among the travellers then.
@@ -525,12 +541,6 @@ pw.Widget _summary(QuotationDocument doc, DocStrings l) {
       ],
       if (mixed || p.discountPkr > 0) pw.SizedBox(height: 4),
       summaryBars(QuotationSummary.ofDocument(doc), l),
-      pw.SizedBox(height: 2),
-      pw.Text(
-        l.noHiddenCharges,
-        textAlign: blockAlign(l),
-        style: l.b(9, DocPdfColors.muted),
-      ),
       if (p.totalReceivedPkr > 0) ...[
         pw.SizedBox(height: 3),
         line(l.totalReceived, l.moneyPkr(p.totalReceivedPkr)),

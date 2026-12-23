@@ -8,7 +8,6 @@ library;
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
-import '../../../../core/utils/export/pdf_branding.dart' show mfNavy;
 import 'document_pdf_theme.dart';
 import 'document_strings.dart';
 import 'quotation_summary.dart';
@@ -28,7 +27,7 @@ pw.Widget summaryBars(QuotationSummary s, DocStrings l) => pw.Column(
         margin: const pw.EdgeInsets.only(bottom: 3),
         padding: const pw.EdgeInsets.symmetric(horizontal: 14, vertical: 6.5),
         decoration: pw.BoxDecoration(
-          color: mfNavy,
+          color: DocPdfColors.brandNavy,
           borderRadius: pw.BorderRadius.circular(4),
         ),
         child: pw.Row(

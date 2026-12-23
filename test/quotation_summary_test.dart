@@ -331,6 +331,33 @@ void main() {
     }
   });
 
+  test('a quotation of one service is one page', () async {
+    final d = quotationOf(
+      'Air tickets priced in rupees only: no riyals, no rate',
+    );
+    final paper = buildPremiumQuotationDocument(
+      buildQuotationDocumentFromDraft(
+        d,
+        quotationNo: caseNumber,
+        terms: const [
+          'This quotation is valid until the date shown above.',
+          'Booking is confirmed only after the advance payment is received.',
+          'Hotel rooms are subject to availability at the time of booking.',
+          'Visa approval is at the discretion of the Saudi authorities.',
+        ],
+        included: const [
+          '10 nights hotel stay in Makkah and Madinah',
+          'Umrah visa',
+          'Private transport for all sectors',
+          'Ziyarat in Makkah and Madinah',
+        ],
+        excluded: const ['Meals not mentioned', 'Personal expenses'],
+      ),
+    );
+    await paper.save();
+    expect(paper.document.pdfPageList.pages, hasLength(1));
+  });
+
   for (final language in DocumentLanguage.values) {
     test('crores and a long label, ${language.label}: every figure whole, on '
         'one line, inside the page', () async {
