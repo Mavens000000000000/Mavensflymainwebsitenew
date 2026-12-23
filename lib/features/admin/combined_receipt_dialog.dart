@@ -954,7 +954,7 @@ class _State extends ConsumerState<CombinedReceiptDialog> {
     final parts = [
       for (final (:invoice, :amountPkr) in p.shares)
         (
-          key: 'combined-share-of-${invoice.id}',
+          key: ValueKey('combined-share-of-${invoice.id}'),
           what: invoice.number,
           amountPkr: amountPkr,
           posted: posted.contains(invoice.number),
@@ -963,7 +963,7 @@ class _State extends ConsumerState<CombinedReceiptDialog> {
       // not in the ledger.
       if (p.onAccountPkr > 0)
         (
-          key: 'combined-share-on-account',
+          key: const ValueKey('combined-share-on-account'),
           what: _onAccount,
           amountPkr: p.onAccountPkr,
           posted: false,
@@ -982,7 +982,7 @@ class _State extends ConsumerState<CombinedReceiptDialog> {
           const SizedBox(height: 10),
           for (final part in parts)
             Padding(
-              key: ValueKey(part.key),
+              key: part.key,
               padding: const EdgeInsets.symmetric(vertical: 3),
               child: Row(children: [
                 if (_halfPosted != null) ...[
