@@ -644,18 +644,10 @@ class _PostingCheckWindowState extends State<PostingCheckWindow> {
         ]),
       );
 
-  /// "Row 4", with its sheet when the rows in question come from more
-  /// than one.
-  static String _rowName(SheetTwin t, SheetTwin all) {
-    final files = {all.source, for (final o in all.others) o.source};
-    return 'Row ${t.line}${files.length > 1 ? ' of ${t.source}' : ''}';
-  }
-
   /// The question about a row that may be there already, and its buttons;
   /// once it is answered, what was said and a way back.
   List<Widget> _like(PreviewRow r, SheetTwin like, bool phone) {
-    final said = _saidOf(r), all = [like, ...like.others];
-    final one = all.length == 1;
+    final said = _saidOf(r);
     final locked = _saving || _asking.isNotEmpty;
     final style = ButtonStyle(
       minimumSize: WidgetStatePropertyAll(Size(0, phone ? 44 : 34)),
@@ -697,24 +689,12 @@ class _PostingCheckWindowState extends State<PostingCheckWindow> {
     }
     return [
       words(like.words, cc.warning),
-      for (final t in all)
-        if (t.adds.isNotEmpty)
-          words(
-              '${one ? 'It' : _rowName(t, like)} would get: ${[
-                for (final a in t.adds) '${a.label} ${a.value}',
-              ].join(', ')}.',
-              cc.textSecondary,
-              bold: false),
+      for (final t in like.all)
+        if (like.gainOf(t) case final gain when gain.isNotEmpty)
+          words(gain, cc.textSecondary, bold: false),
       const SizedBox(height: 4),
       Wrap(spacing: AppSpace.sm, runSpacing: 6, children: [
-        for (final t in all)
-          button(
-              t.id,
-              !one
-                  ? _rowName(t, like)
-                  : t.adds.isEmpty
-                      ? 'The same one'
-                      : 'Fill it in'),
+        for (final t in like.all) button(t.id, like.buttonOf(t)),
         button(SheetTwin.isNew, 'A new one'),
       ]),
       const SizedBox(height: 4),

@@ -898,6 +898,29 @@ class SheetTwin {
   SheetTwin? of(String answer) => answer == fill || answer == id
       ? this
       : others.where((o) => o.id == answer).firstOrNull;
+
+  /// Every row that may be it, the best first.
+  List<SheetTwin> get all => [this, ...others];
+
+  /// "Row 4" for [t], one of [all], with its sheet when they come from more
+  /// than one.
+  String _rowOf(SheetTwin t) => 'Row ${t.line}'
+      '${all.every((o) => o.source == source) ? '' : ' of ${t.source}'}';
+
+  /// The button that says it is [t]: "Row 4" when there is more than one to
+  /// choose from.
+  String buttonOf(SheetTwin t) => others.isNotEmpty
+      ? _rowOf(t)
+      : t.adds.isEmpty
+          ? 'The same one'
+          : 'Fill it in';
+
+  /// "It would get: Ticket number 1570000000001.", '' when [t] gets nothing.
+  String gainOf(SheetTwin t) => t.adds.isEmpty
+      ? ''
+      : '${others.isEmpty ? 'It' : _rowOf(t)} would get: ${[
+          for (final a in t.adds) '${a.label} ${a.value}',
+        ].join(', ')}.';
 }
 
 class ImportResult {
