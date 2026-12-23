@@ -66,7 +66,8 @@ import 'widgets/file_viewer.dart' show noPicture;
 import 'widgets/console_components.dart';
 import 'widgets/console_hero.dart';
 import '../../core/utils/export/report_pdf.dart';
-import '../../core/utils/export/voucher_pdf.dart' show printVoucherPdf;
+import '../../core/utils/export/voucher_pdf.dart'
+    show printVoucherPdf, voucherPdfLines;
 import 'widgets/account_picker.dart';
 import 'widgets/pdf_menu_button.dart';
 import 'widgets/posting_ui.dart';
@@ -1873,6 +1874,8 @@ void printVoucherEntry(BuildContext context, WidgetRef ref, FinTxn txn) {
   };
   final docs = ref.read(invoicesProvider).value ?? const <InvoiceDoc>[];
   final all = ref.read(finTxnsProvider).value ?? const <FinTxn>[];
+  // Release 3 (P13): every line of an entry of several lines.
+  final entry = ledgerEntryOf(txn, all, docs);
   runPdfGuarded(
       () => printVoucherPdf(
           txn: txn,
@@ -1880,7 +1883,11 @@ void printVoucherEntry(BuildContext context, WidgetRef ref, FinTxn txn) {
           creditAccount:
               accounts[txn.creditAccountId] ?? txn.creditAccountId,
           partyName: parties[txn.partyId] ?? '',
-          details: voucherDetailLines(txn, docs, txns: all)),
+          details: voucherDetailLines(txn, docs, txns: all),
+          lines: entry.lines.length > 1
+              ? voucherPdfLines(entry,
+                  accountName: (id) => accounts[id] ?? id)
+              : null),
       label: 'voucher PDF');
 }
 
@@ -2299,7 +2306,11 @@ class _VoucherDetailDialog extends ConsumerWidget {
                     debitAccount: accName(t.debitAccountId),
                     creditAccount: accName(t.creditAccountId),
                     partyName: party?.name ?? '',
-                    details: voucherDetailLines(t, docs, txns: all)),
+                    details: voucherDetailLines(t, docs, txns: all),
+                    // Release 3 (P13): every line of the entry.
+                    lines: entry.lines.length > 1
+                        ? voucherPdfLines(entry, accountName: accName)
+                        : null),
                 label: 'voucher PDF'),
           ),
         // Owner, 22 Dec: the same current costing layout from a
