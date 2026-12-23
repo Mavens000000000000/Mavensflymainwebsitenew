@@ -58,6 +58,7 @@ import 'admin_providers.dart';
 import 'agent_statement.dart';
 import 'safeguards.dart';
 import 'receipt_edit_dialog.dart';
+import 'receipt_void_marks.dart';
 import 'invoice_duplicates_dialog.dart';
 import 'invoice_costs_dialog.dart';
 import 'invoice_money_question.dart';
@@ -116,7 +117,8 @@ String newInvoiceNumber({bool b2b = false}) =>
 }
 
 Color _docColor(InvoiceDoc d) => (d.kind == 'receipt'
-        ? StatusTone.good
+        // A voided receipt is grey, like a cancelled invoice (Release 3).
+        ? (isVoidReceipt(d) ? StatusTone.idle : StatusTone.good)
         : switch (d.status) {
             'paid' => StatusTone.good,
             'partial' => StatusTone.working,
@@ -191,7 +193,13 @@ class _AdminInvoicesSectionState
       value: invoicesAsync,
       what: 'the invoices',
       onRetry: () => ref.invalidate(invoicesProvider),
-      builder: (all) {
+      builder: (loaded) {
+        // Which invoices have a cost in the ledger, and which receipts on
+        // account were voided: Accounts and the CEO only, the logins that
+        // can read it.
+        final ledger =
+            canPostLedger(me) ? ref.watch(finTxnsProvider).value : null;
+        final all = ledger == null ? loaded : withVoidedOnAccount(loaded, ledger);
         var docs = all;
         // Whose papers these are is decided once, where they are read
         // (invoicesProvider): the desk's own and the ones it raised.
@@ -221,10 +229,6 @@ class _AdminInvoicesSectionState
               .where((d) => d.partyType == _party)
               .toList(growable: false);
         }
-        // Which invoices have a cost in the ledger: Accounts and the
-        // CEO only, the logins that can read it.
-        final ledger =
-            canPostLedger(me) ? ref.watch(finTxnsProvider).value : null;
         // Excess (unallocated) money per account, for the small
         // Excess Amount button on an unpaid invoice row: only that
         // invoice's own agent/customer account, never another's.
@@ -304,7 +308,7 @@ class _AdminInvoicesSectionState
         // receipts in full, plus whatever paidPkr exceeds them.
         final receiptedByInvoice = <String, num>{};
         for (final d in all) {
-          if (d.kind != 'receipt') continue;
+          if (d.kind != 'receipt' || isVoidReceipt(d)) continue;
           final inv = invoiceNumberOfReceipt(d);
           receiptedByInvoice[inv] =
               (receiptedByInvoice[inv] ?? 0) + d.totalPkr;
@@ -940,9 +944,7 @@ class _AdminInvoicesSectionState
               d.agencyName.isNotEmpty ? d.agencyName : d.customerName,
               style: AppType.labelSmall()),
           const SizedBox(height: AppSpace.sm),
-          StatusPill(
-              d.kind == 'receipt' ? 'RECEIPT' : d.status.toUpperCase(),
-              _docColor(d)),
+          StatusPill(docStatusLabel(d), _docColor(d)),
           if (invoiceDaysTags(d).isNotEmpty) ...[
             const SizedBox(height: AppSpace.xs),
             InvoiceDaysTags(d),
@@ -1247,10 +1249,10 @@ List<AppColumn<InvoiceDoc>> invoiceColumns(
         id: 'status',
         label: 'Status',
         width: 110,
-        text: (d) => d.kind == 'receipt' ? 'receipt' : d.status,
-        cell: (context, d) => StatusPill(
-            d.kind == 'receipt' ? 'RECEIPT' : d.status.toUpperCase(),
-            _docColor(d)),
+        text: (d) => d.kind == 'receipt'
+            ? (isVoidReceipt(d) ? 'void' : 'receipt')
+            : d.status,
+        cell: (context, d) => StatusPill(docStatusLabel(d), _docColor(d)),
       ),
       if (costStates != null)
         AppColumn(
@@ -1449,11 +1451,15 @@ class _InvoiceDetailDialogState
   @override
   Widget build(BuildContext context) {
     // Watch the live list so edits/status changes refresh in place.
-    final all = ref.watch(invoicesProvider).value ?? const <InvoiceDoc>[];
+    final me = ref.watch(staffSelfProvider).value;
+    final all = withVoidedOnAccount(
+        ref.watch(invoicesProvider).value ?? const <InvoiceDoc>[],
+        canPostLedger(me)
+            ? ref.watch(finTxnsProvider).value ?? const <FinTxn>[]
+            : const <FinTxn>[]);
     final matches = all.where((d) => d.id == widget.docId);
     if (matches.isEmpty) return const SizedBox.shrink();
     final doc = matches.first;
-    final me = ref.watch(staffSelfProvider).value;
     final repo = ref.read(adminRepoProvider);
     // Posting a receipt is Accounts' work (and the CEO's): the ledger
     // refuses everybody else. A selling desk submits the payment for
@@ -1469,8 +1475,7 @@ class _InvoiceDetailDialogState
             child: Text(
                 isReceipt ? 'Official Receipt' : 'Invoice',
                 style: AppType.h2Page())),
-        StatusPill(isReceipt ? 'RECEIPT' : doc.status.toUpperCase(),
-            _docColor(doc)),
+        StatusPill(docStatusLabel(doc), _docColor(doc)),
       ]),
       content: SizedBox(
         width: dialogWidth(context, 560),

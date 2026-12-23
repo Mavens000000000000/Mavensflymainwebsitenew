@@ -341,6 +341,26 @@ Map<String, num> appliedFromReceipts(
   return out;
 }
 
+/// [docs], a receipt on account whose entry in [txns] was voided standing as
+/// `cancelled`: its money was not received after all. Voiding marks the entry
+/// alone, and no invoice's Paid says it of money that is on none.
+List<InvoiceDoc> withVoidedOnAccount(
+    List<InvoiceDoc> docs, Iterable<FinTxn> txns) {
+  final live = <String>{}, gone = <String>{};
+  for (final t in txns) {
+    if (t.voucher != VoucherType.receipt || !t.moneyOnAccount) continue;
+    (t.voided ? gone : live).add(t.refNo);
+  }
+  gone.removeAll(live);
+  if (gone.isEmpty) return docs;
+  return [
+    for (final d in docs)
+      d.kind == 'receipt' && d.moneyOnAccount && gone.contains(d.number)
+          ? InvoiceDoc.fromMap(d.id, {...d.toMap(), 'status': 'cancelled'})
+          : d,
+  ];
+}
+
 /// One invoice a voucher's money is applied to.
 typedef OpenAllocation = ({String invoiceNumber, num amountPkr});
 

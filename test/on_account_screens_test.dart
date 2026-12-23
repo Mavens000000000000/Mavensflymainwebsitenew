@@ -311,6 +311,37 @@ void main() {
       });
     });
 
+    testWidgets('voided in Vouchers its money is gone from Collected and the '
+        'list says VOID; brought back it counts again', (t) async {
+      await onScreen(t, laptop, const AdminInvoicesSection(), () async {
+        String pill() => wordsOf(
+          t,
+          find.ancestor(of: find.text(_alone), matching: find.byType(InkWell)),
+        );
+        expect(stat(t, 'Collected'), 'PKR 480,000');
+        expect(pill(), contains('RECEIPT'));
+        final id = live(_alone).single.id;
+        await t.runAsync(() => repo.saveDoc('finTxns', id, {'voided': true}));
+        await settle(t);
+        expect(stat(t, 'Collected'), 'PKR 400,000');
+        expect(pill(), allOf(contains('VOID'), isNot(contains('RECEIPT'))));
+        // Its window says it too, and nobody sends it to the customer.
+        await press(t, find.text(_alone).first);
+        final open = find.widgetWithText(FilledButton, 'Open');
+        if (open.evaluate().isNotEmpty) await press(t, open.last);
+        expect(
+          wordsOf(t, find.byType(AlertDialog).last),
+          startsWith('Official Receipt | VOID'),
+        );
+        expect(find.byTooltip('Send by email'), findsNothing);
+        await press(t, find.text('Close').last);
+        await t.runAsync(() => repo.saveDoc('finTxns', id, {'voided': false}));
+        await settle(t);
+        expect(stat(t, 'Collected'), 'PKR 480,000');
+        expect(pill(), contains('RECEIPT'));
+      });
+    });
+
     test('what of Paid has a receipt of its own already', () {
       final docs = [
         inv(_alone),
