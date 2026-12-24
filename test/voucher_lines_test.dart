@@ -51,13 +51,15 @@ VoucherDocument _voucher(
   int children = 2,
   int infants = 1,
   String number = _number,
+  String? customer,
 }) => VoucherDocument.issue(
   theme: look.theme,
   language: look.language,
   company: const DocumentCompany(),
   voucherNo: number,
   scope: VoucherScope.full,
-  customer: look.pick('Imaginary Traveller', 'Imaginary فرضی مسافر'),
+  customer:
+      customer ?? look.pick('Imaginary Traveller', 'Imaginary فرضی مسافر'),
   adults: adults,
   children: children,
   infants: infants,
@@ -682,6 +684,28 @@ void main() {
         'S01', 'Programme', 'Endless', 'F01', //
       ]);
       expect(_pages(p), lessThan(12), reason: 'and no page for nothing');
+    });
+
+    // The box of the name has no end: with a list of names pasted into it no
+    // page would hold the name, and no paper would come at all.
+    test('${look.name}: a whole list pasted as the name of the customer keeps '
+        'the rides on the paper', () async {
+      final names = look.pick(
+        'Imaginary Traveller, ',
+        'Imaginary فرضی مسافر، ',
+      );
+      final doc = _voucher(
+        look,
+        transport: _rides(look, 12),
+        customer: names * 200,
+      );
+      final p = await readPaper(buildVoucherDocument(doc));
+      expect(
+        [for (final r in _rows(p, 'R')) r.key],
+        [for (var i = 0; i < 12; i++) _key('R', i)],
+      );
+      expect(_wrongOnThePages(p, doc, look), isEmpty);
+      expect(_pages(p), lessThan(5));
     });
 
     // The band of the samples stood on every voucher with a number, too: a

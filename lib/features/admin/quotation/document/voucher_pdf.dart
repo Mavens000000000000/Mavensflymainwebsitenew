@@ -203,6 +203,15 @@ List<DocumentLine> _cut(
   return parts;
 }
 
+/// The name of the customer. Its box in the console has no end; a page has,
+/// so a whole list pasted into it is cut after [most] letters.
+String _customer(VoucherDocument doc, int most) {
+  final letters = doc.customer.runes;
+  return letters.length <= most
+      ? doc.customer
+      : '${String.fromCharCodes(letters.take(most))}...';
+}
+
 /// Over every page after the first: a page that comes loose from the others
 /// still says whose voucher it is.
 pw.Widget _whoseVoucher(
@@ -234,7 +243,7 @@ pw.Widget _whoseVoucher(
       children: rtl([
         pw.Expanded(
           child: pair(
-            l.para(doc.customer, textAlign: blockAlign(l), style: name),
+            l.para(_customer(doc, 90), textAlign: blockAlign(l), style: name),
             _paxLine(doc, l),
             near,
           ),
@@ -277,7 +286,7 @@ pw.Document _premiumVoucher(VoucherDocument doc) {
         DocMeta(L.voucherNo, doc.voucherNo),
         DocMeta(L.scope, L.voucherScopeLabel(doc.scope)),
         DocMeta(L.dateOfIssue, L.dateFmt(doc.generatedDate)),
-        DocMeta(L.preparedFor, doc.customer),
+        DocMeta(L.preparedFor, _customer(doc, 400)),
       ], L),
       pw.SizedBox(height: 10),
       pw.Text(
@@ -487,7 +496,10 @@ pw.Document _simpleVoucher(VoucherDocument doc) {
           crossAxisAlignment: cross,
           children: [
             pw.Text(
-              L.pick('Customer: ${doc.customer}', 'کسٹمر: ${doc.customer}'),
+              L.pick(
+                'Customer: ${_customer(doc, 400)}',
+                'کسٹمر: ${_customer(doc, 400)}',
+              ),
               textAlign: blockAlign(L),
               style: L.s(7.5, DocPdfColors.ink, bold: true),
             ),
