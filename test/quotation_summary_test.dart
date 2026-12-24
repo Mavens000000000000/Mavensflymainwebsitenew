@@ -116,7 +116,7 @@ void main() {
   group('the table both sides are held to', () {
     test(
       'is there',
-      () => expect(quotationCases.length, greaterThanOrEqualTo(26)),
+      () => expect(quotationCases.length, greaterThanOrEqualTo(34)),
     );
     for (final c in quotationCases) {
       test('${c['about']}', () {
@@ -255,6 +255,26 @@ void main() {
       // What says more than the bars stays: how the total came about.
       expect(words, contains('1,260,080'));
       expect(words, contains('- PKR 10,080'));
+    });
+  }
+
+  // Two lines are not two prices: the children of a family often pay what the
+  // adults pay ("Same as adult" in the visa list).
+  for (final theme in DocumentTheme.values) {
+    test('${theme.label}: a family that pays one price has its price per '
+        'person', () async {
+      final p = await _paper(quotationOf(familyCase, theme: theme));
+      final words = _words(p);
+      expect(words, contains('Total amount PKR 807,880'));
+      expect(words, contains('Total per person (4 travellers) PKR 201,970'));
+      expect(words, contains('Total in SAR SAR 10,630'));
+      expect(words, contains('Per person in SAR SAR 2,658'));
+      expect(p.fills.where((f) => f == colourOf(mfNavy)), hasLength(4));
+      if (theme == DocumentTheme.premium) {
+        // What says more stays: the part of each group.
+        expect(words, contains('Adults: 2 × PKR 47,120 = PKR 94,240'));
+        expect(words, contains('Children: 2 × PKR 47,120 = PKR 94,240'));
+      }
     });
   }
 

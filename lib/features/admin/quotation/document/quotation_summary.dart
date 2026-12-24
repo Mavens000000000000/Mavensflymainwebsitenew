@@ -116,7 +116,7 @@ class QuotationSummary {
       roe: roe,
       sharedBy: sharedBy,
       infantsNotCounted: sharedBy < header.totalPax,
-      byAge: ageBreakdown(visas, services, roe).isNotEmpty,
+      byAge: pricesDifferByAge(ageBreakdown(visas, services, roe), sharedBy),
       inRiyals:
           theme == DocumentTheme.simple ||
           quotationHasRiyalLine(
@@ -137,7 +137,7 @@ class QuotationSummary {
       roe: p.roe,
       sharedBy: sharedBy,
       infantsNotCounted: doc.infants > 0 && sharedBy < doc.totalPax,
-      byAge: doc.byAge.isNotEmpty,
+      byAge: pricesDifferByAge(doc.byAge, sharedBy),
       inRiyals:
           doc.theme == DocumentTheme.simple ||
           p.grossTotalSar - pkrPricedSar(doc) > 0.005,
@@ -153,7 +153,8 @@ class QuotationSummary {
   /// True when the trip has infants nobody charges: they do not share.
   final bool infantsNotCounted;
 
-  /// True when each age group pays its own price: no one price per person.
+  /// True when the age groups do not all pay the same: no one price per
+  /// person ([pricesDifferByAge]).
   final bool byAge;
 
   /// The rate to say under the bars; null when no figure is in riyals.

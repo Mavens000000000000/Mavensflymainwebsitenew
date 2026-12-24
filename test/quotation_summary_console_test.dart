@@ -272,6 +272,13 @@ void main() {
       );
     });
 
+    testWidgets('a family that pays one price: four bars, and nothing says '
+        'there is no price per person', (t) async {
+      await _editor(t, quotationOf(familyCase), const Size(1366, 900));
+      expectBars(t, barsOf(familyCase), rate: '1 SAR = PKR 76');
+      expect(find.textContaining('Priced by age'), findsNothing);
+    });
+
     testWidgets('rupees only: two bars, the riyals only in words', (t) async {
       const air = 'Air tickets priced in rupees only: no riyals, no rate';
       await _editor(t, quotationOf(air), const Size(1366, 900));

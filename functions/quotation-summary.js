@@ -68,22 +68,48 @@ function hotelTotal(h) {
 const visaTotal = (v) => (blank(v.visaType) ? 0 : num(v.rateSar) * int(v.pax));
 const lineTotal = (l) => (blank(l.service) ? 0 : num(l.rate) * int(l.qty));
 
-/** Two age groups or more on the lines, and one of them at least pays. */
-function pricedByAge(visas, services) {
-  let groups = 0;
-  let paid = false;
+/**
+ * What each age group pays, from the lines priced by age (visas by
+ * category, services per adult, per child, per infant): the people in it,
+ * its largest line; the rupees they pay together; and whether every line
+ * that costs something covers all of them.
+ */
+function ageGroups(visas, services, roe) {
+  const groups = [];
   for (const [category, basis] of [["Adult", "Per Adult"],
     ["Child", "Per Child"], ["Infant", "Per Infant"]]) {
     const own = [
       ...visas.filter((v) => (text(v.category) || "Adult") === category &&
-        int(v.pax) > 0 && !blank(v.visaType)).map(visaTotal),
+        int(v.pax) > 0 && !blank(v.visaType))
+        .map((v) => [int(v.pax), visaTotal(v) * roe]),
       ...services.filter((s) => text(s.basis) === basis &&
-        int(s.qty) > 0 && !blank(s.service)).map(lineTotal),
+        int(s.qty) > 0 && !blank(s.service))
+        .map((s) => [int(s.qty), lineTotal(s) * (inPkr(s) ? 1 : roe)]),
     ];
-    if (own.length) groups += 1;
-    if (own.some((t) => t > 0)) paid = true;
+    if (!own.length) continue;
+    const people = Math.max(...own.map(([n]) => n));
+    groups.push({
+      people,
+      pkr: own.reduce((sum, [, pkr]) => sum + pkr, 0),
+      uniform: own.every(([n, pkr]) => pkr <= 0 || n === people),
+    });
   }
-  return groups > 1 && paid;
+  return groups;
+}
+
+/**
+ * True when the age groups do not all pay one price, so that there is no
+ * one price per person. Two lines are not two prices: when every head of
+ * every group that pays, pays the same to the paisa, and those heads are
+ * all the travellers who share, there is one after all.
+ */
+function pricesDifferByAge(groups, travellers) {
+  const paying = groups.filter((g) => g.pkr > 0);
+  if (groups.length < 2 || !paying.length) return false;
+  const each = (g) => g.pkr / g.people;
+  return paying.reduce((n, g) => n + g.people, 0) !== travellers ||
+    paying.some((g) => !g.uniform ||
+      Math.abs(each(g) - each(paying[0])) >= 0.005);
 }
 
 /** True when a priced line covers the infants of the trip. */
@@ -129,9 +155,10 @@ function quotationSummary(doc) {
   const counted = infants > 0 &&
     infantsPay(others, hotels, visas, transport, services);
   const travellers = others + (counted ? infants : 0);
-  const each = travellers > 1 && !pricedByAge(visas, services);
 
   const roe = blank(pricing.roe) ? DEFAULT_ROE : num(pricing.roe);
+  const each = travellers > 1 &&
+    !pricesDifferByAge(ageGroups(visas, services, roe), travellers);
   const riyals = roe > 0 && (d.theme === "simple" ||
     hotels.some((h) => !inPkr(h) && hotelTotal(h) > 0) ||
     visas.some((v) => visaTotal(v) > 0) ||

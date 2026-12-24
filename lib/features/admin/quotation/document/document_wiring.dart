@@ -758,6 +758,26 @@ List<AgePrice> ageBreakdown(
   return out;
 }
 
+/// True when the age groups of [byAge] do not all pay one price: then no
+/// one price per person can be given.
+///
+/// Two lines are not two prices. The children of a family often pay what
+/// the adults pay ("Same as adult" in the visa list), on a line of their
+/// own. When every head of every group that pays, pays the same to the
+/// paisa, and those heads are all the travellers the total is shared over
+/// ([sharedBy]), there is one price per person after all. A child without
+/// a visa, or an extra that one adult of two takes, and there is none.
+bool pricesDifferByAge(List<AgePrice> byAge, int sharedBy) {
+  final paying = [
+    for (final a in byAge)
+      if (!a.isFree) a,
+  ];
+  if (paying.isEmpty) return false;
+  final each = paying.first.ratePkr;
+  return paying.fold<int>(0, (n, a) => n + a.qty) != sharedBy ||
+      paying.any((a) => !a.uniform || (a.ratePkr - each).abs() >= 0.005);
+}
+
 /// QA-08: true when a priced line charges the infants of the trip:
 ///  * an infant visa, or a Per Infant line, with a price; or
 ///  * QR-1: a line priced per traveller that covers more travellers
