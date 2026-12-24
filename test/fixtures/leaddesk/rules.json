@@ -1,0 +1,269 @@
+[
+ {
+  "doc": {},
+  "reads": {
+   "on": false,
+   "since": null,
+   "rules": [],
+   "known": true,
+   "hours": {
+    "days": [
+     1,
+     2,
+     3,
+     4,
+     5,
+     6
+    ],
+    "from": 600,
+    "to": 1140,
+    "closed": []
+   },
+   "first": {
+    "on": false,
+    "minutes": 30,
+    "since": null
+   },
+   "tell": {
+    "on": false,
+    "minutes": 60,
+    "since": null,
+    "who": []
+   },
+   "pass": {
+    "on": false,
+    "minutes": 120,
+    "since": null,
+    "to": "next"
+   },
+   "waiting": {
+    "on": false,
+    "minutes": 20,
+    "since": null
+   }
+  }
+ },
+ {
+  "doc": null,
+  "reads": {
+   "on": false,
+   "since": null,
+   "rules": [],
+   "known": true,
+   "hours": {
+    "days": [
+     1,
+     2,
+     3,
+     4,
+     5,
+     6
+    ],
+    "from": 600,
+    "to": 1140,
+    "closed": []
+   },
+   "first": {
+    "on": false,
+    "minutes": 30,
+    "since": null
+   },
+   "tell": {
+    "on": false,
+    "minutes": 60,
+    "since": null,
+    "who": []
+   },
+   "pass": {
+    "on": false,
+    "minutes": 120,
+    "since": null,
+    "to": "next"
+   },
+   "waiting": {
+    "on": false,
+    "minutes": 20,
+    "since": null
+   }
+  }
+ },
+ {
+  "doc": {
+   "on": "yes",
+   "first": 7
+  },
+  "reads": {
+   "on": false,
+   "since": null,
+   "rules": [],
+   "known": true,
+   "hours": {
+    "days": [
+     1,
+     2,
+     3,
+     4,
+     5,
+     6
+    ],
+    "from": 600,
+    "to": 1140,
+    "closed": []
+   },
+   "first": {
+    "on": false,
+    "minutes": 30,
+    "since": null
+   },
+   "tell": {
+    "on": false,
+    "minutes": 60,
+    "since": null,
+    "who": []
+   },
+   "pass": {
+    "on": false,
+    "minutes": 120,
+    "since": null,
+    "to": "next"
+   },
+   "waiting": {
+    "on": false,
+    "minutes": 20,
+    "since": null
+   }
+  }
+ },
+ {
+  "doc": {
+   "on": true,
+   "rules": [
+    {
+     "services": [
+      "hotels"
+     ],
+     "people": [
+      "A@x.test ",
+      "a@x.test"
+     ],
+     "how": "odd"
+    },
+    {
+     "services": [
+      "hotels",
+      "visas",
+      "cars"
+     ],
+     "people": []
+    },
+    {
+     "services": [
+      "*"
+     ],
+     "people": [
+      "b@x.test"
+     ],
+     "how": "fewest"
+    }
+   ],
+   "hours": {
+    "days": [
+     1,
+     9,
+     5
+    ],
+    "from": "9:00",
+    "to": "18:30",
+    "closed": [
+     "2027-03-20"
+    ]
+   },
+   "first": {
+    "on": true,
+    "minutes": 45
+   },
+   "tell": {
+    "on": true,
+    "minutes": 20,
+    "who": [
+     "C@x.test"
+    ]
+   },
+   "pass": {
+    "on": true,
+    "minutes": 3,
+    "to": "available"
+   },
+   "waiting": {
+    "on": true
+   }
+  },
+  "reads": {
+   "on": true,
+   "since": null,
+   "rules": [
+    {
+     "services": [
+      "hotels"
+     ],
+     "how": "turn",
+     "people": [
+      "a@x.test"
+     ]
+    },
+    {
+     "services": [
+      "visas"
+     ],
+     "how": "turn",
+     "people": []
+    },
+    {
+     "services": [
+      "*"
+     ],
+     "how": "fewest",
+     "people": [
+      "b@x.test"
+     ]
+    }
+   ],
+   "known": true,
+   "hours": {
+    "days": [
+     1,
+     5
+    ],
+    "from": 600,
+    "to": 1110,
+    "closed": [
+     "2027-03-20"
+    ]
+   },
+   "first": {
+    "on": true,
+    "minutes": 45,
+    "since": null
+   },
+   "tell": {
+    "on": true,
+    "minutes": 45,
+    "since": null,
+    "who": [
+     "c@x.test"
+    ]
+   },
+   "pass": {
+    "on": true,
+    "minutes": 120,
+    "since": null,
+    "to": "available"
+   },
+   "waiting": {
+    "on": true,
+    "minutes": 20,
+    "since": null
+   }
+  }
+ }
+]

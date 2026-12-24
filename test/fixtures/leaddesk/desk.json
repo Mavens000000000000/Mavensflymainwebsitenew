@@ -1,0 +1,239 @@
+{
+ "ok": true,
+ "at": "2026-12-28T06:00:00.000Z",
+ "mayChange": true,
+ "rules": {
+  "on": true,
+  "since": "2026-12-24T07:00:00.000Z",
+  "known": true,
+  "rules": [
+   {
+    "services": [
+     "hotels"
+    ],
+    "how": "turn",
+    "people": [
+     "ayesha"
+    ]
+   }
+  ],
+  "hours": {
+   "days": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6
+   ],
+   "from": "10:00",
+   "to": "19:00",
+   "closed": []
+  },
+  "first": {
+   "on": true,
+   "minutes": 30
+  },
+  "tell": {
+   "on": true,
+   "minutes": 60,
+   "who": []
+  },
+  "pass": {
+   "on": true,
+   "minutes": 120,
+   "to": "next"
+  },
+  "waiting": {
+   "on": true,
+   "minutes": 20
+  },
+  "updatedAt": "",
+  "updatedBy": "",
+  "open": true,
+  "opensAt": "2026-12-28T06:00:00.000Z"
+ },
+ "people": [
+  {
+   "email": "ayesha",
+   "name": "Ayesha Khan",
+   "department": "sales",
+   "manager": false,
+   "enabled": true,
+   "works": {
+    "inquiries": true,
+    "bookings": true
+   },
+   "services": [
+    "hotels"
+   ],
+   "away": null,
+   "open": 1,
+   "notCalled": 1,
+   "notCalledSince": "2026-12-28T05:00:00.000Z",
+   "followUpsToday": 0,
+   "followUpsLate": 0,
+   "givenToday": 0,
+   "month": null
+  },
+  {
+   "email": "hamza",
+   "name": "Hamza Ali",
+   "department": "accounts",
+   "manager": false,
+   "enabled": true,
+   "works": {
+    "inquiries": false,
+    "bookings": false
+   },
+   "services": [],
+   "away": null,
+   "open": 1,
+   "notCalled": 0,
+   "notCalledSince": "",
+   "followUpsToday": 0,
+   "followUpsLate": 0,
+   "givenToday": 0,
+   "month": null
+  },
+  {
+   "email": "zubair",
+   "name": "Zubair Shah",
+   "department": "sales",
+   "manager": false,
+   "enabled": false,
+   "works": {
+    "inquiries": false,
+    "bookings": false
+   },
+   "services": [],
+   "away": null,
+   "open": 2,
+   "notCalled": 0,
+   "notCalledSince": "",
+   "followUpsToday": 0,
+   "followUpsLate": 1,
+   "givenToday": 0,
+   "month": null
+  },
+  {
+   "email": "nadia",
+   "name": "Nadia Noor",
+   "department": "visas",
+   "manager": false,
+   "enabled": true,
+   "works": {
+    "inquiries": true,
+    "bookings": true
+   },
+   "services": [],
+   "away": {
+    "from": "2026-12-28T05:29:00.000Z",
+    "until": "2026-12-30T05:00:00.000Z",
+    "by": "nadia"
+   },
+   "open": 3,
+   "notCalled": 1,
+   "notCalledSince": "2026-12-28T05:00:00.000Z",
+   "followUpsToday": 0,
+   "followUpsLate": 0,
+   "givenToday": 0,
+   "month": null
+  }
+ ],
+ "cannot": [
+  {
+   "name": "Hamza Ali",
+   "department": "accounts"
+  },
+  {
+   "name": "Rida",
+   "department": "hr"
+  }
+ ],
+ "waiting": [
+  {
+   "kind": "late",
+   "n": 1,
+   "leads": [
+    "inquiries/a1"
+   ],
+   "who": "ayesha",
+   "service": "hotels",
+   "since": "2026-12-28T05:00:00.000Z",
+   "passAt": "2026-12-28T07:00:00.000Z"
+  },
+  {
+   "kind": "off",
+   "n": 2,
+   "leads": [
+    "inquiries/z1",
+    "inquiries/z2"
+   ],
+   "who": "zubair",
+   "late": 1
+  },
+  {
+   "kind": "department",
+   "n": 1,
+   "leads": [
+    "inquiries/h1"
+   ],
+   "who": "hamza",
+   "department": "accounts"
+  },
+  {
+   "kind": "noList",
+   "n": 1,
+   "leads": [
+    "inquiries/f2"
+   ],
+   "service": "visas",
+   "since": "2026-12-28T04:50:00.000Z"
+  },
+  {
+   "kind": "free",
+   "n": 1,
+   "leads": [
+    "inquiries/f1"
+   ],
+   "since": "2026-12-28T04:50:00.000Z"
+  },
+  {
+   "kind": "away",
+   "n": 3,
+   "leads": [
+    "inquiries/n1",
+    "inquiries/n2",
+    "inquiries/n3"
+   ],
+   "cannotWait": [
+    "inquiries/n1",
+    "inquiries/n3"
+   ],
+   "who": "nadia",
+   "until": "2026-12-30T05:00:00.000Z"
+  },
+  {
+   "kind": "imported",
+   "n": 1,
+   "leads": [
+    "inquiries/f4"
+   ],
+   "name": "Umrah autumn",
+   "at": "2026-12-28T05:04:00.000Z"
+  }
+ ],
+ "next": {
+  "hotels": {
+   "to": "ayesha",
+   "how": "only"
+  }
+ },
+ "free": {
+  "now": 2,
+  "imported": 1,
+  "noNumber": 1,
+  "before": 1
+ }
+}
