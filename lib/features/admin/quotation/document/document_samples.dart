@@ -452,6 +452,7 @@ const _voucherSections = [
 VoucherDocument samplePremiumVoucher(
         {DocumentLanguage language = DocumentLanguage.english}) =>
     VoucherDocument.issue(
+      isSample: true,
       theme: DocumentTheme.premium,
       language: language,
       company: _company,
@@ -472,6 +473,7 @@ VoucherDocument samplePremiumVoucher(
 VoucherDocument sampleSimpleVoucher(
         {DocumentLanguage language = DocumentLanguage.english}) =>
     VoucherDocument.issue(
+      isSample: true,
       theme: DocumentTheme.simple,
       language: language,
       company: _company,

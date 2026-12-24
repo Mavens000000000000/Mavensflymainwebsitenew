@@ -1395,7 +1395,6 @@ Future<Uint8List> renderSavedVoucherPdf(
       visas: draft.visas,
       transport: draft.transport,
       services: draft.services,
-      roe: draft.roe,
     ),
   ));
 }

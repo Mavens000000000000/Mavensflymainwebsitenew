@@ -487,12 +487,14 @@ pw.Widget serviceTable(
 
 /// The pieces of [serviceTable], for a list that may be longer than a page:
 /// given to the page one by one, the table goes over it row by row. Inside a
-/// column it cannot: a column is only broken between its children.
+/// column it cannot: a column is only broken between its children. With
+/// [headOnEveryPage] the names of the columns stand over it on every page.
 List<pw.Widget> serviceTableParts(
   DocumentSection section,
   DocStrings l, {
   bool priceFree = false,
   bool dense = false,
+  bool headOnEveryPage = false,
   String amountHeader = 'AMOUNT',
 }) {
   final headSize = dense ? 7.5 : 8.0;
@@ -620,6 +622,7 @@ List<pw.Widget> serviceTableParts(
   }
   rows.add(
     pw.TableRow(
+      repeat: headOnEveryPage,
       decoration: const pw.BoxDecoration(color: DocPdfColors.paper),
       children: maybeFlip(headerCells),
     ),
