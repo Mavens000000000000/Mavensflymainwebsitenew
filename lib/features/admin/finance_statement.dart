@@ -23,7 +23,6 @@ import '../../data/document_email.dart';
 import '../../data/finance_providers.dart';
 import '../../data/invoice_costs.dart'
     show
-        costLineIndexesOf,
         costReversalRef,
         costStatementDetails,
         isReversedCostPair,
@@ -31,6 +30,7 @@ import '../../data/invoice_costs.dart'
         passengerNamesOnLine,
         staffCostDetails,
         statementServiceOf;
+import '../../data/cost_places.dart' show costLinesOf;
 import '../../data/fx_api.dart';
 import '../../data/import_dedupe.dart';
 import '../../data/invoice_payment.dart'
@@ -2873,8 +2873,7 @@ String costPassengerNames(FinTxn t, Iterable<InvoiceDoc> invoices) {
   final invoice = linkedInvoiceOf(t, invoices);
   if (invoice == null) return '';
   final names = <String>[];
-  for (final i in costLineIndexesOf(t.description)) {
-    if (i >= invoice.items.length) continue;
+  for (final i in costLinesOf(t, invoice)) {
     for (final n in passengerNamesOnLine(invoice.items[i])) {
       if (!names.contains(n)) names.add(n);
     }

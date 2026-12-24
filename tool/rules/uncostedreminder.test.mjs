@@ -4,11 +4,14 @@ import { readFileSync } from 'node:fs';
 import { memDb } from './mem-db.mjs';
 const require = createRequire(import.meta.url);
 const ur = require('../../functions/uncosted-reminder.js');
+const { costPlaces } = require('../../functions/cost-places.js');
 let pass = 0, fail = 0;
 const check = (name, cond, extra = '') => { if (cond) { pass++; console.log(`  ok    ${name}`); } else { fail++; console.log(`  FAIL  ${name} ${extra}`); } };
 
 const inv = (number, items, extra = {}) => ({ number, kind: 'invoice', customerName: `Cust ${number}`, status: 'unpaid', createdAt: '2026-12-01T05:00:00.000Z', items, ...extra });
-const bill = (number, line, extra = {}) => ({ voucher: 'bill', refNo: `${number}-COST-${line}`, description: `${number} — Line ${line}: Hotel`, amountPkr: 100, ...extra });
+// A bill says the number and the title its line had that day.
+const bill = (number, line, extra = {}) => ({ voucher: 'bill', refNo: `${number}-COST-${line}`,
+  description: `${number} — Line ${line}: ${number === 'A' && line === 2 ? 'Visa' : 'Hotel'}`, amountPkr: 100, ...extra });
 const invoices = [
   inv('A', [{ title: 'Hotel', qty: 2, unitPkr: 50000 }, { title: 'Visa', unitPkr: 30000 }]),
   inv('B', [{ title: 'Ticket', qty: 1, unitPkr: 90000 }], { createdAt: '2026-11-20T05:00:00.000Z' }),
@@ -32,7 +35,9 @@ check('a voided cost bill costs nothing', of('B').missingSalePkr === 90000);
 check('a fully costed invoice is not listed', !of('C'));
 check('cancelled invoices, receipts and empty invoices are not sales to cost', !of('D') && !of('E') && !of('F'));
 check('a reversed cost bill no longer stands', of('G').missingSalePkr === 10000);
-check('the line number is read as the console reads it', ur.lineIndexOf('X — Line 3: Hotel') === 2 && ur.lineIndexOf('no line') === null && ur.lineIndexOf('X — Line 0: y') === null);
+// Which line a cost is for is one rule (cost-places.js, its table in costplaces.test.mjs).
+const on = (description) => costPlaces(['Visa', 'Tour', 'Hotel'], '', [{ t: { refNo: 'X-COST-1', description }, stands: true }]).get('X-COST-1').join();
+check('the line number is read as the console reads it', on('X — Line 3: a title of that day') === '2' && on('no line') === '' && on('X — Line 0: y') === '');
 
 const text = ur.reminderText(rows, '2026-12-12');
 check('the words: how many, how much, the oldest first', text.title === '3 sales with no vendor cost entered'
@@ -60,6 +65,18 @@ check('the next day has its own', r.sent === true && (await db.collection('notif
 for (const number of ['A', 'B', 'G']) for (const line of [1, 2]) await db.doc(`finTxns/c${number}${line}`).set(bill(number, line, { refNo: `${number}-COST-${line}-b` }));
 r = await ur.runUncostedReminder(db, at('2026-12-14T05:00:00Z'));
 check('with every sale costed there is no reminder', r.sent === false && (await db.collection('notifications').get()).docs.length === 2);
+// A cost can be a vendor bill of its own, linked to the service on the booking: the console counts it (linkedInvoiceLinesProvider).
+for (const [number, items] of [['H', [{ title: 'Hotel', unitPkr: 80000 }]], ['J', [{ title: 'Hotel', unitPkr: 60000 }, { title: 'Visa', unitPkr: 20000 }]]]) {
+  await db.doc(`invoices/${number}`).set(inv(number, items));
+  await db.doc(`confirmedBookings/BK-${number}`).set({ number: `BK-${number}`, invoiceNumber: number, components: number === 'H'
+    ? [{ id: 'c0', kind: 'hotel', status: 'cancelled' }, { id: 'c1', kind: 'hotel' }] : [{ id: 'inv1', kind: 'hotel' }, { id: 'inv2', kind: 'visa' }] });
+  await db.doc(`bookingCosts/BK-${number}`).set({ components: {}, links: { [number === 'H' ? 'c1' : 'inv2']: { txnId: 'vb1', refNo: 'VB-1', vendorId: 'V1', amountPkr: 70000 } } });
+}
+invoices.push({}, {});
+r = await ur.runUncostedReminder(db, at('2026-12-15T05:00:00Z'));
+const linked = (await db.doc('notifications/uncosted_2026-12-15').get()).data() || {};
+check('a service costed by a vendor bill linked on its booking is no missing cost', r.count === 1 && String(linked.title).startsWith('1 sale ')
+  && String(linked.body).includes('Rs 60,000') && String(linked.body).includes('J Cust J'), JSON.stringify([r, linked]));
 check('the reminder writes nothing else', (await db.collection('invoices').get()).docs.length === invoices.length);
 const index = readFileSync(new URL('../../server/index.js', import.meta.url), 'utf8');
 check('the server runs it on a timer', /runUncostedReminder\(db\)/.test(index) && /setInterval\(remindUncosted/.test(index));

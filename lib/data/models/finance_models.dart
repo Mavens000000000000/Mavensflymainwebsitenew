@@ -487,7 +487,10 @@ class FinTxn {
 
   /// Who voided the line (the signed-in address) and when. Read-only, as
   /// [voidReason]: the void transaction writes them, an un-void removes
-  /// them, [toMap] never carries them.
+  /// them, [toMap] never carries them. A bill whose cost was changed in
+  /// the Posting Center was voided at the moment the new one was written,
+  /// which is how the new one is known to have taken its place
+  /// (cost_places.dart).
   final String voidedBy;
   final DateTime? voidedAt;
 

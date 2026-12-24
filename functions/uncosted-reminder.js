@@ -5,48 +5,60 @@
  * ("Services with no vendor cost").
  *
  * The list itself is worked out exactly as the console does
- * (uncostedInvoices in lib/features/admin/uncosted_report.dart): a
- * live invoice line is costed when a standing cost bill names it.
+ * (uncostedInvoices in lib/features/admin/uncosted_report.dart): which
+ * line a standing cost is for is one rule, cost-places.js.
  * Nothing is written but the one notification, and the day's document
  * id makes it once a day however often this runs.
  */
+const { costsByInvoice, invoiceCosts } = require("./cost-places.js");
+
 const PK_OFFSET_MS = 5 * 3600 * 1000;
 /** Not before 09:00 in Pakistan. */
 const REMIND_FROM_HOUR = 9;
 
-const lineIndexOf = (description) => {
-  const m = / — Line (\d+): /.exec(String(description || ""));
-  const n = m ? parseInt(m[1], 10) : NaN;
-  return Number.isInteger(n) && n >= 1 ? n - 1 : null;
-};
-
-/** Live invoices with at least one line no standing cost bill names. */
-function uncostedInvoices(invoices, txns) {
-  const reversed = new Set(txns
-    .filter((t) => t.voucher === "journal" && t.voided !== true &&
-      String(t.refNo || "").endsWith("-REV"))
-    .map((t) => String(t.refNo)));
-  const costed = new Map();
-  for (const t of txns) {
-    if (t.voucher !== "bill" || t.voided === true) continue;
-    const ref = String(t.refNo || "");
-    const at = ref.lastIndexOf("-COST-");
-    if (at <= 0 || reversed.has(`${ref}-REV`)) continue;
-    const i = lineIndexOf(t.description);
-    if (i === null) continue;
-    const number = ref.slice(0, at);
-    if (!costed.has(number)) costed.set(number, new Set());
-    costed.get(number).add(i);
+/**
+ * Invoice number to the lines (from 0) whose cost is a vendor bill linked
+ * to the service on the booking: costed, though no bill names the invoice.
+ * The console's linkedInvoiceLinesProvider. [costs] are the documents of
+ * bookingCosts by booking number.
+ */
+function linkedLines(bookings, costs) {
+  const out = new Map();
+  for (const b of bookings) {
+    const links = (costs.get(String(b.number || "")) || {}).links || {};
+    const number = String(b.invoiceNumber || "");
+    if (!number) continue;
+    (Array.isArray(b.components) ? b.components : [])
+      .filter((c) => c && c.status !== "cancelled").forEach((c, i) => {
+        if (!links[String(c.id)]) return;
+        const line = /^inv(\d+)$/.exec(String(c.id));
+        if (!out.has(number)) out.set(number, new Set());
+        out.get(number).add(line ? Number(line[1]) - 1 : i);
+      });
   }
+  return out;
+}
+
+/**
+ * Live invoices with at least one line no standing cost is for, nor one of
+ * [linked] (linkedLines). One whose only costs are of the whole invoice is
+ * not among them: something is entered for it, and the console shows it
+ * under a heading of its own.
+ */
+function uncostedInvoices(invoices, txns, linked = new Map()) {
+  const costs = costsByInvoice(txns);
   const out = [];
   for (const d of invoices) {
     const items = Array.isArray(d.items) ? d.items : [];
     if ((d.kind || "invoice") !== "invoice" || d.status === "cancelled" ||
         !items.length) continue;
     const number = String(d.number || d.id || "");
-    const done = costed.get(number) || new Set();
-    const missing = items.filter((_, i) => !done.has(i));
-    if (!missing.length) continue;
+    const { noCost, whole } = invoiceCosts(d, costs.get(number));
+    const missing = noCost
+      .filter((i) => !(linked.get(number) || new Set()).has(i))
+      .map((i) => items[i]);
+    if (!missing.length ||
+        (whole.length && missing.length === items.length)) continue;
     out.push({ number, customer: String(d.customerName || ""),
       createdAt: String(d.createdAt || ""), lines: missing.length,
       missingSalePkr: missing.reduce((s, i) =>
@@ -90,11 +102,16 @@ async function runUncostedReminder(db, { now = new Date() } = {}) {
   const today = pk.toISOString().slice(0, 10);
   const ref = db.collection("notifications").doc(`uncosted_${today}`);
   if ((await ref.get()).exists) return { sent: false, count: 0 };
-  const [inv, tx] = await Promise.all([
-    db.collection("invoices").get(), db.collection("finTxns").get()]);
+  const [inv, tx, bookings, costs] = await Promise.all([
+    db.collection("invoices").get(), db.collection("finTxns").get(),
+    db.collection("confirmedBookings").get(),
+    db.collection("bookingCosts").get()]);
   const rows = uncostedInvoices(
     inv.docs.map((d) => ({ id: d.id, ...(d.data() || {}) })),
-    tx.docs.map((d) => d.data() || {}));
+    tx.docs.map((d) => d.data() || {}),
+    linkedLines(
+      bookings.docs.map((d) => ({ number: d.id, ...(d.data() || {}) })),
+      new Map(costs.docs.map((d) => [d.id, d.data() || {}]))));
   const text = reminderText(rows, today);
   if (!text) return { sent: false, count: 0 };
   await ref.set({ ...text, type: "general", dept: "accounts", toEmail: "",
@@ -103,5 +120,4 @@ async function runUncostedReminder(db, { now = new Date() } = {}) {
   return { sent: true, count: rows.length };
 }
 
-module.exports = { uncostedInvoices, reminderText, runUncostedReminder,
-  lineIndexOf };
+module.exports = { uncostedInvoices, reminderText, runUncostedReminder };

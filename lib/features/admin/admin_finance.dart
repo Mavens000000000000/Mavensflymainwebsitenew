@@ -29,7 +29,6 @@ import '../../data/invoice_costs.dart'
     show
         costEntryWords,
         costLineIndexOf,
-        costLineIndexesOf,
         enteredCostWorking,
         kCostServices,
         linkedInvoiceOf,
@@ -38,6 +37,7 @@ import '../../data/invoice_costs.dart'
         saysOurPrice,
         staffCostDetails,
         withoutOurRate;
+import '../../data/cost_places.dart' show costLinesOf;
 import '../../data/cost_steps.dart' show costBillRef;
 import '../../data/doc_numbers.dart';
 import '../../data/document_vault.dart';
@@ -8154,6 +8154,10 @@ List<String> voucherDetailLines(FinTxn txn, List<InvoiceDoc> docs,
     }
   }
   final costWords = reversedBill?.description.trim() ?? '';
+  // The lines of the invoice this vendor's cost is for.
+  final costLines = invoice == null
+      ? const <int>[]
+      : costLinesOf(txn, invoice, txns);
   final lineIndex = costLineIndexOf(
       txn.description.isNotEmpty && costLineIndexOf(txn.description) != null
           ? txn.description
@@ -8192,12 +8196,7 @@ List<String> voucherDetailLines(FinTxn txn, List<InvoiceDoc> docs,
       // 555" on a line made from a quotation).
       if (txn.voucher == VoucherType.bill ||
           txn.refNo.contains('-COST-')) ...[
-        for (final i in costLineIndexesOf(
-            txn.description.isNotEmpty &&
-                    costLineIndexOf(txn.description) != null
-                ? txn.description
-                : costWords))
-          if (i < invoice.items.length) ...[
+        for (final i in costLines) ...[
             '${invoice.items[i].qty > 1 && !isLegacyPerPersonTransport(invoice.items[i]) ? '${invoice.items[i].qty} × ' : ''}'
                 '${withoutOurRate(invoice.items[i].title)}',
             for (final row in invoice.items[i].detailRows)
@@ -8228,23 +8227,15 @@ List<String> voucherDetailLines(FinTxn txn, List<InvoiceDoc> docs,
           final working = enteredCostWorking(entry);
           if (working.isNotEmpty) return 'Calculation: $working';
         }
-        final indexes = costLineIndexesOf(
-            txn.description.isNotEmpty &&
-                    costLineIndexOf(txn.description) != null
-                ? txn.description
-                : costWords);
-        final units = indexes
-            .where((i) => i < inv.items.length)
-            .fold<int>(
-                0, (a, i) => a + costUnitsOnInvoiceLine(inv.items[i]));
+        final units = costLines.fold<int>(
+            0, (a, i) => a + costUnitsOnInvoiceLine(inv.items[i]));
         if (units < 1) {
           return 'Calculation: PKR '
               '${MoneyFormat().format(txn.amountPkr)}';
         }
         final foreign = txn.currency != 'PKR' && txn.amountFx > 0;
-        final perVehicle = indexes
-            .where((i) => i < inv.items.length)
-            .every((i) => isTransportLine(inv.items[i]));
+        final perVehicle =
+            costLines.every((i) => isTransportLine(inv.items[i]));
         final unitFx =
             money2((foreign ? txn.amountFx : txn.amountPkr) / units);
         return 'Calculation: '
@@ -8309,8 +8300,9 @@ String _plainName(String name) => name
     .toLowerCase()
     .replaceAll(RegExp(r'[^\p{L}\p{N}]', unicode: true), '');
 
-/// The bill of an invoice line: MF-INV-…-COST-2.
-final _costRef = RegExp(r'^(.+)-COST-\d+$');
+/// The bill of an invoice line: MF-INV-…-COST-2, or …-COST-E… once its cost
+/// was changed in the Posting Center.
+final _costRef = RegExp(r'^(.+)-COST-(?:\d+|E[0-9a-z]+)$');
 
 /// Opens Costs and vendors on an invoice that is not among the loaded
 /// ones, by the number that stands in the bill's reference.
