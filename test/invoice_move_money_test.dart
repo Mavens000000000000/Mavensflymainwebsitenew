@@ -1646,7 +1646,7 @@ void main() {
 
       // Applied again: the invoice is on Sample Agency Two now, not on the
       // account the copy was opened with, and the money is no longer what
-      // was answered about. Refused, the approval kept, nothing written.
+      // was answered about. Refused, not called applied, nothing written.
       final after = everything;
       sent.clear();
       await apply();
@@ -1739,7 +1739,7 @@ void main() {
     // T3a and T3b: a discount over the limit is asked for in the form; before
     // it is approved and applied, the invoice goes to another account (T3a)
     // or its price is corrected (T3b) at another desk. Apply is refused and
-    // puts neither the account nor the price back; the approval is kept.
+    // puts neither the account nor the price back, and is not called applied.
     for (final (what, meanwhile, refused)
         in <(String, Future<void> Function(), List<String>)>[
       (
@@ -1804,7 +1804,7 @@ void main() {
         expect(everything, before, reason: 'nothing was written');
         expect(doc('inv1').discountPkr, 0);
         expect(sentTo('approvals/applied'), isEmpty,
-            reason: 'the approval is kept');
+            reason: 'not called applied');
       });
     }
   });

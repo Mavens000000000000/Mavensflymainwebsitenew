@@ -867,11 +867,16 @@ class UnpostedCounters extends StatelessWidget {
       required this.summary,
       this.selected,
       this.onOpen,
-      this.compact = false});
+      this.compact = false,
+      this.vendors = true});
 
   /// Compact: the total, then only what needs attention. A row of
   /// zeros says nothing.
   final bool compact;
+
+  /// Whether rows without a vendor are counted: only for a login that may
+  /// enter one, with the posting.
+  final bool vendors;
   final PostingSummary summary;
   final String? selected;
   final void Function(String service)? onOpen;
@@ -898,7 +903,7 @@ class UnpostedCounters extends StatelessWidget {
         ('Agent missing', a.noAgent, cc.warning),
         ('Rate missing', a.noRate, cc.warning),
         ('Details incomplete', a.incomplete, cc.warning),
-        ('Vendor not entered', a.noVendor, cc.warning),
+        if (vendors) ('Vendor not entered', a.noVendor, cc.warning),
         ('Validation errors', a.invalid, cc.error),
         ('Posting failed', a.failed, cc.error),
       ];
@@ -942,7 +947,7 @@ class UnpostedCounters extends StatelessWidget {
             pill('Agent missing', a.noAgent, cc.warning),
             pill('Rate missing', a.noRate, cc.warning),
             pill('Details incomplete', a.incomplete, cc.warning),
-            pill('Vendor not entered', a.noVendor, cc.warning),
+            if (vendors) pill('Vendor not entered', a.noVendor, cc.warning),
             pill('Validation errors', a.invalid, cc.error),
             pill('Posting failed', a.failed, cc.error),
             pill('Posted', a.posted, cc.success),

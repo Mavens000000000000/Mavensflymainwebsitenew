@@ -352,23 +352,34 @@ Future<void> showOverdue(BuildContext context,
 /// what the window says about it: "Applied.", or the sentence the invoice
 /// form would show when the change landed and the ledger did not follow.
 ///
-/// The change is made FIRST and the approval marked as used after it. A
-/// refusal, in words or by the database, therefore keeps the approval: the
-/// books changed while it waited, and the person who asked opens the record
-/// again or asks afresh. It used to be marked as used before the change was
+/// The change is made FIRST and the approval marked as used after it, so a
+/// refusal never uses it up: it used to be marked before the change was
 /// tried, and a change refused in that very moment was gone, while the list
-/// called it applied. An approval is still never applied twice: marked as
-/// used it leaves the list, and the same approval pressed in two windows at
-/// once is refused by the change itself the second time (the invoice is
-/// cancelled already, the receipt was corrected in the meantime, the same
-/// invoice is saved once more). Once approved, a request is not rejected any
-/// more (functions/safeguards.js, decideApproval), so nothing is applied
-/// that the CEO took back.
+/// called it applied. Refused in words because the books changed while it
+/// waited, the approval is of no use any more: it is withdrawn, and the
+/// person who asked opens the record again or asks afresh. Refused by the
+/// database, or by something that passes, it is kept. An approval is still
+/// never applied twice: marked as used it leaves the list, and the same
+/// approval pressed in two windows at once is refused by the change itself
+/// the second time (the invoice is cancelled already, the receipt was
+/// corrected in the meantime, the same invoice is saved once more). Once
+/// approved, a request is not rejected any more (functions/safeguards.js,
+/// decideApproval), so nothing is applied that the CEO took back.
 Future<String> applyApproved(WidgetRef ref, Map<String, dynamic> a) async {
-  // Said after a refusal in words: the books moved while it waited, and the
-  // list goes on showing it as approved.
-  const askAfresh =
-      'Ask for a new approval; this one cannot be used any more.';
+  // Refused in words, with nothing written.
+  Future<Never> refuse(String why) async {
+    if (approvalStillGood(why)) {
+      throw StateError('$why The approval is kept.');
+    }
+    try {
+      await withdrawApproval('${a['id']}');
+    } catch (_) {
+      // It stays in the list, with Withdraw request beside it.
+    }
+    throw StateError('$why Ask for a new approval; this one cannot be used '
+        'any more.');
+  }
+
   final repo = ref.read(adminRepoProvider);
   final type = '${a['type']}';
   if (a['status'] != 'approved' || a['mine'] != true) {
@@ -406,7 +417,7 @@ Future<String> applyApproved(WidgetRef ref, Map<String, dynamic> a) async {
           ? await repo.moneyOnMovedInvoice(opened, asked)
           : await repo.moneyOnStoredInvoice(id, asked);
     } on StateError catch (e) {
-      throw StateError('${e.message} $askAfresh');
+      await refuse(e.message);
     }
     final appliedHeld = held['moneyAppliedPkr'] as num?;
     if (money == null ||
@@ -417,14 +428,13 @@ Future<String> applyApproved(WidgetRef ref, Map<String, dynamic> a) async {
         // for a receipt, with the total unchanged): the copy would show less
         // paid than the receipts that go with the invoice.
         money2(asked.paidPkr) < money.staysPkr(answer)) {
-      throw StateError('The money received on ${a['number']} changed since '
+      await refuse('The money received on ${a['number']} changed since '
           'this was sent for approval. Nothing was saved. Open the invoice '
-          'and save it again. $askAfresh');
+          'and save it again.');
     }
   }
   if (held['doc'] is! Map) {
-    throw StateError('This approval carries no record to apply. Ask for a '
-        'new one.');
+    await refuse('This approval carries no record to apply.');
   }
   final doc = InvoiceDoc.fromMap(
       '${held['docId']}', Map<String, dynamic>.from(held['doc'] as Map));
@@ -441,7 +451,7 @@ Future<String> applyApproved(WidgetRef ref, Map<String, dynamic> a) async {
           paidAt: DateTime.tryParse('${held['paidAt'] ?? ''}'),
           seen: receiptSeenFromMap(held['seen']));
     } on StateError catch (e) {
-      throw StateError('${e.message} $askAfresh');
+      await refuse(e.message);
     }
   }
   // The imported travellers held for a discounted invoice become its
@@ -502,8 +512,8 @@ Future<String> applyApproved(WidgetRef ref, Map<String, dynamic> a) async {
     }
   } on StateError catch (e) {
     // Refused in words: the books changed in that very moment. Nothing was
-    // written, and the approval stays in the list, of no use any more.
-    throw StateError('${e.message} $askAfresh');
+    // written.
+    await refuse(e.message);
   } catch (e) {
     // The database refused it, or did not answer. In plain words, never the
     // database's own text, and the approval is kept.
@@ -527,10 +537,22 @@ Future<String> applyApproved(WidgetRef ref, Map<String, dynamic> a) async {
 Future<void> showApprovals(BuildContext context) => showDialog<void>(
     context: context, builder: (_) => const _ApprovalsDialog());
 
+/// Whether an approval can still be applied later, after [refusal] said why
+/// it was not applied now: the database did not answer, the CEO can open the
+/// month again, or one thing has to be done first. After any other refusal
+/// the record has moved on without it, and it is of no use any more.
+bool approvalStillGood(String refusal) => const [
+      'Try again',
+      'reopen the month',
+      'cannot change yet',
+      'Un-void it',
+    ].any(refusal.contains);
+
 /// Whether [approval], as the server lists it for this login, still calls
 /// for something: an answer from it, or its own request that waits or was
-/// approved and is not applied yet. The server keeps what is applied or
-/// rejected in the list; the bell has said so.
+/// approved and is not applied yet. The server keeps what is applied,
+/// rejected or withdrawn in the list; the bell has said so, or the person
+/// did it himself.
 bool approvalWaits(Map<String, dynamic> approval) =>
     approval['canDecide'] == true ||
     (approval['mine'] == true &&
@@ -583,6 +605,20 @@ class _ApprovalsDialogState extends ConsumerState<_ApprovalsDialog> {
     }
   }
 
+  /// Approved, and it will not be applied: the customer went elsewhere, say.
+  /// Asked first, because the approval is gone after it.
+  Future<void> _withdraw(Map<String, dynamic> a) async {
+    final sure = await confirmDialog(context,
+        title: 'Withdraw this request?',
+        message: '${a['summary']} was approved. Withdrawn, it cannot be '
+            'applied any more. Ask again if you still need it.',
+        confirmLabel: 'Withdraw request');
+    if (sure && mounted) {
+      await _do(() => withdrawApproval('${a['id']}'),
+          'Withdrawn. Nothing was changed.');
+    }
+  }
+
   @override
   Widget build(BuildContext context) => _Loaded<List<Map<String, dynamic>>>(
         title: 'Approvals',
@@ -608,7 +644,10 @@ class _ApprovalsDialogState extends ConsumerState<_ApprovalsDialog> {
                             '${a['decidedBy'] == null ? '' : ' · decided by ${a['decidedBy']}'}'
                             '${'${a['decisionNote'] ?? ''}'.isEmpty ? '' : ' · ${a['decisionNote']}'}',
                             style: AppType.bodySmall(color: cc.textSecondary)),
-                        Row(children: [
+                        Wrap(
+                            spacing: AppSpace.sm,
+                            runSpacing: AppSpace.sm,
+                            children: [
                           if (a['canDecide'] == true) ...[
                             FilledButton(
                                 key: ValueKey('approve-${a['id']}'),
@@ -620,7 +659,6 @@ class _ApprovalsDialogState extends ConsumerState<_ApprovalsDialog> {
                                         'Approved. The person who asked can '
                                             'now apply it.'),
                                 child: const Text('Approve')),
-                            const SizedBox(width: AppSpace.sm),
                             OutlinedButton(
                                 key: ValueKey('reject-${a['id']}'),
                                 onPressed: _busy
@@ -631,7 +669,8 @@ class _ApprovalsDialogState extends ConsumerState<_ApprovalsDialog> {
                                         'Rejected.'),
                                 child: const Text('Reject')),
                           ],
-                          if (a['mine'] == true && a['status'] == 'approved')
+                          if (a['mine'] == true &&
+                              a['status'] == 'approved') ...[
                             FilledButton(
                                 key: ValueKey('apply-${a['id']}'),
                                 onPressed: _busy
@@ -640,6 +679,11 @@ class _ApprovalsDialogState extends ConsumerState<_ApprovalsDialog> {
                                         () => applyApproved(ref, a),
                                         'Applied.'),
                                 child: const Text('Apply the change')),
+                            OutlinedButton(
+                                key: ValueKey('withdraw-${a['id']}'),
+                                onPressed: _busy ? null : () => _withdraw(a),
+                                child: const Text('Withdraw request')),
+                          ],
                         ]),
                       ]),
                 ),

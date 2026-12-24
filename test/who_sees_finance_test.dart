@@ -17,6 +17,8 @@ import 'package:mavensfly/data/safeguards_api.dart';
 import 'package:mavensfly/data/service_posting.dart';
 import 'package:mavensfly/features/admin/portal/department_portal.dart';
 import 'package:mavensfly/features/admin/safeguards.dart';
+import 'package:mavensfly/features/admin/widgets/console_components.dart'
+    show StatusChip;
 import 'package:mavensfly/features/admin/widgets/search_picker.dart';
 
 import 'support/console_as.dart';
@@ -68,6 +70,7 @@ Map<String, dynamic> _request(
   String status, {
   bool mine = true,
   bool canDecide = false,
+  Map<String, dynamic>? payload,
 }) => {
   'id': 'ap1',
   'type': 'discount',
@@ -78,6 +81,7 @@ Map<String, dynamic> _request(
   'canDecide': canDecide,
   'requestedByName': 'Sara Khan',
   'at': '2026-12-22T09:00:00.000Z',
+  'payload': ?payload,
 };
 
 /// A hand-in window's answer: Rs 150,000 still open on the invoice.
@@ -105,6 +109,23 @@ PostingRow _sheetRow({String agentId = ''}) => PostingRow.fromJson({
   'agentName': agentId.isEmpty ? '' : 'Al Noor Travels',
   'errors': const <Object>[],
 });
+
+/// The same sheet with the counters of its one row that is not posted.
+class _CountedSheets extends SheetServer {
+  _CountedSheets({super.rows});
+  @override
+  Future<PostingSummary> summary() async => const PostingSummary(
+    all: PostingCount(
+      total: 2,
+      posted: 1,
+      unposted: 1,
+      noAgent: 1,
+      noVendor: 1,
+    ),
+    services: {},
+    labels: {},
+  );
+}
 
 void main() {
   late MemStore store;
@@ -249,6 +270,7 @@ void main() {
       ),
       ('its own request is applied', [_request('applied')], false),
       ('its own request was rejected', [_request('rejected')], false),
+      ('it withdrew its own request', [_request('withdrawn')], false),
     ]) {
       testWidgets('$what: the button ${stands ? 'stands' : 'is not there'}', (
         t,
@@ -295,6 +317,131 @@ void main() {
           await t.tap(find.text('Close'));
           await settle(t);
           expect(k('invoices-approvals'), findsNothing);
+        },
+      );
+    });
+
+    // Approved and never applied, a request kept the button above his list
+    // for ever, with nothing to do behind it. Two ways end it.
+    List<Map<String, dynamic>> withdrawnOf(FakeServer server) => [
+      for (final (path, body) in server.sent)
+        if (path.endsWith('/admin/approvals/decide')) body,
+    ];
+
+    for (final (where, size) in [
+      ('laptop', laptopScreen),
+      ('phone', phoneScreen),
+    ]) {
+      testWidgets('approved, and the customer went elsewhere: he withdraws it '
+          'and the button goes, $where', (t) async {
+        await console(
+          t,
+          salesLogin,
+          size: size,
+          approvals: [_request('approved')],
+          (server) async {
+            await openSection(t, _page);
+            await t.ensureVisible(k('invoices-approvals'));
+            await t.tap(k('invoices-approvals'));
+            await settle(t);
+            // Asked first: the approval is gone after it.
+            await t.tap(k('withdraw-ap1'));
+            await settle(t);
+            await t.tap(find.text('Cancel'));
+            await settle(t);
+            expect(withdrawnOf(server), isEmpty);
+            expect(k('apply-ap1'), findsOneWidget);
+
+            await t.tap(k('withdraw-ap1'));
+            await settle(t);
+            server.answers['/admin/approvals']!['approvals'] = [
+              _request('withdrawn'),
+            ];
+            await t.tap(find.widgetWithText(FilledButton, 'Withdraw request'));
+            await settle(t);
+            expect(withdrawnOf(server), [
+              {'id': 'ap1', 'withdraw': true},
+            ]);
+            expect(find.textContaining('WITHDRAWN'), findsOneWidget);
+            expect(k('apply-ap1'), findsNothing);
+            expect(k('withdraw-ap1'), findsNothing);
+            await t.tap(find.text('Close'));
+            await settle(t);
+            expect(k('invoices-approvals'), findsNothing);
+            expect(t.takeException(), isNull);
+          },
+        );
+      });
+    }
+
+    testWidgets('an approval that cannot be used any more goes by itself', (
+      t,
+    ) async {
+      Map<String, dynamic> invoice(num paidPkr, num discountPkr) => {
+        'number': 'MF-INV-20261222-0001',
+        'kind': 'invoice',
+        'partyType': 'b2b',
+        'agentId': 'AG7',
+        'customerName': 'Al Noor Travels',
+        'dept': 'sales',
+        'items': [
+          {'title': 'Umrah package x 40', 'qty': 1, 'unitPkr': 9000000},
+        ],
+        'discountPkr': discountPkr,
+        'paidPkr': paidPkr,
+        'status': 'partial',
+        'createdBy': 'sara@example.test',
+      };
+      // Asked for with Rs 100,000 paid; Accounts received Rs 50,000 since.
+      store.docs['invoices/inv1'] = invoice(150000, 0);
+      addTearDown(() => store.docs.remove('invoices/inv1'));
+      await console(
+        t,
+        salesLogin,
+        approvals: [
+          _request(
+            'approved',
+            payload: {
+              'docId': 'inv1',
+              'existingId': 'inv1',
+              'paidWhenOpened': 100000,
+              'doc': invoice(100000, 1200000),
+            },
+          ),
+        ],
+        (server) async {
+          await openSection(t, _page);
+          await t.tap(k('invoices-approvals'));
+          await settle(t);
+          server.onSent = (path) {
+            if (path.endsWith('/admin/approvals/decide')) {
+              server.answers['/admin/approvals']!['approvals'] = [
+                _request('withdrawn'),
+              ];
+            }
+          };
+          await t.tap(k('apply-ap1'));
+          await settle(t);
+          expect(
+            find.textContaining(
+              'was Rs 100,000 when it was asked for and is Rs 150,000 now',
+            ),
+            findsOneWidget,
+          );
+          expect(
+            find.textContaining('this one cannot be used any more.'),
+            findsOneWidget,
+          );
+          expect(withdrawnOf(server), [
+            {'id': 'ap1', 'withdraw': true},
+          ]);
+          await t.tap(find.text('OK'));
+          await settle(t);
+          expect(k('apply-ap1'), findsNothing);
+          await t.tap(find.text('Close'));
+          await settle(t);
+          expect(k('invoices-approvals'), findsNothing);
+          expect(store.docs['invoices/inv1'], invoice(150000, 0));
         },
       );
     });
@@ -578,6 +725,161 @@ void main() {
         );
       });
     });
+
+    /// A visa taken off its invoice: it came back by itself.
+    PostingRow cameBack(String id, String name) => PostingRow.fromJson({
+      'id': id,
+      'service': 'visa',
+      'fields': {'name': name, 'salePkr': 45000},
+      'state': 'imported',
+      'block': 'Agent not selected',
+      'errors': const <Object>[],
+      'reversals': [
+        {
+          'invoice': 'MF-INV-20261220-0004',
+          'agentName': 'Madina Travel',
+          'rows': 1,
+          'totalPkr': 45000,
+          'by': 'nida@example.test',
+          'at': '2026-12-22T09:00:00.000Z',
+          'reason':
+              'Taken off invoice MF-INV-20261220-0004: back to '
+              'Unposted',
+        },
+      ],
+    });
+
+    // Three sentences told the Manager that he posts: above the rows, in the
+    // notice on rows that came back, and in its window, where "save" was to
+    // post into the account at once. He chooses the account; Accounts posts.
+    for (final (who, me, door, rows, words) in [
+      (
+        'the Manager, one row',
+        managerLogin,
+        Workspace.admin,
+        [cameBack('r1', 'Bilal Aslam')],
+        (
+          'Tick rows, then allocate them.',
+          'came back Unposted by itself. Choose its account again; Accounts '
+              'posts it.',
+          'choose the right account and save. Accounts posts it.',
+        ),
+      ),
+      (
+        'the Manager, two rows',
+        managerLogin,
+        Workspace.admin,
+        [cameBack('r1', 'Bilal Aslam'), cameBack('r2', 'Hina Aslam')],
+        (
+          'Tick rows, then allocate them.',
+          'came back Unposted by themselves. Choose their accounts again; '
+              'Accounts posts them.',
+          'choose the right account and save. Accounts posts it.',
+        ),
+      ),
+      (
+        'Accounts',
+        accountsLogin,
+        Workspace.finance,
+        [cameBack('r1', 'Bilal Aslam')],
+        (
+          'Tick rows, then allocate or post them.',
+          'came back Unposted by itself — ready to post to the right '
+              'account.',
+          'choose the right account and save — it posts into that account '
+              'at once.',
+        ),
+      ),
+    ]) {
+      testWidgets('what the page says a save does: $who', (t) async {
+        await console(t, me, door: door, sheets: SheetServer(rows: rows), (
+          _,
+        ) async {
+          final posts = me == accountsLogin;
+          await openSection(t, posts ? 'Posting Center' : sheet);
+          if (posts) {
+            await t.tap(k('posting-tab-bulk'));
+            await settle(t);
+          }
+          final (step, notice, window) = words;
+          expect(find.text(step), findsOneWidget);
+          expect(
+            find.descendant(
+              of: k('posting-sync-alert'),
+              matching: find.textContaining(notice),
+            ),
+            findsOneWidget,
+          );
+          await t.tap(k('posting-sync-alert-view'));
+          await settle(t);
+          expect(
+            find.descendant(
+              of: k('returned-dialog'),
+              matching: find.textContaining(window),
+            ),
+            findsOneWidget,
+          );
+        });
+      });
+    }
+
+    // Whether a posted sheet is paid, and which rows have no vendor yet, is
+    // followed by Accounts, with the posting. How a row is paid stands on the
+    // row, for everybody.
+    for (final (who, me, door, stands) in [
+      ('the Manager', managerLogin, Workspace.admin, false),
+      ('Accounts', accountsLogin, Workspace.finance, true),
+    ]) {
+      testWidgets('Payment pending, Fully paid, Vendor not entered: $who', (
+        t,
+      ) async {
+        final posted = PostingRow.fromJson({
+          'id': 'r8',
+          'service': 'visa',
+          'fields': {'name': 'Bilal Aslam', 'salePkr': 45000},
+          'state': 'imported',
+          'agentId': 'AG7',
+          'agentName': 'Al Noor Travels',
+          'status': {
+            'posting': 'Posted to Agent Account',
+            'payment': 'Payment Pending',
+          },
+          'errors': const <Object>[],
+          'posting': {'ref': 'P-1', 'invoice': 'MF-INV-20261222-0001'},
+        });
+        final server = _CountedSheets(rows: [posted, _sheetRow()]);
+        await console(t, me, door: door, sheets: server, (_) async {
+          await openSection(t, stands ? 'Posting Center' : sheet);
+          if (stands) {
+            await t.tap(k('posting-tab-bulk'));
+            await settle(t);
+          }
+          for (final gone in [
+            k('posting-view-pending'), k('posting-view-paid'), //
+            find.text('Vendor not entered  1'),
+          ]) {
+            expect(gone, stands ? findsOneWidget : findsNothing);
+          }
+          for (final stays in [
+            k('posting-view-unposted'), k('posting-view-allocated'), //
+            k('posting-view-posted'), find.text('Agent missing  1'),
+          ]) {
+            expect(stays, findsOneWidget);
+          }
+          await t.tap(k('posting-view-posted'));
+          await settle(t);
+          expect(
+            find.descendant(
+              of: k('posting-row-r8'),
+              matching: find.byWidgetPredicate(
+                (w) => w is StatusChip && w.text == 'Payment Pending',
+              ),
+            ),
+            findsOneWidget,
+          );
+        });
+      });
+    }
 
     testWidgets('Accounts posts from the Posting Center as before', (t) async {
       final server = SheetServer(rows: [_sheetRow(agentId: 'AG7')]);

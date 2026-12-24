@@ -208,6 +208,9 @@ async function listApprovals(db, who) {
 }
 
 async function decideApproval(db, who, input) {
+  // The one who asked ends his own request; every other answer is an
+  // approver's.
+  if (input.withdraw === true) return withdrawApproval(db, who, input.id);
   if (!mayApprove(who)) {
     return { status: 403, body: { error:
       "Only the CEO or the company manager approves." } };
@@ -240,6 +243,32 @@ async function decideApproval(db, who, input) {
       byEmail: who.email });
   }
   return done;
+}
+
+/**
+ * The requester puts an approved change away that he will not apply: the
+ * customer went elsewhere, or the invoice changed and the approval is of no
+ * use any more. Until it is applied or put away it counts as waiting: the
+ * button Approvals stands above his invoices, and the travellers chosen for
+ * an invoice that was never saved are held for it (traveller-allocation.js).
+ */
+async function withdrawApproval(db, who, id) {
+  const ref = db.collection("approvals").doc(text(id, 200) || "-");
+  return db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    const a = snap.exists ? (snap.data() || {}) : null;
+    if (!a) return { status: 404, body: { error: "Request not found." } };
+    if (a.requestedBy !== who.email) {
+      return { status: 403, body: { error:
+        "Only the person who asked puts a request away." } };
+    }
+    if (a.status !== "approved") {
+      return { status: 409, body: { error: `Already ${a.status}.` } };
+    }
+    tx.update(ref, { status: "withdrawn",
+      withdrawnAt: new Date().toISOString() });
+    return { status: 200, body: { ok: true, status: "withdrawn" } };
+  });
 }
 
 /** The requester applied an approved change: it cannot be used twice. */

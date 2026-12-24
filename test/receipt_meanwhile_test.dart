@@ -438,7 +438,7 @@ void main() {
     }
 
     testWidgets('corrected by another desk while it waited: refused in words, '
-        'and the approval is kept', (t) async {
+        'and not called applied', (t) async {
       late String id;
       late String r;
       late Map<String, dynamic> a;

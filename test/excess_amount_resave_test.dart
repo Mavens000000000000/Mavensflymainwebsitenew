@@ -958,7 +958,7 @@ void main() {
     });
 
     testWidgets('Paid changes in the very moment an approval is used: nothing '
-        'else does, the approval is kept, and a new one has to be asked for',
+        'else does, it is not called applied, and a new one is asked for',
         (t) async {
       for (final (type, ask, why) in [
         ('discount', askDiscount, 'Paid on $kInv changed while'),

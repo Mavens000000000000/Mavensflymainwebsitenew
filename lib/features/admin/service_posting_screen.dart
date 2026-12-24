@@ -44,6 +44,15 @@ const _views = <String, String>{
   'failed': 'Failed or rejected',
 };
 
+/// The views of [b]. Whether a posted sheet is paid is followed by Accounts,
+/// together with the posting (owner, 23 December 2026); the row itself says
+/// it to everybody.
+Map<String, String> _viewsOf(PostingBoard b) => {
+      for (final v in _views.entries)
+        if (b.canPost || !const {'pending', 'paid'}.contains(v.key))
+          v.key: v.value,
+    };
+
 class _Step {
   const _Step(this.view, this.name, this.title, this.help);
   final String view, name, title, help;
@@ -1248,6 +1257,12 @@ class _State extends ConsumerState<ServicePostingScreen>
             r.reversals.any((x) => x.reason.contains('back to Unposted')))
         .toList();
     final returned = returnedRows.length;
+    // What the one who reads it does with them.
+    final returnedNext = b.canPost
+        ? ' — ready to post to the right account.'
+        : returned == 1
+            ? '. Choose its account again; Accounts posts it.'
+            : '. Choose their accounts again; Accounts posts them.';
     final serviceLabel = kPostingServices[_service] ?? _service;
     // Posted visas with no travelling dates: tracking cannot count
     // them, so they are named here at once, not left to be found.
@@ -1292,7 +1307,8 @@ class _State extends ConsumerState<ServicePostingScreen>
                       '$returned $serviceLabel '
                           'row${returned == 1 ? '' : 's'} taken off '
                           'an invoice or agent account came back Unposted '
-                          'by itself — ready to post to the right account.',
+                          'by ${returned == 1 ? 'itself' : 'themselves'}'
+                          '$returnedNext',
                     if (_stuckCount > 0)
                       '$_stuckCount old $serviceLabel '
                           'row${_stuckCount == 1 ? '' : 's'} '
@@ -1327,6 +1343,7 @@ class _State extends ConsumerState<ServicePostingScreen>
         if (_summary != null) ...[
           UnpostedCounters(
               compact: true,
+              vendors: b.canPost,
               summary: _summary!,
               selected: _service,
               onOpen: (s) {
@@ -1433,7 +1450,7 @@ class _State extends ConsumerState<ServicePostingScreen>
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             Text('MORE VIEWS', style: AppType.eyebrow(color: cc.textTertiary)),
-            for (final v in _views.entries)
+            for (final v in _viewsOf(b).entries)
               if (!_steps.any((st) => st.view == v.key))
                 FilterChip(
                   key: ValueKey('posting-view-${v.key}'),
@@ -1467,7 +1484,9 @@ class _State extends ConsumerState<ServicePostingScreen>
                       const SizedBox(height: 2),
                       Text(
                           switch (step?.view) {
-                            null => 'Tick rows, then allocate or post them.',
+                            null => b.canPost
+                                ? 'Tick rows, then allocate or post them.'
+                                : 'Tick rows, then allocate them.',
                             'posted' when !b.canPost =>
                               'Posted rows with their invoice and payment '
                                   'status. Click a row to view it whole.',
@@ -3466,8 +3485,10 @@ class _ReturnedDialogState extends State<_ReturnedDialog> {
                               'Taken off an invoice or agent account, '
                               'so they came back by themselves. The '
                               'selling amount is kept; click a row, '
-                              'choose the right account and save — it '
-                              'posts into that account at once.',
+                              'choose the right account and save'
+                              '${_board.canPost ? ' — it posts into that '
+                                  'account at once.' : '. Accounts posts '
+                                  'it.'}',
                               style: AppType.bodySmall(
                                   color: cc.textSecondary)),
                         ]),

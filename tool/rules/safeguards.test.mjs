@@ -16,6 +16,7 @@ import { memDb, metered } from './mem-db.mjs';
 const require = createRequire(import.meta.url);
 const { createApp } = require('../../server/app.js');
 const sg = require('../../functions/safeguards.js');
+const ta = require('../../functions/traveller-allocation.js');
 
 let pass = 0, fail = 0;
 const check = (name, cond, detail = '') => {
@@ -149,6 +150,47 @@ r = await call(SALES, '/admin/approvals/applied', { id: aid });
 check('they get the approved change back', r.status === 200 && r.body.payload.discountPkr === 1500000);
 r = await call(SALES, '/admin/approvals/applied', { id: aid });
 check('and it cannot be used twice', r.status === 409);
+
+console.log('\n4b. an approved request that will not be applied is put away');
+{
+  // The customer went elsewhere, or the invoice changed and the approval is
+  // of no use. Approved and never applied, it counted as waiting for ever.
+  const day = 86400000;
+  r = await call(SALES, '/admin/approvals', { type: 'discount', recordId: 'MF-INV-NEW-2', number: 'MF-INV-NEW-2',
+    amountPkr: 1200000, summary: 'Discount of Rs 1,200,000 on MF-INV-NEW-2' });
+  const id = r.body.id;
+  // A traveller chosen for that invoice, which was never saved, is held for it.
+  await db.doc('postingRows/t1').set({ service: 'visa', state: 'posted', fields: { name: 'Bilal Aslam' },
+    posting: { via: 'invoice', reserved: true, invoice: 'MF-INV-NEW-2', at: new Date(Date.now() - day).toISOString() } });
+  const free = () => ta.releaseStale(db, { delete: () => null, arrayUnion: (x) => [x] });
+  const state = async (as) => ((await call(as, '/admin/approvals')).body.approvals || []).find((a) => a.id === id)?.status;
+  r = await call(SALES, '/admin/approvals/decide', { id, withdraw: true });
+  check('not before it is approved: it waits for an answer', r.status === 409 && await state(SALES) === 'pending', JSON.stringify(r.body));
+  await call(MGR, '/admin/approvals/decide', { id, approve: true });
+  check('approved, it holds the traveller', await free() === 0);
+  for (const [as, name] of [[ACC, 'Accounts'], [MGR, 'the manager'], [CEO, 'the CEO']]) {
+    r = await call(as, '/admin/approvals/decide', { id, withdraw: true });
+    check(`only the one who asked puts it away, not ${name}`, r.status === 403 && /Only the person who asked/.test(r.body.error)
+      && await state(SALES) === 'approved', JSON.stringify(r));
+  }
+  r = await call(SALES, '/admin/approvals/decide', { id, withdraw: true });
+  const kept = (await db.doc(`approvals/${id}`).get()).data();
+  check('the one who asked puts it away', r.status === 200 && r.body.status === 'withdrawn' && kept.status === 'withdrawn', JSON.stringify(r.body));
+  check('who approved it, and when it went, stay on it', kept.decidedBy === MGR && !!kept.decidedAt && !!kept.withdrawnAt, JSON.stringify(kept));
+  check('it is told as put away to the one who asked, and to no approver any more',
+    await state(SALES) === 'withdrawn' && await state(MGR) === undefined);
+  check('the traveller is free again', await free() === 1 && !(await db.doc('postingRows/t1').get()).data().posting);
+  r = await call(SALES, '/admin/approvals/decide', { id, withdraw: true });
+  check('twice is said, not done again', r.status === 409 && /Already withdrawn/.test(r.body.error), JSON.stringify(r.body));
+  r = await call(SALES, '/admin/approvals/applied', { id });
+  check('and it cannot be applied any more', r.status === 409);
+  r = await call(CEO, '/admin/approvals/decide', { id, approve: true });
+  check('nor approved again', r.status === 409);
+  // An answer never puts a request away, and putting away never answers one.
+  r = await call(SALES, '/admin/approvals/decide', { id: aid, withdraw: true });
+  check('an applied one stays applied', r.status === 409 && (await db.doc(`approvals/${aid}`).get()).data().status === 'applied');
+  await db.doc('postingRows/t1').delete();
+}
 
 console.log('\n5. overdue invoices');
 const ago = (d) => new Date(Date.now() - d * 86400000).toISOString();
