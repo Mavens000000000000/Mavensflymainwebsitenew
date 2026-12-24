@@ -5,6 +5,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mavensfly/core/design/console_palette.dart';
@@ -182,6 +183,13 @@ Future<void> _assignStaff(WidgetTester t) async {
   await _wait(t);
   await t.ensureVisible(find.text('Assign staff'));
   await t.tap(find.text('Assign staff'));
+  await _wait(t);
+}
+
+/// Opens "Reassign" in the window of a lead that Hamza holds.
+Future<void> _reassign(WidgetTester t) async {
+  await t.ensureVisible(find.byKey(const ValueKey('lead-reassign')));
+  await t.tap(find.byKey(const ValueKey('lead-reassign')));
   await _wait(t);
 }
 
@@ -425,9 +433,7 @@ void main() {
         staff: () => Stream.value(_staff),
         size: size,
       );
-      await t.ensureVisible(find.byKey(const ValueKey('lead-reassign')));
-      await t.tap(find.byKey(const ValueKey('lead-reassign')));
-      await _wait(t);
+      await _reassign(t);
       await t.tap(find.byKey(const ValueKey('lead-reassign-to')));
       await _wait(t);
       expect(find.textContaining('Sana Malik'), findsWidgets);
@@ -445,4 +451,88 @@ void main() {
       expect(_api.given, ['to sana@example.test: Hamza is away']);
     });
   }
+
+  for (final (what, size) in [
+    ('360', const Size(360, 740)),
+    ('390', const Size(390, 844)),
+    ('laptop', const Size(1366, 900)),
+  ]) {
+    testWidgets('Reassign: why somebody is grey can be read whole, $what', (
+      t,
+    ) async {
+      await _show(
+        t,
+        LeadDetailDialog(lead: _lead(owner: 'hamza@example.test')),
+        staff: () => Stream.value(const [
+          ..._staff,
+          StaffMember(
+            email: 'abdul@example.test',
+            name: 'Abdul Rehman Siddiqui Chaudhry',
+            department: Department.digitalMarketing,
+          ),
+        ]),
+        size: size,
+      );
+      await _reassign(t);
+      await t.tap(find.byKey(const ValueKey('lead-reassign-to')));
+      await _wait(t);
+      final why = find.textContaining('Cannot handle leads');
+      expect(why, findsNWidgets(2));
+      for (final e in why.evaluate()) {
+        final line = t.renderObject<RenderParagraph>(
+          find.descendant(
+            of: find.byWidget(e.widget),
+            matching: find.byType(RichText),
+          ),
+        );
+        expect(
+          line.didExceedMaxLines,
+          isFalse,
+          reason: '"${line.text.toPlainText()}" is cut off',
+        );
+      }
+      expect(t.takeException(), isNull);
+    });
+  }
+
+  testWidgets('Reassign: a chosen person who is switched off meanwhile is no '
+      'longer the choice; what was typed stays', (t) async {
+    final names = StreamController<List<StaffMember>>();
+    addTearDown(() => unawaited(names.close()));
+    await _show(
+      t,
+      LeadDetailDialog(lead: _lead(owner: 'hamza@example.test')),
+      staff: () => names.stream,
+    );
+    names.add(_staff);
+    await _wait(t);
+    await _reassign(t);
+    await t.tap(find.byKey(const ValueKey('lead-reassign-to')));
+    await _wait(t);
+    await t.tap(find.textContaining('Sana Malik').last);
+    await _wait(t);
+    await t.enterText(
+      find.byKey(const ValueKey('lead-reason')),
+      'Hamza is away',
+    );
+    names.add([
+      for (final s in _staff)
+        if (s != _sana) s,
+    ]);
+    await _wait(t);
+    expect(t.takeException(), isNull);
+    // Nobody else's name stands in the box in her place.
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('lead-reassign-to')),
+        matching: find.textContaining(' · '),
+      ),
+      findsNothing,
+    );
+    await t.tap(find.widgetWithText(FilledButton, 'Reassign'));
+    await _wait(t);
+    expect(_api.given, isEmpty);
+    expect(find.text('Choose who takes the lead.'), findsOneWidget);
+    expect(find.text('Hamza is away'), findsOneWidget);
+  });
 }
