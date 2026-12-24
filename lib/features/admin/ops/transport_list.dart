@@ -86,7 +86,7 @@ class TransportList extends StatelessWidget {
           label: 'Pick-up',
           width: pickupWidth,
           text: (t) => t.clock == null
-              ? 'Time not set'
+              ? tripTimeWords(t)
               : t.zone == OpsZone.sa
                   ? t.clock!
                   : '${t.clock} ${t.zone.word} time',
@@ -109,7 +109,9 @@ class TransportList extends StatelessWidget {
           text: (t) => [
             tripLead(t),
             if (tripPassengerWords(t).isNotEmpty) tripPassengerWords(t),
+            if (t.partyLine.isNotEmpty) t.partyLine,
             t.booking.number,
+            if (t.invoice.isNotEmpty) t.invoice,
           ].join(' · '),
           cell: (ctx, t) => _paxCell(t),
         ),
@@ -134,7 +136,8 @@ class TransportList extends StatelessWidget {
           label: 'Status',
           flex: _flexOf(statusMin),
           minWidth: statusMin,
-          text: (t) => t.step.label,
+          text: (t) => [t.step.label, if (t.mismatch.isNotEmpty) t.mismatch]
+              .join(' · '),
           cell: (ctx, t) => _statusCell(t),
         ),
         AppColumn<TripView>(
@@ -145,8 +148,9 @@ class TransportList extends StatelessWidget {
           hiddenByDefault: true,
           text: (t) => switch (t.flightGap) {
             FlightGap.none => t.flightRow,
-            FlightGap.noFlight => 'Hotel to hotel · no flight',
+            FlightGap.noFlight => tripNoFlightText(t),
             FlightGap.numberMissing => 'Flight number not entered yet',
+            FlightGap.unknown => '',
           },
         ),
       ],
@@ -163,7 +167,7 @@ class TransportList extends StatelessWidget {
     );
     Widget line;
     if (clock == null) {
-      line = Text('Time not set', style: time.copyWith(color: cc.warning));
+      line = Text(tripTimeWords(t), style: time.copyWith(color: cc.warning));
     } else if (t.zone == OpsZone.sa) {
       line = Text(clock, style: time);
     } else {
@@ -204,7 +208,16 @@ class TransportList extends StatelessWidget {
   TextStyle _cellStyle({Color? color}) =>
       AppType.bodySmall(color: color ?? cc.textPrimary).copyWith(fontSize: 13);
 
+  /// The amber words of [f] while it is missing on an open trip, or null.
+  Widget? _missing(TripView t, TripFact f) =>
+      t.step.isOpen && t.missing.contains(f)
+          ? Text(tripMissingText(f),
+              style: _cellStyle(color: cc.warning)
+                  .copyWith(fontWeight: FontWeight.w600))
+          : null;
+
   Widget _routeCell(TripView t) {
+    if (_missing(t, TripFact.route) case final none?) return none;
     final style = _cellStyle().copyWith(fontWeight: FontWeight.w600);
     final full = tripRouteLine(t);
     final Widget body;
@@ -238,6 +251,8 @@ class TransportList extends StatelessWidget {
 
   Widget _paxCell(TripView t) {
     final n = t.passengers;
+    final muted = AppType.bodySmall(color: cc.textTertiary)
+        .copyWith(fontSize: 12, fontWeight: FontWeight.w400);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
@@ -258,9 +273,14 @@ class TransportList extends StatelessWidget {
             style: _cellStyle(),
           ),
         ),
-        Text(t.booking.number,
-            style: AppType.bodySmall(color: cc.textTertiary)
-                .copyWith(fontSize: 12, fontWeight: FontWeight.w400)),
+        if (t.partyLine.isNotEmpty)
+          Tooltip(
+            message: t.partyLine,
+            child: Text(t.partyLine,
+                maxLines: 1, overflow: TextOverflow.ellipsis, style: muted),
+          ),
+        Text(t.booking.number, style: muted),
+        if (t.invoice.isNotEmpty) Text(t.invoice, style: muted),
       ],
     );
   }
@@ -321,7 +341,9 @@ class TransportList extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: _cellStyle(color: cc.textSecondary)),
-            ),
+            )
+          else
+            ?_missing(t, TripFact.vehicle),
           driver,
         ],
       ),
@@ -351,6 +373,10 @@ class TransportList extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           tripStepChip(t.step),
+          if (t.mismatch.isNotEmpty) ...[
+            const SizedBox(height: AppSpace.xs),
+            TripMismatchFlag(t),
+          ],
           if (line.isNotEmpty) ...[
             const SizedBox(height: AppSpace.xs),
             Tooltip(

@@ -786,6 +786,7 @@ class ConfirmedBooking {
     this.vouchers = const {},
     this.ops = const {},
     this.invoiceStays = const {},
+    this.invoiceTransfers = const {},
     this.docPasses = const {},
     this.statusPasses = const {},
     this.umrahVoucher = const {},
@@ -916,6 +917,10 @@ class ConfirmedBooking {
   /// party's details). Like [vouchers]: read here, written only by the
   /// server (functions/invoice-stays.js), and NEVER by [toMap].
   final Map<String, dynamic> invoiceStays;
+
+  /// The same for each transfer of an invoice (functions/invoice-
+  /// transfers.js): read here, written only by the server.
+  final Map<String, dynamic> invoiceTransfers;
 
   /// Required documents the CEO or Admin Manager passed without a
   /// file (`<componentId>|<slot>` -> who, when, why). Like [ops]: read
@@ -1167,6 +1172,9 @@ class ConfirmedBooking {
         invoiceStays: m['invoiceStays'] is Map
             ? Map<String, dynamic>.from(m['invoiceStays'] as Map)
             : const {},
+        invoiceTransfers: m['invoiceTransfers'] is Map
+            ? Map<String, dynamic>.from(m['invoiceTransfers'] as Map)
+            : const {},
         umrahVoucher: m['umrahVoucher'] is Map
             ? {
                 for (final e in (m['umrahVoucher'] as Map).entries)
@@ -1318,8 +1326,9 @@ class ConfirmedBooking {
         vouchers: vouchers,
         // Carried the same way: only the boards write it, by field path.
         ops: ops,
-        // And only the server writes this one.
+        // And only the server writes these two.
         invoiceStays: invoiceStays,
+        invoiceTransfers: invoiceTransfers,
         docPasses: docPasses,
         statusPasses: statusPasses,
         umrahVoucher: umrahVoucher,

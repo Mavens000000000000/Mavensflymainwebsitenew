@@ -225,6 +225,25 @@ export function hotelLine(o = {}) {
 export const visaLine = (unit = 45000) => ({ title: 'Visa · Umrah · Saudi Arabia',
   qty: 1, unitPkr: unit, details: [{ l: 'Visa type', v: 'Umrah' }] });
 
+/**
+ * A transport line of the invoice editor (transportLine, lib/data/
+ * invoice_service_lines.dart). The rig transfers.test.mjs proves that it
+ * equals the line the real editor writes (transfers.fixtures.json).
+ */
+export function tripLine(o = {}) {
+  const x = { route: 'Jeddah Airport › Makkah hotel', vehicle: 'HiAce',
+    day: '2027-01-10', vehicles: 1, persons: 6, names: [], unit: 22000, ...o };
+  const on = x.day ? paper(x.day) : '';
+  return {
+    title: ['Transport', x.route, x.vehicle, on,
+      x.persons > 0 ? `${x.persons} person${s(x.persons)}` : ''].filter(Boolean).join(' · '),
+    qty: x.vehicles, unitPkr: x.unit,
+    details: [['Route', x.route], ['Vehicle', x.vehicle], ['Service date', on],
+      ['Vehicles', String(x.vehicles)], ['Persons', x.persons > 0 ? String(x.persons) : ''],
+      ['Passengers', x.names.join('\n')]].filter(([, v]) => v).map(([l, v]) => ({ l, v })),
+  };
+}
+
 /** A sales invoice as the console stores one. */
 export const invoice = (number, items, o = {}) => ({ number, kind: 'invoice',
   partyType: 'b2c', customerName: 'Adeel Sample', phone: '0300 0000001',
@@ -237,6 +256,16 @@ export const invoice = (number, items, o = {}) => ({ number, kind: 'invoice',
 /** The hotel services of a booking that stand: not cancelled. */
 export const standing = (b) => ((b || {}).components || [])
   .filter((c) => c.kind === 'hotel' && c.status !== 'cancelled');
+/** The transfers of a booking that stand. */
+export const driving = (b) => ((b || {}).components || [])
+  .filter((c) => c.kind === 'transport' && c.status !== 'cancelled');
+/** One transfer as the dispatcher reads it on the board. */
+export const ride = (c) => {
+  const f = (c || {}).fields || {};
+  return { way: f.route || [f.pickupPoint, f.dropPoint].filter(Boolean).join(' › '),
+    car: f.vehicle || '', day: f.serviceDate || day((c || {}).startAt), time: f.pickupTime || '',
+    people: f.pax || '', names: f.travellers || '' };
+};
 /** The Pakistan day of a stored moment. */
 export const day = (v) => (v
   ? new Date(Date.parse(v) + 5 * 3600000).toISOString().slice(0, 10) : '');

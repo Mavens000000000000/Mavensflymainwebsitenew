@@ -1,7 +1,8 @@
 /// The two things a stay window reads when it opens (D17): the history
 /// entries of that stay on its booking, and the state of its invoice's
 /// payment. Each is ONE read, never a listener: the board's own listener
-/// already keeps the stay itself fresh, and the allowance is small.
+/// already keeps the stay itself fresh, and the allowance is small. The
+/// window of a trip reads the history the same way, and no payment.
 ///
 /// The payment is one word (`Paid`), never an amount, and it decides
 /// nothing.
@@ -61,10 +62,11 @@ String stayWho(StayTimelineEntry e, List<StaffMember> staff) {
 }
 
 /// The stored entries [raw] as the stay [lineId] tells them, newest
-/// first. An entry without words, and anything of an odd shape, is left
-/// out rather than thrown on.
+/// first; with [facts] of a transfer, as that one does. An entry without
+/// words, and anything of an odd shape, is left out rather than thrown on.
 List<StayTimelineEntry> stayTimelineFrom(
-    List<Map<String, dynamic>> raw, String lineId) {
+    List<Map<String, dynamic>> raw, String lineId,
+    [ServiceFacts facts = kStayFacts]) {
   String text(Object? v) => v is String ? v.trim() : '';
   StayTimelineEntry? entry(Map<String, dynamic> m) {
     final what = text(m['what']);
@@ -75,7 +77,7 @@ List<StayTimelineEntry> stayTimelineFrom(
         for (final c in changes)
           if (c is Map && c['componentId'] == lineId)
             changeWords('${c['field'] ?? ''}', '${c['from'] ?? ''}',
-                '${c['to'] ?? ''}'),
+                '${c['to'] ?? ''}', facts),
     ].where((line) => line.isNotEmpty).toList();
     final detail = text(m['detail']);
     final by = text(m['by']);
@@ -142,6 +144,16 @@ final stayTimelineProvider = FutureProvider.autoDispose
   final (number, lineId) = stay;
   return stayTimelineFrom(
       await ref.watch(stayReaderProvider).timeline(number, lineId), lineId);
+});
+
+/// The same for the trip (booking number, line id).
+final tripTimelineProvider = FutureProvider.autoDispose
+    .family<List<StayTimelineEntry>, (String, String)>((ref, trip) async {
+  final (number, lineId) = trip;
+  return stayTimelineFrom(
+      await ref.watch(stayReaderProvider).timeline(number, lineId),
+      lineId,
+      kTripFacts);
 });
 
 /// The payment of the invoice document [doc] in one word, or null when

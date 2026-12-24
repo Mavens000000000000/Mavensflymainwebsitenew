@@ -483,7 +483,7 @@ test('the route: the CEO checks, puts it right, and the next check is empty', as
   assert.equal(standing(w.at(`confirmedBookings/${bk(1)}`)).length, 1);
   const lines = w.all('activity');
   assert.deepEqual(lines.map((a) => [a.action, a.detail, a.module]),
-    [['Older hotel bookings put on Hotel check-ins', '2 bookings', 'settings']]);
+    [['Older bookings put on Hotel check-ins and Transport dispatch', '2 bookings', 'settings']]);
 
   r = await call('ceo', PATH, {});
   assert.deepEqual([r.body.todo, r.body.bookings], [[], 0]);

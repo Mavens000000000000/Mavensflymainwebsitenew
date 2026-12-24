@@ -4,7 +4,9 @@
 ///
 /// One navy band with the four figures and the day buttons, the status
 /// line, the view switch (Board, List, Calendar) with the Saudi and
-/// Lahore clocks, the notices that apply, then the chosen view. The
+/// Lahore clocks, the notices that apply, the next days that have
+/// transfers, the transfers nobody entered a day for, then the chosen
+/// view. The
 /// board reads the bookings the Booking CRM reads plus the range query
 /// of ops_sources.dart, department-scoped like the CRM except that the
 /// Transport desk sees every trip (C11). Every layout decision is taken
@@ -41,6 +43,7 @@ import 'transport_card.dart';
 import 'transport_dialogs.dart';
 import 'transport_list.dart';
 import 'transport_timeline.dart';
+import 'transport_undated.dart';
 import 'trip_logic.dart';
 
 typedef _Figure = ({String label, String value, String caption, bool warn});
@@ -59,6 +62,7 @@ class _BoardRead {
     required this.names,
     required this.saved,
     required this.view,
+    required this.cancelled,
   });
 
   /// The board's "now" (opsClockProvider).
@@ -80,6 +84,9 @@ class _BoardRead {
   final Map<String, String> names;
   final List<SavedDriver> saved;
   final TransportView view;
+
+  /// The invoices that no longer stand ([cancelledFor]).
+  final Set<String> cancelled;
 }
 
 /// The Transport dispatch section of the console.
@@ -122,13 +129,15 @@ class _TransportDispatchSectionState
     final pick = ref.watch(transportDayProvider);
     final day = pick.resolve(todaySa);
     final key = rangeKey(day, pakistanToday(now));
+    final async = ref.watch(opsBookingsProvider((key, Department.transport)));
     final read = _BoardRead(
       now: now,
       todaySa: todaySa,
       pick: pick,
       day: day,
       key: key,
-      async: ref.watch(opsBookingsProvider((key, Department.transport))),
+      async: async,
+      cancelled: cancelledFor(ref, async.value?.bookings ?? const []),
       me: ref.watch(staffSelfProvider).value,
       names: {
         for (final s
@@ -207,7 +216,15 @@ class _TransportDispatchSectionState
     final saved = read.saved;
     final view = read.view;
     final ops = async.value;
-    final trips = ops == null ? const <TripView>[] : tripsOn(ops.bookings, day);
+    final all = ops == null
+        ? const <TripView>[]
+        : allTrips(ops.bookings, cancelledInvoices: read.cancelled);
+    final trips = [for (final t in all) if (t.boardDay == day) t];
+    final undated = undatedTrips(all, todaySa);
+    final others = [
+      for (final d in tripDays(all, todaySa))
+        if (d.day != day) d,
+    ];
     final env = TripBoardEnv(
       layout: layout,
       now: now,
@@ -238,10 +255,10 @@ class _TransportDispatchSectionState
     final quiet = AppType.bodySmall(color: cc.textSecondary);
     final scoped = ops != null && ops.scoped && me != null;
     final afterMidnight = ops != null && day == todaySa
-        ? crossMidnightUrgent(ops.bookings, now: now, todaySa: todaySa)
+        ? crossMidnightUrgent(ops.bookings,
+            now: now, todaySa: todaySa, cancelledInvoices: read.cancelled)
         : const <TripView>[];
     final rangeError = ops?.rangeError;
-    final undated = ops == null ? 0 : undatedTripCount(ops.bookings);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -312,21 +329,21 @@ class _TransportDispatchSectionState
           const SizedBox(height: AppSpace.sm),
           OpsNoticeRow(_rangeFullText(ops.rangeLastEnd)),
         ],
-        SizedBox(height: gap),
-        _body(context, async, ops, trips, saved, day, view, env, key, scoped),
-        if (undated > 0) ...[
+        if (others.isNotEmpty) ...[
           const SizedBox(height: AppSpace.smd),
-          Text(
-            undated == 1
-                ? '1 transport line on live bookings has no pick-up date, so '
-                    'no day shows it. Add the date in the Booking CRM.'
-                : '$undated transport lines on live bookings have no pick-up '
-                    'date, so no day shows them. Add the date in the Booking '
-                    'CRM.',
-            style: AppType.bodySmall(color: cc.textTertiary)
-                .copyWith(fontSize: 12),
+          NextTransferDays(
+            days: others,
+            layout: layout,
+            onDay: (d) =>
+                ref.read(transportDayProvider.notifier).pick(d, todaySa),
           ),
         ],
+        if (undated.isNotEmpty) ...[
+          SizedBox(height: gap),
+          UndatedTransfers(trips: undated, env: env),
+        ],
+        SizedBox(height: gap),
+        _body(context, async, ops, trips, saved, day, view, env, key, scoped),
         if (layout.phone) ...[
           SizedBox(height: gap),
           OpsLegendCard(

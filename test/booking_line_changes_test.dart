@@ -1,8 +1,9 @@
-// What changed on a hotel stay, in the words of its history (D17).
+// What changed on a hotel stay (D17) or a transfer, in the words of its
+// history.
 //
-// The Booking CRM and the server (functions/invoice-stays.js) write the
-// same keys and the stay window reads both, so the field names, the days
-// and the words are held here.
+// The Booking CRM and the server (functions/invoice-stays.js, functions/
+// invoice-transfers.js) write the same keys and the window of a stay or a
+// trip reads both, so the field names, the days and the words are held here.
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mavensfly/data/models/booking_crm.dart';
 import 'package:mavensfly/features/admin/booking_line_changes.dart';
@@ -39,7 +40,94 @@ BookingComponent _stay({
       },
     );
 
+/// A transfer as the Booking CRM stores one: 14:30 on a Lahore clock.
+BookingComponent _ride({
+  String id = 'c1',
+  DateTime? startAt,
+  String ref = '',
+  int pax = 0,
+  Map<String, dynamic> fields = const {},
+}) =>
+    BookingComponent(
+      id: id,
+      kind: 'transport',
+      status: ComponentStatus.requested,
+      startAt: startAt,
+      supplierRef: ref,
+      pax: pax,
+      sellPkr: 22000,
+      costPkr: 15000,
+      fields: {'route': 'Jeddah Airport › Makkah', ...fields},
+    );
+
 void main() {
+  group('a transfer', () {
+    test('its day and its hour are those of the voucher', () {
+      final typed = _ride(fields: {
+        'serviceDate': '2027-01-10',
+        'pickupTime': '14:30',
+      });
+      expect(tripFact(typed, 'day'), '2027-01-10');
+      expect(tripFact(typed, 'time'), '14:30');
+      final older = _ride(startAt: DateTime.utc(2027, 1, 9, 22, 15));
+      expect(tripFact(older, 'day'), '2027-01-10');
+      expect(tripFact(older, 'time'), '03:15');
+      expect(tripFact(_ride(fields: {'pickupTime': 'after Zuhr'}), 'time'),
+          'after Zuhr');
+      expect(tripFact(_ride(), 'day'), '');
+    });
+
+    test('the quantity of an invoice\'s line is no number of passengers', () {
+      expect(tripFact(_ride(id: 'c1', pax: 6), 'pax'), '6');
+      for (final id in ['inv1', 'trvT2']) {
+        expect(tripFact(_ride(id: id, pax: 2), 'pax'), '');
+        expect(tripFact(_ride(id: id, pax: 2, fields: {'pax': '6'}), 'pax'),
+            '6');
+      }
+    });
+
+    test('what the board\'s window filled in, and never a price', () {
+      final before = _ride();
+      final after = BookingComponent.fromMap({
+        ..._ride(fields: {
+          'serviceDate': '2027-01-10',
+          'pickupTime': '14:30',
+          'vehicle': 'HiAce',
+          'driverName': 'Usman Sample',
+          'driverContact': '+966 50 0000000',
+        }).toMap(),
+        'sellPkr': 30000,
+        'costPkr': 20000,
+      });
+      final changes = lineChanges(before, after);
+      expect([
+        for (final c in changes)
+          changeWords(c['field']!, c['from']!, c['to']!, kTripFacts),
+      ], [
+        'Day not set › 10 Jan 2027',
+        'Time none › 14:30',
+        'Vehicle none › HiAce',
+        'Driver none › Usman Sample',
+      ]);
+      expect({for (final c in changes) c['componentId']}, {'c1'});
+    });
+
+    test('who is a guest in a hotel is a passenger here', () {
+      expect(changeWords('pax', '4', '6', kTripFacts), 'Passengers 4 › 6');
+      expect(changeWords('travellers', '', 'Adeel Sample', kTripFacts),
+          'Passenger names none › Adeel Sample');
+      expect(changeWords('hotelName', 'a', 'b', kTripFacts), '');
+      expect(changeWords('day', '2027-01-10', '2027-01-12'), '',
+          reason: 'a stay has no such fact');
+    });
+
+    test('any other service tells no changes', () {
+      BookingComponent visa(String country) => BookingComponent(
+          id: 'v1', kind: 'visa', fields: {'country': country});
+      expect(lineChanges(visa('KSA'), visa('UAE')), isEmpty);
+    });
+  });
+
   group('stayFact reads a stay as the server does', () {
     test('days are days in Pakistan, whatever zone the moment is in', () {
       final c = _stay();

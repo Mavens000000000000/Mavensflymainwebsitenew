@@ -122,7 +122,9 @@ void main() {
       await _pump(t, dept: dept, email: email);
       expect(_check, findsNothing);
       expect(
-          find.text('Older hotel bookings for Hotel check-ins'), findsNothing);
+          find.text('Older bookings for Hotel check-ins and Transport '
+              'dispatch'),
+          findsNothing);
     });
   }
 
@@ -165,12 +167,15 @@ void main() {
     final calls = await _pump(t);
     expect(
         find.text('Invoices saved before this update may have hotel stays '
-            'that Hotel check-ins does not show, or shows with old dates. '
-            'Check lists them; nothing is written until you ask. Only '
+            'and transfers that the two boards do not show, or show with old '
+            'dates. Check lists them; nothing is written until you ask. Only '
             'bookings are written. Invoices, payments, the ledger and the '
-            'desk\'s check-in marks are never touched. August test numbers '
-            '(MF-BKG-2608…) and anything marked TEST are left alone.'),
+            'desk\'s marks on the boards are never touched. August test '
+            'numbers (MF-BKG-2608…) and anything marked TEST are left '
+            'alone.'),
         findsOneWidget);
+    expect(find.text('Older bookings for Hotel check-ins and Transport '
+        'dispatch'), findsOneWidget);
     expect(_apply, findsNothing);
     await t.tap(_check);
     await t.pumpAndSettle();
@@ -178,9 +183,10 @@ void main() {
     expect(calls.applied, isEmpty);
     for (final words in [
       'Put 212 bookings right',
-      '41 stays will appear or get what is missing',
-      '7 stays will be cancelled, because their invoice no longer has them',
-      '3 stays will only be flagged, because somebody has worked on them',
+      '41 services will appear or get what is missing',
+      '7 services will be cancelled, because their invoice no longer has '
+          'them',
+      '3 services will only be flagged, because somebody has worked on them',
       '18 left alone',
       'MF-INV-260901-100011 · Adeel Sample · Sample Towers  ›  10 Jan 2027 '
           'to 15 Jan 2027 (new on the board)',
@@ -188,15 +194,36 @@ void main() {
           'to 15 Jan 2027 (the invoice says rooms 3)',
       'MF-INV-260801-100022 · Sana Sample  ›  August test number',
       'and 40 more',
-      'This read 612 invoices and 540 bookings. 9 of these stays began in '
-          'the last 15 days. The board will ask for their mark, because '
+      'This read 612 invoices and 540 bookings. 9 hotel stays began in the '
+          'last 15 days. Hotel check-ins will ask for their mark, because '
           'nobody could mark them before.',
     ]) {
       expect(find.text(words), findsOneWidget, reason: words);
     }
   });
 
-  testWidgets('one booking, one stay: said in the singular', (t) async {
+  testWidgets('a transfer says its way and its day, or that it has none',
+      (t) async {
+    StayRepairRow row(String day, String what) => StayRepairRow.fromMap({
+          'invoice': 'MF-INV-260901-100011',
+          'booking': 'MF-BKG-260901-100011',
+          'name': 'Adeel Sample',
+          'hotel': 'Jeddah Airport › Makkah hotel',
+          'checkIn': day,
+          'checkOut': '',
+          'what': what,
+        });
+    expect(
+        row('2027-01-10', 'gets its day').words,
+        'MF-INV-260901-100011 · Adeel Sample · Jeddah Airport › Makkah hotel'
+        '  ›  10 Jan 2027 (gets its day)');
+    expect(
+        row('', 'new, without a day').words,
+        'MF-INV-260901-100011 · Adeel Sample · Jeddah Airport › Makkah hotel'
+        '  ›  new, without a day');
+  });
+
+  testWidgets('one booking, one service: said in the singular', (t) async {
     await _pump(t,
         answer: _answer(
             bookings: 1, unmarked: 1, show: 1, cancel: 1, flag: 1, left: 0));
@@ -204,12 +231,12 @@ void main() {
     await t.pumpAndSettle();
     for (final words in [
       'Put 1 booking right',
-      '1 stay will appear or get what is missing',
-      '1 stay will be cancelled, because its invoice no longer has it',
-      '1 stay will only be flagged, because somebody has worked on it',
-      'This read 612 invoices and 540 bookings. 1 of these stays began in '
-          'the last 15 days. The board will ask for its mark, because nobody '
-          'could mark it before.',
+      '1 service will appear or get what is missing',
+      '1 service will be cancelled, because its invoice no longer has it',
+      '1 service will only be flagged, because somebody has worked on it',
+      'This read 612 invoices and 540 bookings. 1 hotel stay began in the '
+          'last 15 days. Hotel check-ins will ask for its mark, because '
+          'nobody could mark it before.',
     ]) {
       expect(find.text(words), findsOneWidget, reason: words);
     }
@@ -259,7 +286,9 @@ void main() {
             bookings: 0, unmarked: 0, show: 0, cancel: 0, flag: 0, left: 0));
     await t.tap(_check);
     await t.pumpAndSettle();
-    expect(find.text('Every hotel stay on an invoice is on Hotel check-ins.'),
+    expect(
+        find.text('Every hotel stay and transfer on an invoice is on its '
+            'board.'),
         findsOneWidget);
     expect(find.text('This read 612 invoices and 540 bookings.'),
         findsOneWidget);

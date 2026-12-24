@@ -537,7 +537,7 @@ class DayTimelineCard extends StatelessWidget {
     final p = _paintOf(bar.kind);
     final driver = _driverWords(t);
     final tooltip = [
-      t.clock == null ? 'Time not set' : '${t.clock} ${t.zone.word} time',
+      t.clock == null ? tripTimeWords(t) : '${t.clock} ${t.zone.word} time',
       tripRouteLine(t),
       tripLead(t),
       driver.isEmpty ? 'No driver' : driver,

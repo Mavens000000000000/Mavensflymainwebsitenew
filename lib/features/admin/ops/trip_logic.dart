@@ -10,20 +10,31 @@ library;
 import 'package:flutter/foundation.dart' show immutable;
 
 import '../../../data/models/booking_crm.dart';
+import '../booking_line_changes.dart' show kTripFacts;
+import 'invoice_link.dart';
 import 'ops_model.dart';
 import 'ops_time.dart';
+import 'trip_words.dart';
+
+/// What a dispatcher needs of a transfer and nobody entered yet.
+enum TripFact { day, time, route, vehicle, passengers }
 
 /// What the card shows where a flight would be.
 enum FlightGap {
   /// A flight number is entered: the flight row is shown.
   none,
 
-  /// No airport is set or mentioned: `Hotel to hotel · no flight`.
+  /// No airport is set or mentioned: `Hotel to hotel · no flight`, or `No
+  /// flight` when only a route is known.
   noFlight,
 
   /// An airport is set or mentioned but no flight number:
   /// `Flight number not entered yet`.
   numberMissing,
+
+  /// Nobody entered where the trip goes, so nothing is said about a
+  /// flight.
+  unknown,
 }
 
 /// One trip (a transport line) as the board shows it.
@@ -62,6 +73,15 @@ class TripView {
     this.bookingPill = '',
     this.reasonTitle = '',
     this.reasonText = '',
+    this.names = const [],
+    this.partyLine = '',
+    this.invoice = '',
+    this.words = '',
+    this.dayFromWords = false,
+    this.timeWords = '',
+    this.mismatch = '',
+    this.sold = true,
+    this.link,
   });
 
   final ConfirmedBooking booking;
@@ -69,7 +89,8 @@ class TripView {
   final LineOps ops;
   final TripStep step;
 
-  /// The voucher day (L6).
+  /// The voucher day (L6), else the day the words of its invoice name.
+  /// Null: nobody entered one, and no day of the board shows the trip.
   final OpsDay? day;
 
   /// The Saudi date of [pickupAt], else [day] (3.1.7, C10).
@@ -128,8 +149,67 @@ class TripView {
   /// recorded reason, '' when none was recorded.
   final String reasonTitle, reasonText;
 
+  /// Everybody travelling, names only: never a passport number. The
+  /// booking's own list where the transfer names nobody.
+  final List<String> names;
+
+  /// Whom the trip is sold to, under the passenger: `Agent: …`,
+  /// `Customer: …`, or '' when it is the passenger.
+  final String partyLine;
+
+  /// The invoice's number, '' while there is none.
+  final String invoice;
+
+  /// The line as the invoice says it, without its price; '' for a service
+  /// the desk entered itself.
+  final String words;
+
+  /// [day] was read in [words]: the voucher does not print it yet.
+  final bool dayFromWords;
+
+  /// A pick-up time that is no clock (`after Zuhr`), as it was entered.
+  final String timeWords;
+
+  /// How the trip and its invoice disagree, in words; '' when they do
+  /// not. Only a trip that stands (not cancelled, not declined) can.
+  final String mismatch;
+
+  /// Its invoice still has the trip: false turns [mismatch] red.
+  final bool sold;
+
+  /// What the server keeps beside a trip that is on an invoice, or null.
+  final InvoiceLink? link;
+
+  /// Nobody entered where the trip goes.
+  bool get noWay => from.isEmpty && to.isEmpty && route.isEmpty;
+
+  /// What nobody entered yet, in the order the dispatcher asks for it.
+  Set<TripFact> get missing => {
+        if (day == null) TripFact.day,
+        if (clock == null) TripFact.time,
+        if (noWay) TripFact.route,
+        if (vehicle.isEmpty) TripFact.vehicle,
+        if (passengers == null) TripFact.passengers,
+      };
+
   /// `<number>#<cid>`, as the register's Row Key.
   String get key => '${booking.number}#${line.id}';
+}
+
+/// The services an invoice itself made (functions/invoice-booking.js).
+final _madeByInvoice = RegExp(r'^(inv|trvT)\d+$');
+
+/// The day and the hour of a trip: the voucher's ([voucherPickup]), else
+/// the day its words name, with no hour. An invoice's service holds its
+/// line as one sentence until somebody or the server gives it its facts.
+({OpsDay? day, String? clock, bool fromText}) tripPickup(
+    BookingComponent line) {
+  final pick = voucherPickup(line);
+  if (pick.day != null) return pick;
+  final title = _text(line.fields['title']);
+  return title.isEmpty
+      ? pick
+      : (day: tripWordsOf(title).day, clock: null, fromText: false);
 }
 
 /// The trip's step (design 2.1), first match wins.
@@ -139,7 +219,7 @@ TripStep deriveTripStep(
   if (line.status == ComponentStatus.cancelled) return TripStep.cancelled;
   if (line.status == ComponentStatus.declined) return TripStep.declined;
   if (kTripOpsStatuses.contains(ops.status) &&
-      ops.markedOn(voucherPickup(line).day)) {
+      ops.markedOn(tripPickup(line).day)) {
     return TripStep.byId(ops.status)!;
   }
   if ('${line.fields['driverName'] ?? ''}'.trim().isNotEmpty) {
@@ -204,6 +284,11 @@ bool _mentionsAirport(String text, String airport) {
   final FlightGap gap;
   if (flightNo.isNotEmpty) {
     gap = FlightGap.none;
+  } else if (airport.isEmpty &&
+      pickup.isEmpty &&
+      drop.isEmpty &&
+      route.isEmpty) {
+    gap = FlightGap.unknown;
   } else if (airport.isNotEmpty ||
       atPickup ||
       atDrop ||
@@ -215,12 +300,71 @@ bool _mentionsAirport(String text, String airport) {
   return (row: row, gap: gap);
 }
 
-/// The trip [line] of [b] as the board shows it.
-TripView tripViewOf(ConfirmedBooking b, BookingComponent line) {
-  final ops = LineOps.of(b, line.id);
-  final step = deriveTripStep(b, line, ops);
+/// How many travel. An invoice's own service was given the quantity of its
+/// line, which is vehicles and never people.
+int? _passengersOf(BookingComponent line, TripWords words) {
   final f = line.fields;
-  final pick = voucherPickup(line);
+  final byAge = [
+    for (final k in const ['adults', 'children', 'infants'])
+      _positiveInt(f[k]) ?? 0,
+  ].reduce((a, b) => a + b);
+  return _positiveInt(f['pax']) ??
+      (byAge > 0
+          ? byAge
+          : !_madeByInvoice.hasMatch(line.id) && line.pax > 0
+              ? line.pax
+              : words.persons);
+}
+
+/// The vehicle, and how many: entered, else the words'. The invoice form
+/// counts the vehicles in the quantity of the line, which its service
+/// keeps; the old form priced by person counted people there.
+String _vehicleOf(BookingComponent line, TripWords words, String title) {
+  final entered = _text(line.fields['vehicle']);
+  if (entered.isNotEmpty || words.vehicle.isEmpty) return entered;
+  final counted = _madeByInvoice.hasMatch(line.id) &&
+      !words.vehicle.contains(' × ') &&
+      !title.toLowerCase().contains('(per person)');
+  return vehiclesWords(words.vehicle, counted ? line.pax : 1);
+}
+
+/// The trip [line] of [b] as the board shows it: its own facts first, and
+/// what they leave out from the words of its invoice (trip_words.dart).
+///
+/// The server follows the invoice of a trip it has linked to it
+/// ([InvoiceLink]). For any other, [cancelledInvoices] are the numbers of
+/// the invoices that no longer stand: a trip such an invoice made is off
+/// the board, unless a driver is on it. Then it stays where it is and says
+/// so, because he would drive.
+TripView tripViewOf(ConfirmedBooking b, BookingComponent line,
+    {Set<String> cancelledInvoices = const {}}) {
+  final ops = LineOps.of(b, line.id);
+  final link = InvoiceLink.ofTrip(b, line.id);
+  final invoice = switch (link?.invoice ?? '') {
+    '' => b.invoiceNumber.trim(),
+    final number => number,
+  };
+  final off = link == null &&
+      _madeByInvoice.hasMatch(line.id) &&
+      cancelledInvoices.contains(invoice);
+  final marked = deriveTripStep(b, line, ops);
+  final step =
+      off && marked == TripStep.requested ? TripStep.cancelled : marked;
+  final offWords = 'Invoice $invoice was cancelled';
+  final title = _text(line.fields['title']);
+  final words = tripWordsOf(title);
+  final placed = const ['route', 'pickupPoint', 'dropPoint']
+      .any((k) => _text(line.fields[k]).isNotEmpty);
+  final f = placed ? line.fields : {...line.fields, 'route': words.route};
+  final pick = tripPickup(line);
+  // The people on the transfer, else everybody on the booking, as on Hotel
+  // check-ins: the driver holds up a name.
+  final own = passengerNames(f['travellers']);
+  final names = own.isNotEmpty
+      ? own
+      : passengerNames([for (final p in b.pilgrims) p.name].join('\n'));
+  final party = b.customerName.trim();
+  final lead = names.isEmpty ? party : names.first;
   final z = zoneOf(f);
   final pickDay = pick.day, pickClock = pick.clock;
   final pickupAt = pickDay == null || pickClock == null
@@ -267,7 +411,10 @@ TripView tripViewOf(ConfirmedBooking b, BookingComponent line) {
   final flight = _flight(f);
   final supplierPill = switch (line.status) {
     ComponentStatus.requested => 'COMPANY: ON REQUEST',
-    ComponentStatus.draft => 'COMPANY: DRAFT',
+    // An invoice's trip starts as a draft: nobody was asked yet, and the
+    // pill would sit on every one of them (as on Hotel check-ins).
+    ComponentStatus.draft when !_madeByInvoice.hasMatch(line.id) =>
+      'COMPANY: DRAFT',
     ComponentStatus.waitlisted => 'COMPANY: WAITLISTED',
     _ => '',
   };
@@ -275,7 +422,14 @@ TripView tripViewOf(ConfirmedBooking b, BookingComponent line) {
   final (reasonTitle, reasonText) = switch (step) {
     TripStep.cancelled when b.stage == BookingStage.cancelled =>
       ('Booking cancelled', b.cancellation.reason.trim()),
-    TripStep.cancelled => ('Cancelled', lastIsCancel ? ops.reason.trim() : ''),
+    TripStep.cancelled => (
+        'Cancelled',
+        lastIsCancel
+            ? ops.reason.trim()
+            : off
+                ? offWords
+                : link?.selfCancelReason('transfer') ?? ''
+      ),
     TripStep.noShow => ('No-show', ops.reason.trim()),
     TripStep.declined => ('Declined', ''),
     _ => ('', ''),
@@ -304,9 +458,9 @@ TripView tripViewOf(ConfirmedBooking b, BookingComponent line) {
     from: _text(f['pickupPoint']),
     to: _text(f['dropPoint']),
     route: _text(f['route']),
-    vehicle: _text(f['vehicle']),
-    leadPassenger: b.customerName.trim(),
-    passengers: _positiveInt(f['pax']) ?? (line.pax > 0 ? line.pax : null),
+    vehicle: _vehicleOf(line, words, title),
+    leadPassenger: lead,
+    passengers: _passengersOf(line, words),
     flightRow: flight.row,
     flightGap: flight.gap,
     supplierPill: supplierPill,
@@ -318,51 +472,152 @@ TripView tripViewOf(ConfirmedBooking b, BookingComponent line) {
     },
     reasonTitle: reasonTitle,
     reasonText: reasonText,
+    names: names,
+    partyLine: party.isEmpty
+        ? ''
+        : b.isB2b
+            ? 'Agent: $party'
+            : normName(party) == normName(lead)
+                ? ''
+                : 'Customer: $party',
+    invoice: invoice,
+    mismatch: step == TripStep.cancelled || step == TripStep.declined
+        ? ''
+        : off
+            ? offWords
+            : link?.mismatchOf(line, kTripFacts) ?? '',
+    sold: !off && (link?.gone ?? '').isEmpty,
+    link: link,
+    words: wordsWithoutPrice(title),
+    dayFromWords: pickDay != null && voucherPickup(line).day == null,
+    timeWords: pickClock == null ? _text(f['pickupTime']) : '',
   );
 }
 
-/// Every trip of [bookings].
-Iterable<TripView> _allTrips(Iterable<ConfirmedBooking> bookings) sync* {
-  for (final b in bookings) {
-    for (final c in b.components) {
-      if (c.kind == 'transport') yield tripViewOf(b, c);
-    }
+/// Whether [c] only repeats a trip that is on the board itself: the server
+/// knows it for a second record of that one (`Transport` and a price beside
+/// the rows of the travel box), and nobody gave it a driver, a mark or a
+/// day of its own. When in doubt both show.
+bool _repeats(ConfirmedBooking b, BookingComponent c) {
+  final twin = InvoiceLink.ofTrip(b, c.id)?.twin ?? '';
+  if (twin.isEmpty ||
+      c.status == ComponentStatus.cancelled ||
+      LineOps.of(b, c.id).statusText.isNotEmpty ||
+      _text(c.fields['driverName']).isNotEmpty ||
+      hasDriverPhone(c.fields['driverContact'])) {
+    return false;
   }
+  final day = tripPickup(c).day;
+  return b.components.any((x) =>
+      x.id == twin &&
+      x.kind == 'transport' &&
+      x.status != ComponentStatus.cancelled &&
+      x.status != ComponentStatus.declined &&
+      (day == null || tripPickup(x).day == day));
 }
+
+/// Every trip of [bookings], once. A line that bills one person by name and
+/// passport is no trip.
+List<TripView> allTrips(Iterable<ConfirmedBooking> bookings,
+        {Set<String> cancelledInvoices = const {}}) =>
+    [
+      for (final b in bookings)
+        for (final c in b.components)
+          if (c.kind == 'transport' && !_billsOnePerson(c) && !_repeats(b, c))
+            tripViewOf(b, c, cancelledInvoices: cancelledInvoices),
+    ];
+
+/// Whether the board must ask if an invoice still stands: a live trip that
+/// an invoice made and the server does not follow yet.
+bool asksItsInvoice(ConfirmedBooking b) =>
+    b.invoiceNumber.trim().isNotEmpty &&
+    b.stage.alertsLive &&
+    b.components.any((c) =>
+        c.kind == 'transport' &&
+        c.status != ComponentStatus.cancelled &&
+        _madeByInvoice.hasMatch(c.id) &&
+        InvoiceLink.ofTrip(b, c.id) == null);
+
+bool _billsOnePerson(BookingComponent c) =>
+    wordsBillOnePerson(_text(c.fields['title'])) &&
+    const ['route', 'pickupPoint', 'dropPoint', 'vehicle', 'serviceDate']
+        .every((k) => _text(c.fields[k]).isEmpty);
 
 /// The trips whose board day is [day] (3.1.7): a trip is on the Saudi
 /// date of its pick-up moment, or on its voucher day when it has no time.
-List<TripView> tripsOn(Iterable<ConfirmedBooking> bookings, OpsDay day) => [
-      for (final t in _allTrips(bookings))
+List<TripView> tripsOn(Iterable<ConfirmedBooking> bookings, OpsDay day,
+        {Set<String> cancelledInvoices = const {}}) =>
+    [
+      for (final t in allTrips(bookings, cancelledInvoices: cancelledInvoices))
         if (t.boardDay == day) t,
     ];
+
+/// How many days after the last day of its booking a trip without a day is
+/// still asked for: as far back as the board reads (ops_sources.dart).
+const kUndatedDays = 15;
+
+/// The open trips of live bookings that have no day, the sale made last
+/// first. No day of the board shows them, so they stand in a list of their
+/// own above it, until [today] is [kUndatedDays] past the last day the
+/// booking names: then the journey is over. [trips] are all of them, the
+/// dated ones too.
+List<TripView> undatedTrips(Iterable<TripView> trips, OpsDay today) {
+  final ends = <String, OpsDay>{};
+  for (final t in trips) {
+    final end = t.booking.travelEndAt;
+    for (final d in [
+      t.day,
+      if (end != null) OpsDay.ofInstant(end, OpsZone.pk.offsetHours),
+    ]) {
+      final last = ends[t.booking.number];
+      if (d != null && (last == null || last < d)) ends[t.booking.number] = d;
+    }
+  }
+  final oldest = today.addDays(-kUndatedDays);
+  return [
+    for (final t in trips)
+      if (t.day == null &&
+          t.step.isOpen &&
+          t.booking.stage.alertsLive &&
+          !((ends[t.booking.number] ?? today) < oldest))
+        t,
+  ]..sort((a, b) {
+      final x = a.booking.createdAt, y = b.booking.createdAt;
+      final sold = x == null || y == null
+          ? (x == null ? 1 : 0) - (y == null ? 1 : 0)
+          : y.compareTo(x);
+      if (sold != 0) return sold;
+      final n = b.booking.number.compareTo(a.booking.number);
+      return n != 0 ? n : _cidNumber(a.line.id).compareTo(_cidNumber(b.line.id));
+    });
+}
+
+/// The days from [from] on that have trips still to happen, each with how
+/// many, the nearest first: what an empty day says about the others.
+List<({OpsDay day, int trips})> tripDays(
+    Iterable<TripView> trips, OpsDay from) {
+  final byDay = <OpsDay, int>{};
+  for (final t in trips) {
+    final d = t.boardDay;
+    if (d == null || d < from || !t.step.isOpen) continue;
+    byDay[d] = (byDay[d] ?? 0) + 1;
+  }
+  return [
+    for (final d in byDay.keys.toList()..sort()) (day: d, trips: byDay[d]!),
+  ];
+}
 
 /// Tomorrow's trips that are urgent now, for the after-midnight notice on
 /// Today (3.3.2).
 List<TripView> crossMidnightUrgent(Iterable<ConfirmedBooking> bookings,
-        {required DateTime now, required OpsDay todaySa}) =>
+        {required DateTime now,
+        required OpsDay todaySa,
+        Set<String> cancelledInvoices = const {}}) =>
     [
-      for (final t in tripsOn(bookings, todaySa.addDays(1)))
+      for (final t in tripsOn(bookings, todaySa.addDays(1),
+          cancelledInvoices: cancelledInvoices))
         if (tripIsUrgent(t, now)) t,
     ];
-
-/// Transport lines on live bookings that have no pick-up date, so no day
-/// shows them (5.8).
-int undatedTripCount(Iterable<ConfirmedBooking> bookings) {
-  var n = 0;
-  for (final b in bookings) {
-    if (!b.stage.alertsLive) continue;
-    for (final c in b.components) {
-      if (c.kind != 'transport') continue;
-      if (c.status == ComponentStatus.cancelled ||
-          c.status == ComponentStatus.declined) {
-        continue;
-      }
-      if (voucherPickup(c).day == null) n++;
-    }
-  }
-  return n;
-}
 
 enum ChipTone { amber, grey, blue }
 
@@ -864,8 +1119,13 @@ String _shortPlace(String text) {
 }
 
 /// `Makkah › Madinah` for a bar label; '' when either place is unknown.
+/// A trip that has no places of its own has them in its route.
 String shortRoute(TripView t) {
-  final a = _shortPlace(t.from), b = _shortPlace(t.to);
+  final legs = t.from.isEmpty && t.to.isEmpty
+      ? t.route.split(RegExp(r'\s*›\s*|\s+to\s+'))
+      : [t.from, t.to];
+  if (legs.length != 2) return '';
+  final a = _shortPlace(legs.first), b = _shortPlace(legs.last);
   if (a.isEmpty || b.isEmpty) return '';
   return '$a › $b';
 }
@@ -1106,7 +1366,7 @@ List<DriverOption> driverOptions({
   }
 
   final candidates = [
-    for (final t in _allTrips(bookings))
+    for (final t in allTrips(bookings))
       if (isDriverName(t.driverName) && hasDriverPhone(t.driverPhone)) t,
   ]..sort((a, b) {
       final ma = a.pickupAt ?? a.line.startAt;
@@ -1168,6 +1428,41 @@ DriverOption _optionFor(
     }
   }
   return DriverOption(c, tripsThatDay: mine, busyAt: busy);
+}
+
+/// The service of [t] as it is saved when the desk fills in what was
+/// missing: what the window showed goes with it, so the words the board
+/// read become facts of the booking, and its voucher prints them.
+///
+/// The day and the hour stand as the booking form writes them: the clock
+/// text the voucher prints, and the same moment on a Lahore desk.
+BookingComponent filledIn(TripView t,
+    {OpsDay? day,
+    String clock = '',
+    String route = '',
+    String vehicle = '',
+    int? passengers}) {
+  final d = day ?? t.day;
+  final at = clock.isEmpty ? t.clock ?? '' : clock;
+  String known(String typed, String shown) =>
+      typed.trim().isEmpty ? shown : typed.trim();
+  final way = known(route, t.route), car = known(vehicle, t.vehicle);
+  final people = passengers ?? t.passengers;
+  return t.line.copyWith(
+    startAt: d == null
+        ? null
+        : at.isEmpty
+            ? d.startUtc(OpsZone.pk.offsetHours)
+            : instantAt(d, at, OpsZone.pk),
+    fields: {
+      ...t.line.fields,
+      if (way.isNotEmpty) 'route': way,
+      if (car.isNotEmpty) 'vehicle': car,
+      if (people != null) 'pax': '$people',
+      if (d != null) 'serviceDate': d.iso,
+      if (at.isNotEmpty) 'pickupTime': at,
+    },
+  );
 }
 
 /// Whether the server's no-driver alert would fire for this trip, rule

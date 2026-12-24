@@ -72,6 +72,27 @@ String tripPassengerWords(TripView t) {
 /// The lead passenger, `—` when the booking has no customer name.
 String tripLead(TripView t) => t.leadPassenger.isEmpty ? '—' : t.leadPassenger;
 
+/// What stands where the clock would when there is none: the words that
+/// were entered for it (`after Zuhr`), else `Time not set`.
+String tripTimeWords(TripView t) =>
+    t.timeWords.isEmpty ? 'Time not set' : t.timeWords;
+
+/// What stands where the flight would when no airport is named. Only two
+/// places say that a trip goes from a hotel to a hotel; a route (`Makkah
+/// ziyarat`) does not.
+String tripNoFlightText(TripView t) => t.from.isEmpty && t.to.isEmpty
+    ? 'No flight'
+    : 'Hotel to hotel · no flight';
+
+/// The amber words of a fact nobody entered yet.
+String tripMissingText(TripFact f) => switch (f) {
+      TripFact.day => 'Day not entered',
+      TripFact.time => 'Time not entered',
+      TripFact.route => 'Route not entered',
+      TripFact.vehicle => 'Vehicle not entered',
+      TripFact.passengers => 'Passengers not entered',
+    };
+
 /// `<from> › <to>`, a missing side shown as `—`; the route as typed when
 /// both places are empty; `—` when there is nothing at all (1.9).
 String tripRouteLine(TripView t) {
@@ -198,7 +219,7 @@ String tripSpokenSummary(TripView t, DateTime now) {
       ? ', ${shortDate(day)}'
       : '';
   final when = clock == null
-      ? 'Time not set'
+      ? tripTimeWords(t)
       : t.zone == OpsZone.sa
           ? '$clock pick-up$date'
           : '$clock pick-up, ${t.zone.word} time$date';
@@ -220,12 +241,18 @@ String tripSpokenSummary(TripView t, DateTime now) {
   final chip = tripChip(t, now);
   final pax = tripPassengerWords(t);
   final lead = t.leadPassenger;
-  final who = [if (lead.isNotEmpty) lead, if (pax.isNotEmpty) pax].join(', ');
+  final who = [
+    if (lead.isNotEmpty) lead,
+    if (pax.isNotEmpty) pax,
+    if (t.partyLine.isNotEmpty) t.partyLine,
+  ].join(', ');
   final parts = [
     route.isEmpty ? when : '$when, $route',
     '${t.step.label}$driver',
     if (chip != null) chip.spoken,
     if (who.isNotEmpty) who,
+    if (t.day == null) tripMissingText(TripFact.day),
+    if (t.mismatch.isNotEmpty) t.mismatch,
     'Booking ${t.booking.number}',
     'Press to open',
   ];
@@ -281,6 +308,45 @@ String tripNoteStamp(OpsNote n, DateTime now) {
   final who = shortName(n.byName, n.by);
   final at = n.at;
   return at == null ? who : '$who · ${stampWhen(at, now, OpsZone.sa)}';
+}
+
+/// How a trip and its invoice disagree: red when the invoice no longer has
+/// the trip, amber when it says something else, as on Hotel check-ins. The
+/// words may be long, so they wrap where an [OpsFlag] would shrink them.
+class TripMismatchFlag extends StatelessWidget {
+  const TripMismatchFlag(this.trip, {super.key});
+
+  final TripView trip;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = opsToneColor(trip.sold ? OpsTone.amber : OpsTone.red);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: .09),
+        borderRadius: BorderRadius.circular(AppRadius.md),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Icon(Icons.receipt_long_outlined, size: 12, color: color),
+          ),
+          const SizedBox(width: AppSpace.xs2),
+          Flexible(
+            child: Text(
+              trip.mismatch,
+              style: AppType.bodySmall(color: color).copyWith(
+                  fontSize: 12, height: 1.35, fontWeight: FontWeight.w600),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 /// The amber block of a trip that has no driver (5.3.1): `No driver
@@ -541,7 +607,7 @@ class _TripCardState extends State<TripCard> {
                         decorationThickness: 2,
                       ))
                 else
-                  Text('Time not set',
+                  Text(tripTimeWords(t),
                       style: AppType.bodySmall(color: cc.warning).copyWith(
                           fontSize: 15, fontWeight: FontWeight.w600)),
               ],
@@ -559,31 +625,52 @@ class _TripCardState extends State<TripCard> {
             ],
           ),
         ],
+        if (t.mismatch.isNotEmpty) ...[
+          const SizedBox(height: AppSpace.xs2),
+          TripMismatchFlag(t),
+        ],
         const SizedBox(height: AppSpace.sm2),
         _route(),
         const SizedBox(height: AppSpace.sm2),
         if (!widget.compact) ...[
-          _flightRow(detail),
-          const SizedBox(height: AppSpace.xs2),
+          if (t.flightGap != FlightGap.unknown) ...[
+            _flightRow(detail),
+            const SizedBox(height: AppSpace.xs2),
+          ],
         ],
         _detailRow(
           Icons.people_alt_outlined,
-          Text.rich(
-            TextSpan(children: [
-              TextSpan(
-                  text: tripLead(t),
-                  style: const TextStyle(fontWeight: FontWeight.w600)),
-              if (tripPassengerWords(t).isNotEmpty)
-                TextSpan(text: ' · ${tripPassengerWords(t)}'),
-            ]),
-            style: _detailStyle(detail),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text.rich(
+                TextSpan(children: [
+                  TextSpan(
+                      text: tripLead(t),
+                      style: const TextStyle(fontWeight: FontWeight.w600)),
+                  if (tripPassengerWords(t).isNotEmpty)
+                    TextSpan(text: ' · ${tripPassengerWords(t)}'),
+                ]),
+                style: _detailStyle(detail),
+              ),
+              if (t.partyLine.isNotEmpty)
+                Text(t.partyLine,
+                    style: AppType.bodySmall(color: cc.textTertiary)
+                        .copyWith(fontSize: detail)),
+              if (!widget.compact) ?_missing(TripFact.passengers, detail),
+            ],
           ),
         ),
-        if (!widget.compact && t.vehicle.isNotEmpty) ...[
-          const SizedBox(height: AppSpace.xs2),
-          _detailRow(Icons.directions_car_outlined,
-              Text(t.vehicle, style: _detailStyle(detail))),
-        ],
+        if (!widget.compact)
+          if (t.vehicle.isNotEmpty ||
+              (t.step.isOpen && t.missing.contains(TripFact.vehicle))) ...[
+            const SizedBox(height: AppSpace.xs2),
+            _detailRow(
+                Icons.directions_car_outlined,
+                _missing(TripFact.vehicle, detail) ??
+                    Text(t.vehicle, style: _detailStyle(detail))),
+          ],
         const SizedBox(height: AppSpace.xs2),
         _driver(detail),
         if (!widget.compact && note != null) ...[
@@ -604,6 +691,10 @@ class _TripCardState extends State<TripCard> {
         Text(t.booking.number,
             style: AppType.bodySmall(color: cc.textSecondary)
                 .copyWith(fontSize: 12, fontWeight: FontWeight.w600)),
+        if (!widget.compact && t.invoice.isNotEmpty)
+          Text(t.invoice,
+              style: AppType.bodySmall(color: cc.textTertiary)
+                  .copyWith(fontSize: 12)),
         if (!widget.compact)
           tripStampText(t,
               now: env.now,
@@ -616,6 +707,16 @@ class _TripCardState extends State<TripCard> {
 
   TextStyle _detailStyle(double size) =>
       AppType.bodySmall(color: cc.textPrimary).copyWith(fontSize: size);
+
+  /// The amber words of [f] while it is missing on an open trip, or null.
+  Widget? _missing(TripFact f, double size) {
+    final t = widget.trip;
+    return t.step.isOpen && t.missing.contains(f)
+        ? Text(tripMissingText(f),
+            style: AppType.bodySmall(color: cc.warning)
+                .copyWith(fontSize: size, fontWeight: FontWeight.w600))
+        : null;
+  }
 
   Widget _detailRow(IconData icon, Widget text, {Widget? trailing}) => Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -638,6 +739,7 @@ class _TripCardState extends State<TripCard> {
         .copyWith(fontSize: 14, fontWeight: FontWeight.w600, height: 1.43);
     Widget line(Widget text, String full) =>
         Tooltip(message: full, child: text);
+    if (_missing(TripFact.route, 14) case final none?) return none;
     if (t.from.isEmpty && t.to.isEmpty) {
       final r = tripRouteLine(t);
       return line(
@@ -693,11 +795,15 @@ class _TripCardState extends State<TripCard> {
         );
       case FlightGap.noFlight:
         return _detailRow(
-          Icons.bed_outlined,
-          Text('Hotel to hotel · no flight',
+          t.from.isEmpty && t.to.isEmpty
+              ? Icons.airplanemode_inactive
+              : Icons.bed_outlined,
+          Text(tripNoFlightText(t),
               style: AppType.bodySmall(color: cc.textTertiary)
                   .copyWith(fontSize: size)),
         );
+      case FlightGap.unknown:
+        return const SizedBox.shrink();
       case FlightGap.numberMissing:
         return Align(
           alignment: Alignment.centerLeft,

@@ -1,9 +1,10 @@
 /// Settings, the owner's login only (the same test as the CEO door and the
 /// Board, [isOwnerLogin]; the server accepts the same addresses): invoices
-/// saved before Hotel check-ins followed them may have hotel stays the
-/// board does not show, or shows with old dates. This lists what would
-/// change, and puts it right only when asked, fifty invoices at a time
-/// (functions/stay-repair.js). Only bookings are ever written.
+/// saved before Hotel check-ins and Transport dispatch followed them may
+/// have hotel stays and transfers the boards do not show, or show with old
+/// dates. This lists what would change, and puts it right only when asked,
+/// fifty invoices at a time (functions/stay-repair.js). Only bookings are
+/// ever written.
 library;
 
 import 'dart:convert';
@@ -22,8 +23,9 @@ import 'booking_line_changes.dart' show stayDayWords;
 import 'ops/ops_sources.dart' show isOwnerLogin;
 import 'widgets/admin_ui.dart';
 
-/// One stay of a list, and what happens to it; a sale that is left alone
-/// has only [what]: why.
+/// One stay or transfer of a list, and what happens to it; a sale that is
+/// left alone has only [what]: why. A transfer has its way in [hotel] and
+/// its day in [checkIn].
 class StayRepairRow {
   const StayRepairRow({
     this.invoice = '',
@@ -79,7 +81,7 @@ class StayRepairPlan {
 
   final StayRepairList show, cancel, flag, left;
 
-  /// Bookings to put right, and stays the board will ask a mark for.
+  /// Bookings to put right, and stays Hotel check-ins will ask a mark for.
   final int bookings, unmarked;
   final int invoicesRead, bookingsRead;
 
@@ -271,23 +273,25 @@ class _RepairCardState extends ConsumerState<HotelStaysRepairCard> {
     final done = _done;
     final strong =
         AppType.bodySmall().copyWith(fontWeight: FontWeight.w600);
-    String stays(int k, String one, String many) =>
-        k == 1 ? '1 stay $one' : '$k stays $many';
+    // A stay or a transfer: a booking calls both a service.
+    String services(int k, String one, String many) =>
+        k == 1 ? '1 service $one' : '$k services $many';
     return AdminPanel(
       padding: const EdgeInsets.all(AppSpace.md),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Older hotel bookings for Hotel check-ins',
+          Text('Older bookings for Hotel check-ins and Transport dispatch',
               style: AppType.h3().copyWith(fontSize: 18)),
           const SizedBox(height: AppSpace.sm),
           Text(
-              'Invoices saved before this update may have hotel stays that '
-              'Hotel check-ins does not show, or shows with old dates. Check '
-              'lists them; nothing is written until you ask. Only bookings '
-              'are written. Invoices, payments, the ledger and the desk\'s '
-              'check-in marks are never touched. August test numbers '
-              '(MF-BKG-2608…) and anything marked TEST are left alone.',
+              'Invoices saved before this update may have hotel stays and '
+              'transfers that the two boards do not show, or show with old '
+              'dates. Check lists them; nothing is written until you ask. '
+              'Only bookings are written. Invoices, payments, the ledger and '
+              'the desk\'s marks on the boards are never touched. August test '
+              'numbers (MF-BKG-2608…) and anything marked TEST are left '
+              'alone.',
               style: AppType.bodySmall(color: cc.textSecondary)),
           const SizedBox(height: AppSpace.md),
           Wrap(
@@ -329,7 +333,8 @@ class _RepairCardState extends ConsumerState<HotelStaysRepairCard> {
           if (plan != null) ...[
             if (plan.todo.isEmpty) ...[
               const SizedBox(height: AppSpace.sm),
-              Text('Every hotel stay on an invoice is on Hotel check-ins.',
+              Text('Every hotel stay and transfer on an invoice is on its '
+                  'board.',
                   key: const ValueKey('hotel-stays-none'),
                   style: strong.copyWith(color: cc.success)),
             ],
@@ -339,8 +344,8 @@ class _RepairCardState extends ConsumerState<HotelStaysRepairCard> {
                 'invoice${plan.invoicesRead == 1 ? '' : 's'} and '
                 '${plan.bookingsRead} '
                 'booking${plan.bookingsRead == 1 ? '' : 's'}.'
-                '${plan.unmarked == 0 ? '' : ' ${plan.unmarked == 1 ? '1 of these stays' : '${plan.unmarked} of these stays'} '
-                    'began in the last 15 days. The board will ask for '
+                '${plan.unmarked == 0 ? '' : ' ${plan.unmarked == 1 ? '1 hotel stay' : '${plan.unmarked} hotel stays'} '
+                    'began in the last 15 days. Hotel check-ins will ask for '
                     '${plan.unmarked == 1 ? 'its' : 'their'} mark, because '
                     'nobody could mark ${plan.unmarked == 1 ? 'it' : 'them'} '
                     'before.'}',
@@ -348,13 +353,13 @@ class _RepairCardState extends ConsumerState<HotelStaysRepairCard> {
             for (final (list, words, color) in [
               (
                 plan.show,
-                stays(plan.show.count, 'will appear or get what is missing',
+                services(plan.show.count, 'will appear or get what is missing',
                     'will appear or get what is missing'),
                 cc.textPrimary
               ),
               (
                 plan.cancel,
-                stays(
+                services(
                     plan.cancel.count,
                     'will be cancelled, because its invoice no longer has it',
                     'will be cancelled, because their invoice no longer has '
@@ -363,7 +368,7 @@ class _RepairCardState extends ConsumerState<HotelStaysRepairCard> {
               ),
               (
                 plan.flag,
-                stays(
+                services(
                     plan.flag.count,
                     'will only be flagged, because somebody has worked on it',
                     'will only be flagged, because somebody has worked on '
