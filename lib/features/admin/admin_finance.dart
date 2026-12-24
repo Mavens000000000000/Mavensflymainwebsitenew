@@ -2298,7 +2298,7 @@ class _VoucherDetailDialog extends ConsumerWidget {
           Text(
               '${d.format(t.date)}'
               '${party == null ? '' : '  ·  ${party.name}'}'
-              '${canEdit ? '' : '  ·  View only'}',
+              '${canEdit || perms.can('void') ? '' : '  ·  View only'}',
               style: AppType.bodySmall(color: cc.textSecondary)),
         ]);
     final tags = <Widget>[TypeTag(t.voucher.label, color), statusChip];
@@ -2387,7 +2387,10 @@ class _VoucherDetailDialog extends ConsumerWidget {
                               padding: const EdgeInsets.only(top: 4),
                               child: unvoidHiddenReasonText(entry,
                                   style: AppType.bodySmall(color: cc.error))!,
-                            ),
+                            )
+                          else if (!canEdit)
+                            Text(EntryWords.whoUnvoids,
+                                style: AppType.bodySmall(color: cc.error)),
                         ]),
                   ),
                 section('THE ENTRY — DEBIT / CREDIT'),
@@ -2453,7 +2456,7 @@ class _VoucherDetailDialog extends ConsumerWidget {
                 if (t.createdBy.isNotEmpty)
                   DetailRow('Entered by', t.createdBy),
                 if (t.createdAt != null)
-                  DetailRow('Entered on', d.format(t.createdAt!)),
+                  DetailRow('Entered on', EntryWords.enteredOn(t.createdAt!)),
                 // The General Ledger's plain box showed the id; a ledger
                 // row opens this window now, so the id stands here.
                 DetailRow('Transaction ID', t.id),

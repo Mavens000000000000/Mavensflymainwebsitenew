@@ -34,7 +34,7 @@ import '../../data/invoice_costs.dart'
 import '../../data/fx_api.dart';
 import '../../data/import_dedupe.dart';
 import '../../data/invoice_payment.dart'
-    show invoiceNumberFromReceipt, otherPartsOf, partOfPaymentText;
+    show invoiceNumberFromReceipt, otherPartsOf, paidOnOf, partOfPaymentText;
 import '../../data/ledger_entry.dart'
     show EditRouteKind, EntryWords, editRouteOf, ledgerEntryOf;
 import '../../data/models/cms_models.dart'
@@ -2589,7 +2589,7 @@ class _StatementEntryDialog extends ConsumerWidget {
               if (txn.createdBy.isNotEmpty)
                 DetailRow('Entered by', txn.createdBy),
               if (txn.createdAt != null)
-                DetailRow('Entered on', d.format(txn.createdAt!)),
+                DetailRow('Entered on', EntryWords.enteredOn(txn.createdAt!)),
               if (txn.details.isNotEmpty) ...[
                 _entrySection('SERVICE DETAILS'),
                 for (final f in txn.details) DetailRow(f.l, f.v),
@@ -2628,8 +2628,8 @@ class _StatementEntryDialog extends ConsumerWidget {
                   DetailRow('Receipt group', doc.receiptGroup),
                 if (doc.createdAt != null)
                   DetailRow('Issued on', d.format(doc.createdAt!)),
-                if (doc.paidAt != null)
-                  DetailRow('Paid on', d.format(doc.paidAt!)),
+                if (paidOnOf(doc) case final on?)
+                  DetailRow('Paid on', d.format(on)),
                 if (doc.createdBy.isNotEmpty)
                   DetailRow('Issued by', doc.createdBy),
                 if (doc.isForeign)
