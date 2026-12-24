@@ -797,7 +797,9 @@ class _DeferredLoadError extends StatelessWidget {
 ///
 /// A window, a page over the console or one part of a screen that cannot be
 /// built says so in its own place ([BrokenPart]) and the console behind it
-/// stands; this page is for a fault that leaves no screen to stand on.
+/// stands; this page is for a fault that leaves no screen to stand on. What
+/// a window cannot lay out or paint leaves a hole in that window only, and
+/// the log has the fault.
 ///
 /// The load-failure guard in [DeferredRoute] catches loadLibrary() failures
 /// only. If the loaded screen's own build throws — as /admin did on
@@ -855,6 +857,7 @@ class _AdminErrorBoundaryState extends State<AdminErrorBoundary> {
               .contains(details.library)) {
         return;
       }
+      if (!_breaksOwnScreen(details)) return;
       // The handler runs inside the failed build; defer the rebuild
       // until the frame is done.
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -863,6 +866,26 @@ class _AdminErrorBoundaryState extends State<AdminErrorBoundary> {
         }
       });
     };
+  }
+
+  /// Whether what failed stands in the console's own screen. A window, a
+  /// menu or a page over it is drawn beside it, not in it: a drawing that
+  /// fails there took the whole console away until 24 Dec 2026, with the work
+  /// typed on the page behind.
+  bool _breaksOwnScreen(FlutterErrorDetails details) {
+    final screen = context.findRenderObject();
+    final named = details.informationCollector?.call() ?? const [];
+    for (final node in named) {
+      final failed = node.value;
+      if (screen == null || failed is! RenderObject) continue;
+      RenderObject? at = failed;
+      while (at != null && !identical(at, screen)) {
+        at = at.parent;
+      }
+      return at != null;
+    }
+    // A fault in building names no place; [BrokenPart] knows where it was.
+    return true;
   }
 
   @override

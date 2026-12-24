@@ -28,6 +28,15 @@ class _BreaksInLayout extends StatelessWidget {
       const Column(children: [Expanded(child: Text('Never seen'))]);
 }
 
+/// A drawing the console can build and lay out, and cannot paint.
+class _BadPaint extends CustomPainter {
+  const _BadPaint();
+  @override
+  void paint(Canvas canvas, Size size) => throw StateError('No such colour');
+  @override
+  bool shouldRepaint(_BadPaint old) => false;
+}
+
 Widget _console(Widget Function(BuildContext) screen, {bool dark = false}) =>
     MaterialApp(
       scaffoldMessengerKey: rootMessengerKey,
@@ -280,5 +289,98 @@ void main() {
       find.textContaining('look in the list whether it went through'),
       findsOneWidget,
     );
+  });
+
+  for (final (name, size) in [
+    ('laptop', const Size(1366, 860)),
+    ('phone', const Size(390, 844)),
+  ]) {
+    testWidgets('a drawing that cannot be painted in a window leaves the '
+        'console, and what is typed on it, alone ($name)', (t) async {
+      t.view.physicalSize = size;
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      final report = FlutterError.onError;
+      final log = <String>[];
+      FlutterError.onError = (d) => log.add('${d.exception}');
+      late final int page, typedBehind, typedAfter;
+      try {
+        await t.pumpWidget(
+          _console(
+            (_) => _screen(
+              onOpen: (context) => showDialog<void>(
+                context: context,
+                builder: (_) => const AlertDialog(
+                  title: Text('Costing'),
+                  content: CustomPaint(
+                    painter: _BadPaint(),
+                    size: Size(200, 80),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await t.enterText(
+          find.byKey(const ValueKey('typed')),
+          'Bilal, 4 rooms',
+        );
+        await t.tap(find.text('Open the lead'));
+        await _wait(t);
+        page = find.text('The console failed to render').evaluate().length;
+        typedBehind = find.text('Bilal, 4 rooms').evaluate().length;
+        // A press beside the window closes it.
+        await t.tapAt(const Offset(5, 5));
+        await _wait(t);
+        typedAfter = find.text('Bilal, 4 rooms').evaluate().length;
+        await t.pumpWidget(const SizedBox());
+      } finally {
+        FlutterError.onError = report;
+      }
+      expect(log, contains('Bad state: No such colour'));
+      expect((page, typedBehind, typedAfter), (0, 1, 1));
+    });
+  }
+
+  testWidgets('a drawing of the console\'s own screen that cannot be painted '
+      'brings the error page, also while a window lies over it', (t) async {
+    final report = FlutterError.onError;
+    FlutterError.onError = (_) {};
+    late StateSetter redraw;
+    var bad = false;
+    late final int before, after;
+    try {
+      await t.pumpWidget(
+        _console(
+          (_) => _screen(
+            part: StatefulBuilder(
+              builder: (context, setState) {
+                redraw = setState;
+                return bad
+                    ? const CustomPaint(
+                        painter: _BadPaint(),
+                        size: Size(200, 80),
+                      )
+                    : const Text('A chart');
+              },
+            ),
+            onOpen: (context) => showDialog<void>(
+              context: context,
+              builder: (_) => const AlertDialog(title: Text('Costing')),
+            ),
+          ),
+        ),
+      );
+      await t.tap(find.text('Open the lead'));
+      await _wait(t);
+      before = find.text('The console failed to render').evaluate().length;
+      redraw(() => bad = true);
+      await _wait(t);
+      after = find.text('The console failed to render').evaluate().length;
+      await t.pumpWidget(const SizedBox());
+    } finally {
+      FlutterError.onError = report;
+    }
+    expect((before, after), (0, 1));
   });
 }
