@@ -334,6 +334,44 @@ void main() {
     expect(deposit.amountPkr, 200000);
   });
 
+  test('of a payment whose parts came apart every line can say what the whole '
+      'came to: on another account, on another day, in another bank', () async {
+    await _pay();
+    final [a, b, c] = _receipts();
+    FinTxn now(FinTxn t, Map<String, dynamic> change) =>
+        FinTxn.fromMap(t.id, {...t.toMap(), ...change});
+    ({num whole, int parts})? partOf(List<FinTxn> ledger, int i) {
+      final row = ledgerRows(ledger)[i];
+      final whole = wholeOf(row, wholePayments(ledger));
+      return whole == null
+          ? null
+          : (whole: whole.amountPkr, parts: whole.txns.length);
+    }
+
+    expect(partOf([a, b, c], 0), isNull, reason: 'the line is all of it');
+    for (final change in <Map<String, dynamic>>[
+      {'partyId': 'AG2'},
+      {'date': _day.subtract(const Duration(days: 1)).toIso8601String()},
+      {'debitAccountId': 'meezan'},
+    ]) {
+      final ledger = [a, b, now(c, change)];
+      expect(ledgerRows(ledger), hasLength(2), reason: '$change');
+      expect(partOf(ledger, 0), (whole: 200000, parts: 3), reason: '$change');
+      expect(partOf(ledger, 1), (whole: 200000, parts: 3), reason: '$change');
+    }
+    // What does not count is no part of what came.
+    for (final change in <Map<String, dynamic>>[
+      {'voided': true},
+      {'approved': false},
+    ]) {
+      final ledger = [a, b, now(c, change)];
+      expect(partOf(ledger, 0), isNull, reason: '$change');
+      expect(partOf(ledger, 1), isNull, reason: '$change');
+    }
+    // Another desk's payment of the same second is not a part of this one.
+    expect(partOf([a, b, now(c, {'createdBy': 'nida@example.test'})], 0), isNull);
+  });
+
   test('the rows of any list come to what its entries come to', () async {
     await _pay();
     await _pay(
@@ -375,13 +413,28 @@ void main() {
           as Map<String, dynamic>;
   for (final c in (shared['cases'] as List).cast<Map<String, dynamic>>()) {
     test('shared case: ${c['name']}', () {
-      final rows = ledgerRows([
-        for (final (i, e) in (c['entries'] as List).indexed)
-          FinTxn.fromMap('$i', {
-            ...shared['usual'] as Map<String, dynamic>,
-            ...e as Map<String, dynamic>,
-          }),
-      ]);
+      final rows = ledgerRows(
+        [
+          for (final (i, e) in (c['entries'] as List).indexed)
+            FinTxn.fromMap('$i', {
+              ...shared['usual'] as Map<String, dynamic>,
+              ...e as Map<String, dynamic>,
+            }),
+        ],
+        onPaper: paymentNumbersOnPaper([
+          for (final MapEntry(key: number, value: payment)
+              in (c['papers'] as Map<String, dynamic>? ?? const {}).entries)
+            InvoiceDoc(
+              number: number,
+              kind: 'receipt',
+              customerName: 'Al Noor Travels',
+              phone: '',
+              dept: 'umrah',
+              items: const [],
+              receiptGroup: '$payment',
+            ),
+        ]),
+      );
       final wanted = (c['rows'] as List).cast<Map<String, dynamic>>();
       expect(
         [for (final r in rows) (r.number, r.amountPkr)],

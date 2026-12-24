@@ -39,7 +39,7 @@ import 'invoice_allocation.dart'
 import 'invoice_payment.dart' show refundedReceiptText;
 import 'ledger_entry.dart';
 import 'models/cms_models.dart' show ActivityEntry, InvoiceDoc;
-import 'models/finance_models.dart' show FinTxn;
+import 'models/finance_models.dart' show FinTxn, VoucherType;
 import 'safeguards_api.dart' show monthKey, monthName;
 
 /// What the actions write. [logAs] is the activity-log summary of the plan
@@ -599,6 +599,107 @@ class FirestoreLedgerEntryWriter implements LedgerEntryWriter {
     });
   }
 
+  /// Ticks [lines] against the bank's statement, or takes their tick off: a
+  /// payment with all its parts or not at all, as the bank has one deposit of
+  /// it.
+  ///
+  /// In one plain write, which the screen shows at once. When the database
+  /// refuses that, it is done once more with care ([_setReconciled]): an entry
+  /// whose invoice went to another department since follows it, a payment over
+  /// more invoices than the database looks up at once goes in steps
+  /// ([_together]), and what cannot be ticked is said with its reason.
+  Future<void> setReconciled(List<FinTxn> lines, bool reconciled) async {
+    if (lines.isEmpty) return;
+    final batch = _db.batch();
+    for (final t in lines) {
+      batch.update(_txns.doc(t.id), {'reconciled': reconciled});
+    }
+    try {
+      return await batch.commit();
+    } on FirebaseException catch (e) {
+      if (e.code != 'permission-denied') rethrow;
+    }
+    final depts = await _departmentsOf(lines);
+    await _together(
+      lines,
+      write: (part, _) => _setReconciled(part, reconciled, depts),
+      takeBack: (part, _) => _setReconciled(part, !reconciled, depts),
+    );
+  }
+
+  /// One transaction of [setReconciled].
+  ///
+  /// The database holds an entry against the department of its invoice
+  /// (`invoiceDeptAgrees`). A receipt that stayed on the department its
+  /// invoice had left refused the tick of the whole deposit, to everybody, the
+  /// CEO too: it goes to the department in [depts], as it does when the
+  /// invoice is cancelled.
+  Future<void> _setReconciled(
+    List<FinTxn> lines,
+    bool reconciled,
+    Map<String, Object?> depts,
+  ) => _run((tx) async {
+    final snaps = await _getAll(tx, [for (final t in lines) _txns.doc(t.id)]);
+    final books = await tx.get(_books);
+    _refuseClosed(
+      books,
+      snaps,
+      lines,
+      EntryAction.reconcile,
+      ref: combinedGroupOf(lines.first),
+    );
+    for (final (i, d) in snaps.indexed) {
+      final now = _held(d, lines[i]);
+      if (!now.agreesWithItsRate) {
+        throw StateError(
+          EntryWords.disagreesWithRate(
+            ref: now.refNo,
+            currency: now.currency,
+            amountFx: now.amountFx,
+            fxRate: now.fxRate,
+            impliedPkr: now.impliedPkr,
+            amountPkr: now.amountPkr,
+          ),
+        );
+      }
+      final id = now.invoiceId ?? '';
+      tx.update(_txns.doc(now.id), {
+        'reconciled': reconciled,
+        if (depts.containsKey(id) && depts[id] != d.data()!['dept'])
+          'dept': depts[id],
+      });
+    }
+  });
+
+  /// The department each invoice of [lines] is on, by the invoice's id.
+  ///
+  /// Who works as Accounts from another department may read the ledger and not
+  /// every invoice: the invoice's sale then says it, which stands on the same
+  /// department. What cannot be found is left out, and its entry is written as
+  /// it is.
+  Future<Map<String, Object?>> _departmentsOf(List<FinTxn> lines) async {
+    Future<Map<String, Object?>> of(String id) async {
+      try {
+        final d = await _invoices.doc(id).get();
+        return d.exists ? {id: d.data()!['dept']} : const {};
+      } catch (_) {
+        final own = await _txns.where('invoiceId', isEqualTo: id).get();
+        return {
+          for (final d in own.docs)
+            if (d.data()['voucher'] == VoucherType.sale.name &&
+                d.data()['voided'] != true)
+              id: d.data()['dept'],
+        };
+      }
+    }
+
+    final found = await Future.wait([
+      for (final id in {for (final t in lines) t.invoiceId ?? ''})
+        if (id.isNotEmpty) of(id),
+    ]);
+    return {for (final m in found) ...m};
+  }
+
   @override
   Future<void> setDetails({
     required FinTxn line,
@@ -824,13 +925,15 @@ class FirestoreLedgerEntryWriter implements LedgerEntryWriter {
 
   /// The closed month, as the database rule `booksOpen` compares it: the
   /// line's stored date against `settings/books.closedUntilIso`. The
-  /// planner said it first; a stale screen gets the same words here.
+  /// planner said it first; a stale screen gets the same words here. [ref]
+  /// names the whole payment where its parts have numbers of their own.
   void _refuseClosed(
     DocumentSnapshot<Map<String, dynamic>> books,
     List<DocumentSnapshot<Map<String, dynamic>>> snaps,
     List<FinTxn> lines,
-    EntryAction action,
-  ) {
+    EntryAction action, {
+    String ref = '',
+  }) {
     final until = '${books.data()?['closedUntilIso'] ?? ''}';
     if (until.isEmpty) return;
     for (final (i, d) in snaps.indexed) {
@@ -840,7 +943,7 @@ class FirestoreLedgerEntryWriter implements LedgerEntryWriter {
         throw StateError(
           EntryWords.closedMonth(
             month,
-            lines[i].refNo,
+            ref.isEmpty ? lines[i].refNo : ref,
             EntryWords.verb(action),
           ),
         );

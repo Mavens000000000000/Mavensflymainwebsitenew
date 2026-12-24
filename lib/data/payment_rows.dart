@@ -14,6 +14,7 @@
 library;
 
 import '../core/utils/format.dart' show money, money2;
+import 'models/cms_models.dart' show InvoiceDoc;
 import 'models/finance_models.dart';
 
 final _receiptMark = RegExp(r'· Receipt (MF-CRV-[0-9-]+)');
@@ -23,10 +24,26 @@ final _receiptMark = RegExp(r'· Receipt (MF-CRV-[0-9-]+)');
 /// '' for an entry that is no part of a payment made in one of the two
 /// windows, which then stands for itself. The exchange line of a vendor
 /// payment is no money paid: it stands for itself too.
-String paymentNumberOf(FinTxn t) => switch (t.voucher) {
-  VoucherType.receipt => _receiptMark.firstMatch(t.description)?[1] ?? '',
-  VoucherType.payment => t.payGroup,
-  _ => '',
+///
+/// [onPaper] ([paymentNumbersOnPaper]) has the number of a part whose words
+/// lost it.
+String paymentNumberOf(FinTxn t, {Map<String, String> onPaper = const {}}) =>
+    switch (t.voucher) {
+      VoucherType.receipt =>
+        _receiptMark.firstMatch(t.description)?[1] ?? onPaper[t.refNo] ?? '',
+      VoucherType.payment => t.payGroup,
+      _ => '',
+    };
+
+/// The payment each receipt of [papers] is of, by the receipt's own number.
+/// Until 23 December 2026 "Edit receipt" wrote the words of a part afresh,
+/// without the number of its payment; the paper of the part kept it
+/// (`receiptGroup`). The screens hold the newest papers only: a part whose
+/// paper is not among them stands for itself, as before.
+Map<String, String> paymentNumbersOnPaper(Iterable<InvoiceDoc> papers) => {
+  for (final d in papers)
+    if (d.kind == 'receipt' && d.receiptGroup.isNotEmpty)
+      d.number: d.receiptGroup,
 };
 
 /// The cash or bank account the money of [t] went into or came out of.
@@ -42,9 +59,16 @@ String moneyAccountOf(FinTxn t) =>
 /// payments. An invoice that went to another account took its part of the
 /// money along: each account's statement shows its own part ([byParty]), the
 /// bank still the one deposit.
-String _keyOf(FinTxn t, {required bool byParty, required String side}) {
-  final number = paymentNumberOf(t);
+String _keyOf(
+  FinTxn t,
+  String number, {
+  required bool byParty,
+  required String side,
+}) {
   if (number.isEmpty) return '';
+  // The day this computer shows, by which every list here cuts its period too.
+  // By Lahore's day, which the server has, a computer on another clock put a
+  // payment into the opening that has a part in the period.
   final d = t.date.toLocal();
   return [
     number,
@@ -62,10 +86,13 @@ String _keyOf(FinTxn t, {required bool byParty, required String side}) {
 
 /// One line of a list: an entry, or every part of one payment.
 class LedgerRow {
-  LedgerRow(this.txns) : assert(txns.isNotEmpty);
+  LedgerRow(this.txns, {this.payment = ''}) : assert(txns.isNotEmpty);
 
   /// The parts in the order they were posted; one for a plain entry.
   final List<FinTxn> txns;
+
+  /// The number of the payment these are parts of, as [ledgerRows] found it.
+  final String payment;
 
   FinTxn get first => txns.first;
 
@@ -74,7 +101,11 @@ class LedgerRow {
 
   /// What the line is known by: the payment's number when it has several
   /// parts, else the entry's own.
-  String get number => isShared ? paymentNumberOf(first) : first.refNo;
+  String get number => !isShared
+      ? first.refNo
+      : payment.isNotEmpty
+      ? payment
+      : paymentNumberOf(first);
 
   /// All the money of the payment, as it came.
   num get amountPkr => money2(txns.fold<num>(0, (sum, t) => sum + t.amountPkr));
@@ -103,21 +134,26 @@ class LedgerRow {
 /// [side] is what the list says of a line beside its money: the accounts it
 /// names, or whether the money came in or went out. Parts that are not on one
 /// side (one was filed under another account since) are lines of their own.
+///
+/// [onPaper] is [paymentNumbersOnPaper] of the papers the screen holds: with it
+/// a part whose words lost the number of its payment is found.
 List<LedgerRow> ledgerRows(
   Iterable<FinTxn> txns, {
   bool byParty = true,
   String Function(FinTxn)? side,
+  Map<String, String> onPaper = const {},
 }) {
   final rows = <LedgerRow>[];
   final byKey = <String, LedgerRow>{};
   for (final t in txns) {
-    final key = _keyOf(t, byParty: byParty, side: side?.call(t) ?? '');
+    final number = paymentNumberOf(t, onPaper: onPaper);
+    final key = _keyOf(t, number, byParty: byParty, side: side?.call(t) ?? '');
     final there = key.isEmpty ? null : byKey[key];
     if (there != null) {
       there.txns.add(t);
       continue;
     }
-    final row = LedgerRow([t]);
+    final row = LedgerRow([t], payment: number);
     rows.add(row);
     if (key.isNotEmpty) byKey[key] = row;
   }
@@ -135,6 +171,44 @@ int _asPosted(FinTxn a, FinTxn b) {
   // The parts of a vendor payment are made in one moment and numbered 1 to n.
   final long = a.id.length.compareTo(b.id.length);
   return long != 0 ? long : a.id.compareTo(b.id);
+}
+
+/// The payments of a ledger, each whole, by what its parts have in common for
+/// good: the number and who entered it. Every part that counts is in it,
+/// whatever account, day or bank account it stands on by now. The bank and the
+/// agent have one deposit of all of it, also where an invoice went to another
+/// account with its money or the day of one part was corrected, and a line
+/// holds only what is left there: see [wholeOf].
+Map<String, LedgerRow> wholePayments(
+  Iterable<FinTxn> ledger, {
+  Map<String, String> onPaper = const {},
+}) {
+  final whole = <String, LedgerRow>{};
+  for (final t in ledger) {
+    if (t.voided || !t.approved) continue;
+    final number = paymentNumberOf(t, onPaper: onPaper);
+    if (number.isEmpty) continue;
+    final key = _payment(t, number);
+    final there = whole[key];
+    if (there == null) {
+      whole[key] = LedgerRow([t], payment: number);
+    } else {
+      there.txns.add(t);
+    }
+  }
+  return whole;
+}
+
+String _payment(FinTxn t, String number) =>
+    '$number|${t.voucher.name}|${t.createdBy}';
+
+/// All of the payment that [row] is only a part of, among [whole]
+/// ([wholePayments]); null where the line is all of it, or does not count.
+LedgerRow? wholeOf(LedgerRow row, Map<String, LedgerRow> whole) {
+  final t = row.first;
+  if (t.voided || !t.approved) return null;
+  final all = whole[_payment(t, row.payment)];
+  return all != null && all.txns.length > row.txns.length ? all : null;
 }
 
 /// Where a part of a payment went: the invoice (for a vendor the bill), and
@@ -234,7 +308,13 @@ String paymentTagsInShort(List<PaymentTag> tags, {String what = 'invoice'}) {
 paymentFacts(String words) {
   var method = '', reference = '', payer = '', inCurrency = '';
   final more = <String>[];
-  for (final (i, p) in words.split(RegExp(r' · |\n')).indexed) {
+  final parts = words.split(RegExp(r' · |\n'));
+  // Of a payment to a vendor all before how it was paid is whom it went to:
+  // his name may have a `·` in it.
+  final named = words.startsWith('Payment to ')
+      ? parts.indexWhere((p) => p.startsWith('via '))
+      : 0;
+  for (final (i, p) in parts.indexed) {
     if (p.startsWith('Method: ')) {
       method = p.substring(8);
     } else if (method.isEmpty && p.startsWith('via ')) {
@@ -261,6 +341,7 @@ paymentFacts(String words) {
     } else if (_riyals.hasMatch(p)) {
       inCurrency = p.replaceFirst(' at ROE ', ' at ');
     } else if (i > 0 &&
+        i > named &&
         !_ofOneShare.hasMatch(p) &&
         !_ofOneBill.hasMatch(p) &&
         !p.startsWith('Against invoice ')) {
@@ -284,14 +365,18 @@ paymentFacts(String words) {
 /// by Kamran`; for a vendor `Payment to Makkah Rooms · via Bank Transfer · …`.
 /// In riyals the whole amount at its rate: `SAR 2,000 at 76`.
 String paymentWords(LedgerRow row) {
-  final parts = row.first.narration.split(' · ');
+  final words = row.first.narration;
+  final parts = words.split(' · ');
   if (parts.isEmpty) return '';
   if (row.first.voucher == VoucherType.payment) {
-    final to = parts.first.split(' against ').first;
+    final to = _toVendor.firstMatch(words);
+    final rest = to == null
+        ? parts.skip(1)
+        : words.substring(to.end).split(' · ').skip(1);
     return [
-      to,
+      to?[1] ?? parts.first,
       if (row.first.isForeign) _inCurrency(row),
-      ...parts.skip(1).where((p) => !_ofOneBill.hasMatch(p)),
+      ...rest.where((p) => !_ofOneBill.hasMatch(p)),
     ].join(' · ');
   }
   final dash = parts.first.indexOf(' — ');
@@ -302,6 +387,15 @@ String paymentWords(LedgerRow row) {
     ...parts.skip(1).where((p) => !_ofOneShare.hasMatch(p)),
   ].join(' · ');
 }
+
+/// The number of the bill that a payment to a vendor is for, as its own words
+/// name it; '' when they name none.
+String billPaidBy(FinTxn t) => _toVendor.firstMatch(t.narration)?[2] ?? '';
+
+/// `Payment to Haram · Rooms against MF-INV-…-COST-1 · settled · via …`: whom,
+/// and for which bill. The bill is looked for behind the whole name, which may
+/// have a `·` in it.
+final _toVendor = RegExp(r'^(.*?) against (\S*\d\S*)(?= · |$)');
 
 String _inCurrency(LedgerRow row) =>
     '${row.first.currency} ${money(row.amountFx)} at ${_plain(row.fxRate)}';

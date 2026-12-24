@@ -39,22 +39,19 @@ import 'admin_finance.dart'
 import 'admin_providers.dart';
 import 'combined_receipt_dialog.dart' show receiptPaper;
 import 'documents/document_widgets.dart' show DocumentsIconButton;
-import 'finance_statement.dart' show showLedgerEntry, statementInvoiceNo;
+import 'finance_statement.dart'
+    show showLedgerEntry, statementBalanceAfter, statementInvoiceNo;
 import 'ledger_entry_actions.dart'
     show staffNameOf, unvoidHiddenReason, unvoidHiddenReasonText, voidedByRows;
 import 'widgets/admin_ui.dart';
 import 'widgets/payment_tags.dart';
-
-final _against = RegExp(r'^.* against (\S+)$');
 
 /// What a part of a payment was for, by number: the invoice a receipt is on,
 /// the bill a payment to a vendor settles, as its own words name it. '' when
 /// it is on none, or names none.
 String paidNumberOf(FinTxn t, Map<String, InvoiceDoc> invoiceByNumber) {
   if (t.moneyOnAccount) return '';
-  if (t.voucher == VoucherType.payment) {
-    return _against.firstMatch(t.narration.split(' · ').first)?[1] ?? '';
-  }
+  if (t.voucher == VoucherType.payment) return billPaidBy(t);
   return statementInvoiceNo(t, invoiceByNumber);
 }
 
@@ -91,17 +88,22 @@ bool _tellsWhere(LedgerRow row, Map<String, InvoiceDoc> byNumber) {
 /// window, any other entry in the window it always had ([showLedgerEntry]).
 /// Answers false when there is no window for it (an entry of no account, a
 /// plain expense): the list then keeps its own detail. [from] is what the
-/// activity log says of the list a void was made from.
+/// activity log says of the list a void was made from; [balance] is what the
+/// customer, the agent or the vendor owes or is owed beside the line that was
+/// pressed, where the list has it: the window says the same.
 bool showPaymentEntry(
   BuildContext context,
   WidgetRef ref,
   LedgerRow row, {
   String from = '',
+  num? balance,
 }) {
-  if (!row.isShared) return showLedgerEntry(context, ref, row.first);
+  if (!row.isShared) {
+    return showLedgerEntry(context, ref, row.first, balance: balance);
+  }
   showDialog<void>(
     context: context,
-    builder: (_) => _PaymentEntryDialog(row, from: from),
+    builder: (_) => _PaymentEntryDialog(row, from: from, balance: balance),
   );
   return true;
 }
@@ -274,6 +276,10 @@ void printPaymentEntry(WidgetRef ref, LedgerRow row) {
     for (final d in docs)
       if (d.kind == 'invoice') d.number: d,
   };
+  final whole = wholeOfEntry(
+    row,
+    ledgerEntryOf(first, ref.read(finTxnsProvider).value ?? const [], docs),
+  );
   runPdfGuarded(
     () => printVoucherPdf(
       txn: voucherOfPayment(row),
@@ -282,28 +288,59 @@ void printPaymentEntry(WidgetRef ref, LedgerRow row) {
       partyName: party?.name,
       details: [
         for (final t in tagsOfPayment(row, byNumber)) paymentTagText(t),
+        if (whole != null) partOfPayment(whole),
       ],
     ),
     label: 'voucher PDF',
   );
 }
 
-class _PaymentEntryDialog extends ConsumerWidget {
-  const _PaymentEntryDialog(this.opened, {this.from = ''});
+/// All that counts of the payment [row] is only a part of, from the [entry] it
+/// belongs to; null when the line is all of it, or does not count itself.
+LedgerRow? wholeOfEntry(LedgerRow row, LedgerEntry entry) {
+  if (!isLiveTxn(row.first)) return null;
+  final counts = [
+    for (final t in entry.lines)
+      if (t.voucher == row.first.voucher && isLiveTxn(t)) t,
+  ];
+  return counts.length > row.txns.length ? LedgerRow(counts) : null;
+}
 
-  /// The payment as it stood when its line was pressed.
+/// Said wherever a part of a payment stands as a line of its own, in the words
+/// of the statement and its paper.
+String partOfPayment(LedgerRow whole) =>
+    'Part of a payment of ${rs(whole.amountPkr)}';
+
+class _PaymentEntryDialog extends ConsumerWidget {
+  const _PaymentEntryDialog(this.opened, {this.from = '', this.balance});
+
+  /// The payment as it stood when its line was pressed, and the balance beside
+  /// that line where its list has one.
   final LedgerRow opened;
+  final num? balance;
   final String from;
+
+  /// Whether [row] is still the payment that was opened, to the rupee and the
+  /// day: then [balance] holds.
+  bool _asOpened(LedgerRow row) =>
+      row.txns.length == opened.txns.length &&
+      row.amountPkr == opened.amountPkr &&
+      row.first.date == opened.first.date &&
+      isLiveTxn(row.first) == isLiveTxn(opened.first);
 
   /// The payment as the ledger has it now: a part that was corrected, voided
   /// or deleted from its own window since is out of it, as it is out of the
   /// line of the list ([ledgerRows]).
-  LedgerRow _now(List<FinTxn> ledger) {
+  LedgerRow _now(List<FinTxn> ledger, List<InvoiceDoc> docs) {
     final ids = {for (final t in opened.txns) t.id};
-    final rows = ledgerRows([
-      for (final t in ledger)
-        if (ids.contains(t.id)) t,
-    ], byParty: false);
+    final rows = ledgerRows(
+      [
+        for (final t in ledger)
+          if (ids.contains(t.id)) t,
+      ],
+      byParty: false,
+      onPaper: paymentNumbersOnPaper(docs),
+    );
     if (rows.isEmpty) return opened;
     // What still counts before what was voided, then the larger part.
     rows.sort((a, b) {
@@ -316,7 +353,8 @@ class _PaymentEntryDialog extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final ledger = ref.watch(finTxnsProvider).value ?? const <FinTxn>[];
-    final row = _now(ledger);
+    final docs = ref.watch(invoicesProvider).value ?? const <InvoiceDoc>[];
+    final row = _now(ledger, docs);
     final first = row.first;
     final vendor = first.voucher == VoucherType.payment;
     final parties = {
@@ -329,7 +367,6 @@ class _PaymentEntryDialog extends ConsumerWidget {
           in ref.watch(finAccountsProvider).value ?? const <FinAccount>[])
         a.id: a.name,
     };
-    final docs = ref.watch(invoicesProvider).value ?? const <InvoiceDoc>[];
     final byNumber = {
       for (final d in docs)
         if (d.kind == 'invoice') d.number: d,
@@ -358,10 +395,18 @@ class _PaymentEntryDialog extends ConsumerWidget {
       for (final t in [...entry.lines, ...opened.txns])
         if (t.voucher == first.voucher && !here.contains(t.id)) t.id: t,
     }.values.toList();
+    // What it is a part of, when not all of the payment is on this line: the
+    // bank's paper and the receipt say the whole sum.
+    final whole = wholeOfEntry(row, entry);
     final mayVoid = canEdit || ref.watch(finPermsProvider).can('void');
     final unvoidHidden = first.voided ? unvoidHiddenReason(entry) : null;
     final canUnvoid = first.voided && canEdit && unvoidHidden == null;
-    final balance = several ? null : _balanceAfter(ledger, party, row);
+    // What the account comes to after the whole payment.
+    final after = several || party == null || !isLiveTxn(first)
+        ? null
+        : _asOpened(row) && balance != null
+        ? balance
+        : statementBalanceAfter(party, ledger, first, papers: docs);
     final bank = ref.watch(paymentSettingsProvider).value;
     final settings = ref.watch(docSettingsProvider).value;
     final narrow = MediaQuery.sizeOf(context).width < 600;
@@ -429,7 +474,8 @@ class _PaymentEntryDialog extends ConsumerWidget {
               ),
               Text(
                 [
-                  '${first.voided ? 'Voided. ' : ''}One payment',
+                  '${first.voided ? 'Voided. ' : ''}'
+                      '${whole == null ? 'One payment' : '${partOfPayment(whole)},'}',
                   if (said.method.isNotEmpty) 'by ${said.method}',
                   if (numbers > 0)
                     'on $numbers $what${numbers == 1 ? '' : 's'}',
@@ -489,7 +535,7 @@ class _PaymentEntryDialog extends ConsumerWidget {
                   '${first.currency} ${money(row.amountFx)} '
                       'at ${row.fxRate} = ${rs(row.amountPkr)}',
                 ),
-              if (balance != null) DetailRow('Balance after', rs(balance)),
+              if (after != null) DetailRow('Balance after', rs(after)),
               DetailRow(
                 'Status',
                 first.voided
@@ -577,7 +623,10 @@ class _PaymentEntryDialog extends ConsumerWidget {
                           accounts[first.creditAccountId] ??
                           first.creditAccountId,
                       partyName: party?.name,
-                      details: [for (final t in tags) paymentTagText(t)],
+                      details: [
+                        for (final t in tags) paymentTagText(t),
+                        if (whole != null) partOfPayment(whole),
+                      ],
                     ),
                     label: 'voucher PDF',
                   ),
@@ -801,22 +850,6 @@ class _PaymentEntryDialog extends ConsumerWidget {
               ],
             ),
     );
-  }
-
-  /// What the account comes to after the whole payment, as its statement
-  /// shows it beside the line; null when the payment does not count there.
-  static num? _balanceAfter(List<FinTxn> ledger, Party? party, LedgerRow row) {
-    if (party == null || row.first.voided || !row.first.approved) return null;
-    final mine = [
-      for (final t in ledger)
-        if (t.partyId == party.id && !t.voided && t.approved) t,
-    ]..sort((a, b) => a.date.compareTo(b.date));
-    var balance = party.openingPkr;
-    for (final r in ledgerRows(mine)) {
-      balance += r.txns.fold<num>(0, (s, t) => s + partySignedAmount(party, t));
-      if (r.txns.any((t) => t.id == row.first.id)) return money2(balance);
-    }
-    return null;
   }
 }
 

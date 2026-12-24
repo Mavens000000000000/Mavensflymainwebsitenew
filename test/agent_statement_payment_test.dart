@@ -62,6 +62,7 @@ void main() {
       expect(_tags(t), _three);
       // Said once: the words for an older console are not said beside them.
       expect(find.textContaining('Against invoice'), findsNothing);
+      expect(find.textContaining('several services'), findsNothing);
       expect(find.text('Method: Bank Transfer'), findsOneWidget);
       // It was for invoices of two services.
       expect(find.text('Ticketing Department\nUmrah Packages'), findsOneWidget);
@@ -95,7 +96,8 @@ void main() {
       containsAll([
         'Ticketing Department · Umrah Packages',
         '200000',
-        'Against invoice MF-INV-261220-0001: Rs 15,250 | Against invoice '
+        'One payment for several services | Against invoice '
+            'MF-INV-261220-0001: Rs 15,250 | Against invoice '
             'MF-INV-261220-0002: Rs 110,880 | Against invoice '
             'MF-INV-261221-0001: Rs 73,870 | Method: Bank Transfer',
       ]),

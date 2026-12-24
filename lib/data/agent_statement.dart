@@ -121,7 +121,8 @@ class AgentStatementLine {
             if (!_saidByParts.hasMatch(d)) d,
         ];
   static final _saidByParts = RegExp(
-      r'^(?:Against invoice |On account(?::|$)|Part of a payment of )');
+      r'^(?:One payment for |Against invoice |On account(?::|$)|'
+      r'Part of a payment of )');
   final num debit;
   final num credit;
   final num balance;
