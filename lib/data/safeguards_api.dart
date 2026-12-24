@@ -202,6 +202,11 @@ Future<List<Map<String, dynamic>>> fetchApprovals() =>
 Future<void> decideApproval(String id, {required bool approve, String note = ''}) =>
     _call('approvals/decide', body: {'id': id, 'approve': approve, 'note': note});
 
+/// Puts one's own approved request away: it will not be applied. A refusal
+/// may wait for this before it is said, so it does not wait for long.
+Future<void> withdrawApproval(String id) => _call('approvals/decide',
+    body: {'id': id, 'withdraw': true}, timeout: const Duration(seconds: 15));
+
 /// Uses an approved request once; returns the change that was approved.
 Future<Map<String, dynamic>> takeApproval(String id) async =>
     Map<String, dynamic>.from(

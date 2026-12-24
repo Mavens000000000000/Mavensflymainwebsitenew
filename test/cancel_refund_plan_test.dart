@@ -5,7 +5,8 @@
 // method named, to the account the invoice was opened on. Now every account
 // and every money account gets back exactly what the invoice's receipt
 // entries hold there; a copy whose invoice went to another account meanwhile
-// is refused; and an approval refused in words, or by the database, is kept.
+// is refused; and an approval refused in words is not called applied, one
+// refused by the database is kept.
 //
 // The real AdminRepo on the in-memory Firestore.
 import 'package:flutter/material.dart';
@@ -551,7 +552,7 @@ void main() {
     }
 
     testWidgets('the invoice went to another account meanwhile: refused in '
-        'words, and the approval is kept', (t) async {
+        'words, and not called applied', (t) async {
       late String id;
       late Map<String, dynamic> a;
       await t.runAsync(() async {

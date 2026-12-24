@@ -424,7 +424,7 @@ void main() {
     );
 
     testWidgets('sent for approval with the applied part in the payload: '
-        'refused, and the approval is kept', (t) async {
+        'refused, and not called applied', (t) async {
       await _withRef(t, (ref) async {
         final (id, d, money) = await asked();
         final payload = {
@@ -598,7 +598,7 @@ void main() {
       ),
     ]) {
       testWidgets('a discount waits for approval; meanwhile $what: refused, '
-          'and the approval is kept', (t) async {
+          'and not called applied', (t) async {
         await _withRef(t, (ref) async {
           final id = await _invoice();
           final payload = {
@@ -950,7 +950,7 @@ void main() {
       ),
     ]) {
       testWidgets('sent for approval with the copy as it was opened; '
-          'meanwhile $what: refused, and the approval is kept', (t) async {
+          'meanwhile $what: refused, and not called applied', (t) async {
         await _withRef(t, (ref) async {
           final id = await _invoice();
           await _receive(id, 30000);

@@ -68,6 +68,7 @@ Map<String, dynamic> _request(
   String status, {
   bool mine = true,
   bool canDecide = false,
+  Map<String, dynamic>? payload,
 }) => {
   'id': 'ap1',
   'type': 'discount',
@@ -78,6 +79,7 @@ Map<String, dynamic> _request(
   'canDecide': canDecide,
   'requestedByName': 'Sara Khan',
   'at': '2026-12-22T09:00:00.000Z',
+  'payload': ?payload,
 };
 
 /// A hand-in window's answer: Rs 150,000 still open on the invoice.
@@ -249,6 +251,7 @@ void main() {
       ),
       ('its own request is applied', [_request('applied')], false),
       ('its own request was rejected', [_request('rejected')], false),
+      ('it withdrew its own request', [_request('withdrawn')], false),
     ]) {
       testWidgets('$what: the button ${stands ? 'stands' : 'is not there'}', (
         t,
@@ -295,6 +298,131 @@ void main() {
           await t.tap(find.text('Close'));
           await settle(t);
           expect(k('invoices-approvals'), findsNothing);
+        },
+      );
+    });
+
+    // Approved and never applied, a request kept the button above his list
+    // for ever, with nothing to do behind it. Two ways end it.
+    List<Map<String, dynamic>> withdrawnOf(FakeServer server) => [
+      for (final (path, body) in server.sent)
+        if (path.endsWith('/admin/approvals/decide')) body,
+    ];
+
+    for (final (where, size) in [
+      ('laptop', laptopScreen),
+      ('phone', phoneScreen),
+    ]) {
+      testWidgets('approved, and the customer went elsewhere: he withdraws it '
+          'and the button goes, $where', (t) async {
+        await console(
+          t,
+          salesLogin,
+          size: size,
+          approvals: [_request('approved')],
+          (server) async {
+            await openSection(t, _page);
+            await t.ensureVisible(k('invoices-approvals'));
+            await t.tap(k('invoices-approvals'));
+            await settle(t);
+            // Asked first: the approval is gone after it.
+            await t.tap(k('withdraw-ap1'));
+            await settle(t);
+            await t.tap(find.text('Cancel'));
+            await settle(t);
+            expect(withdrawnOf(server), isEmpty);
+            expect(k('apply-ap1'), findsOneWidget);
+
+            await t.tap(k('withdraw-ap1'));
+            await settle(t);
+            server.answers['/admin/approvals']!['approvals'] = [
+              _request('withdrawn'),
+            ];
+            await t.tap(find.widgetWithText(FilledButton, 'Withdraw request'));
+            await settle(t);
+            expect(withdrawnOf(server), [
+              {'id': 'ap1', 'withdraw': true},
+            ]);
+            expect(find.textContaining('WITHDRAWN'), findsOneWidget);
+            expect(k('apply-ap1'), findsNothing);
+            expect(k('withdraw-ap1'), findsNothing);
+            await t.tap(find.text('Close'));
+            await settle(t);
+            expect(k('invoices-approvals'), findsNothing);
+            expect(t.takeException(), isNull);
+          },
+        );
+      });
+    }
+
+    testWidgets('an approval that cannot be used any more goes by itself', (
+      t,
+    ) async {
+      Map<String, dynamic> invoice(num paidPkr, num discountPkr) => {
+        'number': 'MF-INV-20261222-0001',
+        'kind': 'invoice',
+        'partyType': 'b2b',
+        'agentId': 'AG7',
+        'customerName': 'Al Noor Travels',
+        'dept': 'sales',
+        'items': [
+          {'title': 'Umrah package x 40', 'qty': 1, 'unitPkr': 9000000},
+        ],
+        'discountPkr': discountPkr,
+        'paidPkr': paidPkr,
+        'status': 'partial',
+        'createdBy': 'sara@example.test',
+      };
+      // Asked for with Rs 100,000 paid; Accounts received Rs 50,000 since.
+      store.docs['invoices/inv1'] = invoice(150000, 0);
+      addTearDown(() => store.docs.remove('invoices/inv1'));
+      await console(
+        t,
+        salesLogin,
+        approvals: [
+          _request(
+            'approved',
+            payload: {
+              'docId': 'inv1',
+              'existingId': 'inv1',
+              'paidWhenOpened': 100000,
+              'doc': invoice(100000, 1200000),
+            },
+          ),
+        ],
+        (server) async {
+          await openSection(t, _page);
+          await t.tap(k('invoices-approvals'));
+          await settle(t);
+          server.onSent = (path) {
+            if (path.endsWith('/admin/approvals/decide')) {
+              server.answers['/admin/approvals']!['approvals'] = [
+                _request('withdrawn'),
+              ];
+            }
+          };
+          await t.tap(k('apply-ap1'));
+          await settle(t);
+          expect(
+            find.textContaining(
+              'was Rs 100,000 when it was asked for and is Rs 150,000 now',
+            ),
+            findsOneWidget,
+          );
+          expect(
+            find.textContaining('this one cannot be used any more.'),
+            findsOneWidget,
+          );
+          expect(withdrawnOf(server), [
+            {'id': 'ap1', 'withdraw': true},
+          ]);
+          await t.tap(find.text('OK'));
+          await settle(t);
+          expect(k('apply-ap1'), findsNothing);
+          await t.tap(find.text('Close'));
+          await settle(t);
+          expect(k('invoices-approvals'), findsNothing);
+          expect(store.docs['invoices/inv1'], invoice(150000, 0));
         },
       );
     });
