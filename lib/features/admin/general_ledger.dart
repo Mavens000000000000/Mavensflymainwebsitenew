@@ -83,14 +83,18 @@ List<pay.LedgerRow> ledgerEntries(List<LedgerLine> lines) {
 /// ([pay.ledgerRows]). In the ledger of a cash or bank account ([till], its id)
 /// that is the deposit, whoever's invoices it went on; any other view names the
 /// accounts on both sides of a row.
-List<pay.LedgerRow> _payments(List<FinTxn> sorted, {String till = ''}) =>
-    pay.ledgerRows(
-      sorted,
-      byParty: till.isEmpty,
-      side: (t) => till.isEmpty
-          ? '${t.debitAccountId}|${t.creditAccountId}'
-          : '${t.debitAccountId == till}|${t.creditAccountId == till}',
-    );
+List<pay.LedgerRow> _payments(
+  List<FinTxn> sorted, {
+  String till = '',
+  Iterable<InvoiceDoc> papers = const [],
+}) => pay.ledgerRows(
+  sorted,
+  byParty: till.isEmpty,
+  side: (t) => till.isEmpty
+      ? '${t.debitAccountId}|${t.creditAccountId}'
+      : '${t.debitAccountId == till}|${t.creditAccountId == till}',
+  onPaper: pay.paymentNumbersOnPaper(papers),
+);
 
 /// Whether an entry is what was searched for: a payment is, when one of its
 /// parts is (an invoice's number, its share) or its whole amount is.
@@ -142,7 +146,8 @@ String _statusOf(FinTxn t) => t.voided
 /// The ledger lines for a filter. Pure, so the figures are testable.
 ///
 /// A payment is one line with all of its money. With [parts] each part of it
-/// stands by itself: under its invoice, whose own books need it.
+/// stands by itself: under its invoice, whose own books need it. [papers] are
+/// the receipts the screen holds ([pay.paymentNumbersOnPaper]).
 ({List<LedgerLine> lines, num opening, num debit, num credit, num? closing})
 buildLedger({
   required List<FinTxn> txns,
@@ -156,6 +161,7 @@ buildLedger({
   String status = 'Posted',
   Map<String, String> partyNames = const {},
   bool parts = false,
+  Iterable<InvoiceDoc> papers = const [],
 }) {
   final single = accountId.isNotEmpty ? accounts[accountId] : null;
   final sign = single != null && !_debitNormal(single.type) ? -1 : 1;
@@ -186,7 +192,11 @@ buildLedger({
   final end = to?.add(const Duration(days: 1));
   final rows = parts
       ? [for (final t in sorted) pay.LedgerRow([t])]
-      : _payments(sorted, till: single?.isCash ?? false ? accountId : '');
+      : _payments(
+          sorted,
+          till: single?.isCash ?? false ? accountId : '',
+          papers: papers,
+        );
   for (final row in rows) {
     final t = row.first;
     final amount = row.amountPkr;
@@ -255,6 +265,7 @@ buildPartyLedger({
   String query = '',
   VoucherType? voucher,
   String status = 'Posted',
+  Iterable<InvoiceDoc> papers = const [],
 }) {
   final q = query.trim().toLowerCase();
   // Release 3 (P12): date, then the moment of posting, a sale before
@@ -273,7 +284,7 @@ buildPartyLedger({
   for (final row in pay.ledgerRows([
     for (final t in sorted)
       if (t.partyId == party.id) t,
-  ])) {
+  ], onPaper: pay.paymentNumbersOnPaper(papers))) {
     final t = row.first;
     final signed = money2(
         row.txns.fold<num>(0, (s, t) => s + partySignedAmount(party, t)));
@@ -445,7 +456,8 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
     // Where each part stands by itself it says of how much it is a part.
     final whole = _grouped && !_lines
         ? {
-            for (final r in pay.ledgerRows(txns))
+            for (final r in pay.ledgerRows(txns,
+                onPaper: pay.paymentNumbersOnPaper(docs)))
               if (r.isShared)
                 for (final t in r.txns)
                   t.id: 'Part of a payment of ${rs(r.amountPkr)}',
@@ -500,6 +512,7 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
             query: _query,
             voucher: _voucher,
             status: _status,
+            papers: docs,
           )
         : buildLedger(
       txns: txns,
@@ -513,6 +526,7 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
       status: _status,
             partyNames: parties,
             parts: grouped,
+            papers: docs,
           );
     final single = party == null ? accounts[_account] : null;
     final hasSingle = single != null || party != null;

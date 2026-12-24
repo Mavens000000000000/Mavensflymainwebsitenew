@@ -50,19 +50,23 @@ typedef RecentEntry = ({
 /// A payment that was shared over three invoices is ONE of the ten, with
 /// all of its money: it was posted once, on one receipt (owner, 23 Dec:
 /// "15,252 and 73,868 and 110,880 is one payment of 200,000").
+///
+/// [papers] are the receipts the screen holds ([paymentNumbersOnPaper]).
 List<RecentEntry> recentEntries(List<FinTxn> txns,
     {Map<String, String> accountNames = const {},
     Map<String, String> partyNames = const {},
+    Iterable<InvoiceDoc> papers = const [],
     int limit = 10}) {
   final groups = <String, List<FinTxn>>{};
-  final payments = <List<FinTxn>>[];
+  final payments = <LedgerRow>[];
   final live = [
     for (final t in txns)
       if (!t.voided) t,
   ];
-  for (final row in ledgerRows(live, byParty: false)) {
+  for (final row in ledgerRows(live,
+      byParty: false, onPaper: paymentNumbersOnPaper(papers))) {
     if (row.isShared) {
-      payments.add(row.txns);
+      payments.add(row);
       continue;
     }
     final t = row.first;
@@ -73,16 +77,15 @@ List<RecentEntry> recentEntries(List<FinTxn> txns,
   }
   DateTime whenOf(FinTxn t) => t.createdAt ?? t.date;
   final out = <RecentEntry>[];
-  for (final parts in payments) {
-    final row = LedgerRow(parts);
+  for (final row in payments) {
     out.add((
       first: row.first,
       label: row.first.voucher.label,
       ref: row.number,
       detail: paymentWords(row),
       totalPkr: row.amountPkr,
-      when: parts.map(whenOf).reduce((a, b) => a.isAfter(b) ? a : b),
-      legs: parts.length,
+      when: row.txns.map(whenOf).reduce((a, b) => a.isAfter(b) ? a : b),
+      legs: row.txns.length,
       row: row,
     ));
   }
@@ -161,8 +164,9 @@ class _RecentEntriesCardState extends ConsumerState<RecentEntriesCard> {
       for (final p in ref.watch(partiesProvider).value ?? const <Party>[])
         p.id: p.name,
     };
+    final docs = ref.watch(invoicesProvider).value ?? const <InvoiceDoc>[];
     final recent = recentEntries(txns,
-        accountNames: accounts, partyNames: parties);
+        accountNames: accounts, partyNames: parties, papers: docs);
     // Same actions as inside the entry popup, on the row itself
     // (owner, 22 Dec): view, edit, print, void — and Costs on a
     // vendor bill. Role rules identical to the popup.
@@ -174,7 +178,6 @@ class _RecentEntriesCardState extends ConsumerState<RecentEntriesCard> {
       staffRole: me?.role ?? '',
       finance: perms,
     );
-    final docs = ref.watch(invoicesProvider).value ?? const <InvoiceDoc>[];
     final d = DateFormat('d MMM, h:mm a');
     final size = MediaQuery.sizeOf(context);
     final open = _open ??= size.width >= 900 && size.height >= 600;
@@ -255,7 +258,7 @@ class _RecentEntriesCardState extends ConsumerState<RecentEntriesCard> {
       required StaffMember? me}) {
     // One payment in several parts: it opens, is printed and is corrected as
     // the payment it is, never as whichever part stands first.
-    final payment = e.row.isShared && paymentNumberOf(e.first).isNotEmpty;
+    final payment = e.row.isShared && e.row.payment.isNotEmpty;
     void open() => payment
         ? showPaymentEntry(context, ref, e.row)
         : showVoucherDetail(context, e.first);

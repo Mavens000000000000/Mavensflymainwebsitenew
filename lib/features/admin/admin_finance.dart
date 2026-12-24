@@ -298,11 +298,12 @@ class BankCashScreen extends ConsumerWidget {
     // One payment is one line however many invoices it went on: the bank's
     // own paper has one deposit of it (owner, 23 Dec 2026).
     String till(String id) => cashIds.contains(id) ? id : '';
+    final papers = ref.watch(invoicesProvider).value ?? const <InvoiceDoc>[];
     final movements = pay.ledgerRows(recent,
         byParty: false,
-        side: (t) => '${till(t.debitAccountId)}|${till(t.creditAccountId)}');
-    final byNumber = _invoicesByNumber(
-        ref.watch(invoicesProvider).value ?? const <InvoiceDoc>[]);
+        side: (t) => '${till(t.debitAccountId)}|${till(t.creditAccountId)}',
+        onPaper: pay.paymentNumbersOnPaper(papers));
+    final byNumber = _invoicesByNumber(papers);
     // The window a line opens reads from here whose entry it is.
     ref.watch(partiesProvider);
 
@@ -1127,9 +1128,11 @@ class _VouchersTabState extends ConsumerState<_VouchersTab> {
     // One payment is one voucher however many invoices it went on (owner,
     // 23 Dec 2026): one line, and its buttons are for all of it (Release 3).
     // It is found by any of its invoices and by the whole amount.
+    final papers = ref.watch(invoicesProvider).value ?? const <InvoiceDoc>[];
     var rows = pay.ledgerRows(shown,
         byParty: false,
-        side: (t) => '${t.debitAccountId}|${t.creditAccountId}');
+        side: (t) => '${t.debitAccountId}|${t.creditAccountId}',
+        onPaper: pay.paymentNumbersOnPaper(papers));
     if (_search.trim().isNotEmpty) {
       final q = _search.trim().toLowerCase();
       bool found(FinTxn t) =>
@@ -1142,8 +1145,7 @@ class _VouchersTabState extends ConsumerState<_VouchersTab> {
           .toList();
       shown = [for (final r in rows) ...r.txns];
     }
-    final byNumber = _invoicesByNumber(
-        ref.watch(invoicesProvider).value ?? const <InvoiceDoc>[]);
+    final byNumber = _invoicesByNumber(papers);
 
     return Padding(
       padding: const EdgeInsets.all(AppSpace.md),
@@ -5424,7 +5426,8 @@ class _PartyStatementDialog extends ConsumerWidget {
     ];
     final paper = [...rows];
     final byNumber = _invoicesByNumber(docs);
-    for (final line in pay.ledgerRows(mine)) {
+    for (final line in pay.ledgerRows(mine,
+        onPaper: pay.paymentNumbersOnPaper(docs))) {
       final t = line.first;
       // The ONE signed-amount definition (finance_providers) — the
       // inline switch this replaced returned 0 for journal adjustments
@@ -7156,13 +7159,14 @@ class _LedgerDialog extends ConsumerWidget {
       if (account.openingPkr != 0)
         ['—', 'Opening balance', '', '', _n.format(account.openingPkr)],
     ];
-    final byNumber = _invoicesByNumber(
-        ref.watch(invoicesProvider).value ?? const <InvoiceDoc>[]);
+    final papers = ref.watch(invoicesProvider).value ?? const <InvoiceDoc>[];
+    final byNumber = _invoicesByNumber(papers);
     // A bank or cash account has one deposit of a payment, whoever's invoices
     // it went on; the account of our customers one line for each of them.
     for (final line in pay.ledgerRows(mine,
         byParty: !account.isCash,
-        side: (t) => '${t.debitAccountId == account.id}')) {
+        side: (t) => '${t.debitAccountId == account.id}',
+        onPaper: pay.paymentNumbersOnPaper(papers))) {
       final t = line.first;
       final amount = line.amountPkr;
       final isDebit = t.debitAccountId == account.id;
@@ -7255,6 +7259,9 @@ class _ReportsTab extends ConsumerWidget {
     final ledgerReady = ref.watch(finAccountsProvider).hasValue &&
         ref.watch(finTxnsProvider).hasValue;
     ref.watch(partiesProvider);
+    // The books read the papers of a payment: they are on their way from here,
+    // not only from the press.
+    ref.watch(invoicesProvider);
     // Profit is the CEO's, and whoever the CEO ticked.
     final profit = ref.watch(profitReportsVisibleProvider);
     final reports = <(IconData, String, String, VoidCallback)>[
@@ -7622,14 +7629,15 @@ class _ReportsTab extends ConsumerWidget {
     // bank's own paper: at its first part, with all of its money.
     final cash = {for (final a in accounts) if (a.isCash) a.id};
     String till(String id) => cash.contains(id) ? id : '';
+    final papers = ref.read(invoicesProvider).value ?? const <InvoiceDoc>[];
     final once = {
       for (final p in pay.ledgerRows({for (final r in book) r.txn},
           byParty: false,
-          side: (t) => '${till(t.debitAccountId)}|${till(t.creditAccountId)}'))
+          side: (t) => '${till(t.debitAccountId)}|${till(t.creditAccountId)}',
+          onPaper: pay.paymentNumbersOnPaper(papers)))
         p.first.id: p,
     };
-    final byNumber = _invoicesByNumber(
-        ref.read(invoicesProvider).value ?? const <InvoiceDoc>[]);
+    final byNumber = _invoicesByNumber(papers);
     final rows = [
       for (final r in book)
         if (once[r.txn.id] case final line?)
