@@ -128,6 +128,20 @@ Map<String, InvoiceDoc> _invoicesByNumber(Iterable<InvoiceDoc> docs) => {
         if (d.kind == 'invoice') d.number: d,
     };
 
+/// What a line of our books says: first of how much it is a part, where it is
+/// not all of its payment ([pay.partOfWhole]), then its own words. [ledger] is
+/// all of it: the rest of the payment may stand on another account.
+String Function(pay.LedgerRow line, String said) _bookWords(
+    Iterable<FinTxn> ledger, Iterable<InvoiceDoc> papers) {
+  final onPaper = pay.paymentNumbersOnPaper(papers);
+  final whole = pay.wholePayments(ledger, onPaper: onPaper);
+  final waiting = pay.paymentsWaiting(ledger, onPaper: onPaper);
+  return (line, said) => [
+        pay.partOfWhole(line, whole, waiting: waiting, say: _rs),
+        said,
+      ].where((v) => v.isNotEmpty).join(' · ');
+}
+
 /// One line of a plain list of our books as its rows of [cells]: a payment is
 /// one line however many invoices it went on (owner, 23 Dec 2026). In the cell
 /// of its [words] its number stands over them and the invoices under them, each
@@ -307,6 +321,7 @@ class BankCashScreen extends ConsumerWidget {
         side: (t) => '${till(t.debitAccountId)}|${till(t.creditAccountId)}',
         onPaper: pay.paymentNumbersOnPaper(papers));
     final byNumber = _invoicesByNumber(papers);
+    final words = _bookWords(txns, papers);
     // The window a line opens reads from here whose entry it is.
     ref.watch(partiesProvider);
 
@@ -615,11 +630,13 @@ class BankCashScreen extends ConsumerWidget {
                               : nameById[
                                       dr ? t.debitAccountId : t.creditAccountId] ??
                                   '';
-                          final narration = row.isShared
-                              ? pay.paymentWords(row)
-                              : t.description.isEmpty
-                                  ? t.voucher.label
-                                  : t.description;
+                          final narration = words(
+                              row,
+                              row.isShared
+                                  ? pay.paymentWords(row)
+                                  : t.description.isEmpty
+                                      ? t.voucher.label
+                                      : t.description);
                           if (!table) {
                             return LineWithBelow(
                               key: ValueKey('bank-move-$i'),
@@ -5471,6 +5488,7 @@ class _PartyStatementDialog extends ConsumerWidget {
     ];
     final paper = [...rows];
     final byNumber = _invoicesByNumber(docs);
+    final words = _bookWords(txns, docs);
     for (final line in pay.ledgerRows(mine,
         onPaper: pay.paymentNumbersOnPaper(docs))) {
       final t = line.first;
@@ -5489,7 +5507,8 @@ class _PartyStatementDialog extends ConsumerWidget {
               line,
               [
                 _d(t.date),
-                ledgerRowWords(statementVoucherLabel(party, t), said),
+                ledgerRowWords(
+                    statementVoucherLabel(party, t), words(line, said)),
                 signed >= 0 ? '+${_n.format(signed)}' : _n.format(signed),
                 _n.format(running),
               ],
@@ -7206,6 +7225,7 @@ class _LedgerDialog extends ConsumerWidget {
     ];
     final papers = ref.watch(invoicesProvider).value ?? const <InvoiceDoc>[];
     final byNumber = _invoicesByNumber(papers);
+    final words = _bookWords(txns, papers);
     // A bank or cash account has one deposit of a payment, whoever's invoices
     // it went on; the account of our customers one line for each of them.
     for (final line in pay.ledgerRows(mine,
@@ -7225,10 +7245,11 @@ class _LedgerDialog extends ConsumerWidget {
           line,
           [
             _d(t.date),
-            line.isShared
-                ? '${t.voucher.label} — ${pay.paymentWords(line)}'
-                : '${t.voucher.label}'
-                    '${t.description.isEmpty ? '' : ' — ${t.description}'}',
+            [
+              t.voucher.label,
+              words(line,
+                  line.isShared ? pay.paymentWords(line) : t.description),
+            ].where((v) => v.isNotEmpty).join(' — '),
             isDebit ? _n.format(amount) : '',
             isDebit ? '' : _n.format(amount),
             _n.format(running),
@@ -7683,6 +7704,7 @@ class _ReportsTab extends ConsumerWidget {
         p.first.id: p,
     };
     final byNumber = _invoicesByNumber(papers);
+    final words = _bookWords(txns, papers);
     final rows = [
       for (final r in book)
         if (once[r.txn.id] case final line?)
@@ -7691,10 +7713,16 @@ class _ReportsTab extends ConsumerWidget {
               [
                 _d(r.txn.date),
                 r.account.name,
-                line.isShared
-                    ? '${r.txn.voucher.label} — ${pay.paymentWords(line)}'
-                    : '${r.txn.refNo} · ${r.txn.voucher.label}'
-                        '${r.txn.description.isEmpty ? '' : ' — ${r.txn.description}'}',
+                [
+                  line.isShared
+                      ? r.txn.voucher.label
+                      : '${r.txn.refNo} · ${r.txn.voucher.label}',
+                  words(
+                      line,
+                      line.isShared
+                          ? pay.paymentWords(line)
+                          : r.txn.description),
+                ].where((v) => v.isNotEmpty).join(' — '),
                 r.signed > 0 ? _n.format(line.amountPkr) : '',
                 r.signed < 0 ? _n.format(line.amountPkr) : '',
               ],
@@ -8043,6 +8071,28 @@ class _ReportTable extends StatefulWidget {
     return share.clamp(least, maxWordsWidth).toDouble();
   }
 
+  /// An invoice and what it took of a payment ([pay.paymentTagText]), on its
+  /// own line of a cell.
+  static final _tag = RegExp(r'^(\S+|On account) · ([\d,.]+)$', multiLine: true);
+
+  /// The longest of them in [rows]; '' when there is none.
+  static String longestTag(List<List<String>> rows) {
+    var longest = '';
+    for (final cell in rows.expand((r) => r)) {
+      if (!cell.contains('\n')) continue;
+      for (final m in _tag.allMatches(cell)) {
+        if (m[0]!.length > longest.length) longest = m[0]!;
+      }
+    }
+    return longest;
+  }
+
+  /// [cell] with each amount under its invoice, for a column too narrow to
+  /// have the two beside each other. Left to itself the line broke behind the
+  /// dot, and the amount read like a line of its own.
+  static String amountsUnder(String cell) => cell.replaceAllMapped(
+      _tag, (m) => '${m[1]}\n    ${m[2]}');
+
   @override
   State<_ReportTable> createState() => _ReportTableState();
 }
@@ -8077,7 +8127,16 @@ class _ReportTableState extends State<_ReportTable> {
     // on every cell so amounts line up digit for digit.
     // Columns as wide as their words: a flexible column inside a
     // sideways scroller has no width to share and draws nothing.
-    return LayoutBuilder(builder: (context, box) => Scrollbar(
+    final style = AppType.bodySmall(color: cc.textPrimary).copyWith(
+        fontSize: 12, fontFeatures: const [FontFeature.tabularFigures()]);
+    final longest = _ReportTable.longestTag(rows);
+    return LayoutBuilder(builder: (context, box) {
+      final wordsWidth = _ReportTable.wordsWidth(
+          box.maxWidth, headers.length, wordColumns,
+          least: least);
+      final under =
+          longest.isNotEmpty && _widthOf(context, longest, style) > wordsWidth;
+      return Scrollbar(
       controller: _sideways,
       thumbVisibility: true,
       notificationPredicate: (n) => n.depth == 1,
@@ -8128,16 +8187,15 @@ class _ReportTableState extends State<_ReportTable> {
                           // the text is.
                           maxWidth: i < row.length &&
                                   _ReportTable.isWords(row[i])
-                              ? _ReportTable.wordsWidth(
-                                  box.maxWidth, headers.length, wordColumns,
-                                  least: least)
+                              ? wordsWidth
                               : double.infinity),
-                      child: Text(i < row.length ? row[i] : '',
-                          style: AppType.bodySmall(
-                                  color: cc.textPrimary)
-                              .copyWith(fontSize: 12, fontFeatures: const [
-                            FontFeature.tabularFigures()
-                          ])),
+                      child: Text(
+                          i >= row.length
+                              ? ''
+                              : under
+                                  ? _ReportTable.amountsUnder(row[i])
+                                  : row[i],
+                          style: style),
                     ),
                   ),
               ],
@@ -8147,7 +8205,20 @@ class _ReportTableState extends State<_ReportTable> {
         ),
         ),
       ),
-    ));
+    );
+    });
+  }
+
+  double _widthOf(BuildContext context, String text, TextStyle style) {
+    final painter = TextPainter(
+        text: TextSpan(text: text, style: style),
+        textDirection: Directionality.of(context),
+        textScaler: MediaQuery.textScalerOf(context),
+        maxLines: 1)
+      ..layout();
+    final width = painter.width;
+    painter.dispose();
+    return width;
   }
 }
 

@@ -11,6 +11,7 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mavensfly/core/utils/export/file_ready_sheet.dart';
 import 'package:mavensfly/core/utils/export/ledger_pdf.dart';
@@ -407,6 +408,37 @@ void main() {
     }
   });
 
+  test('an account that is settled to the paisa closes at 0, not at a hair '
+      'below it', () {
+    FinTxn on(int day, num pkr, {bool out = false}) => FinTxn(
+      id: 'paisa$day',
+      voucher: out ? VoucherType.sale : VoucherType.receipt,
+      date: DateTime(2026, 12, day),
+      debitAccountId: out ? 'ar' : 'bank',
+      creditAccountId: out ? 'bank' : 'ar',
+      amountPkr: pkr,
+      partyId: alNoor.id,
+      createdBy: 'a',
+    );
+    final paisa = [on(1, 15250.3), on(2, 10880.4), on(3, 26130.7, out: true)];
+    final bank = buildLedger(
+      txns: paisa,
+      accounts: _accounts,
+      accountId: 'bank',
+    );
+    expect(bank.closing, 0);
+    expect(bank.lines.last.balance, 0);
+    expect(bank.debit, 26130.7);
+    final own = buildPartyLedger(
+      txns: paisa,
+      party: const Party(id: 'CU2', name: 'Al Noor Travels', type: 'agent'),
+    );
+    expect(own.lines, isEmpty);
+    final hers = buildPartyLedger(txns: paisa, party: alNoor);
+    expect(hers.closing, alNoor.openingPkr);
+    expect(hers.lines.last.balance, alNoor.openingPkr);
+  });
+
   // ── the screen ──────────────────────────────────────────────────────────
 
   Future<void> onScreen(
@@ -454,16 +486,20 @@ void main() {
     await settle(t, 2);
   }
 
+  /// Back to the filters. Not by a drag: one that begins on the table moves
+  /// the table's own list.
   Future<void> toTop(WidgetTester t) async {
-    await t.drag(
-      find
-          .descendant(
-            of: find.byType(GeneralLedgerScreen),
-            matching: find.byType(Scrollable),
-          )
-          .first,
-      const Offset(0, 4000),
-    );
+    t
+        .state<ScrollableState>(
+          find
+              .descendant(
+                of: find.byType(GeneralLedgerScreen),
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        )
+        .position
+        .jumpTo(0);
     await settle(t, 2);
   }
 
@@ -505,9 +541,7 @@ void main() {
         expect(
           wordsOf(t, find.byType(AlertDialog)),
           // On a phone the number stands on a line of its own.
-          startsWith(
-            size == phone ? 'Invoice | $kNoorB' : 'Invoice · $kNoorB',
-          ),
+          startsWith(size == phone ? 'Invoice | $kNoorB' : 'Invoice · $kNoorB'),
         );
         await press(t, find.text('Close').last);
         await t.tapAt(t.getTopLeft(_line(0)) + const Offset(30, 12));
@@ -579,6 +613,122 @@ void main() {
       await t.enterText(key('gl-search'), 'MF-RCP-000');
       await settle(t);
       expect(key('gl-empty'), findsOneWidget);
+    });
+  });
+
+  // ── a part says of how much it is a part ───────────────────────────────
+
+  testWidgets('an invoice that went to another agent with its money: the bank '
+      'has the one deposit; everywhere else each line says of how much it is '
+      'a part, and is found by the whole amount', (t) async {
+    const part = 'Part of a payment of Rs 200,000';
+    await FakeServer().run(
+      () async => t.runAsync(() => moveNoorInvoice(kNoorC, gill)),
+    );
+    await onScreen(t, laptop, () async {
+      expect(find.textContaining(part), findsNWidgets(2));
+      await t.enterText(key('gl-search'), '200,000');
+      await settle(t);
+      expect(wordsOf(t, key('gl-totals')), startsWith('2 entries'));
+      expect(wordsOf(t, _line(0)), contains('126,130'));
+      expect(wordsOf(t, _line(1)), contains('73,870'));
+      final rows = readXlsxRows(await _fileOf(t, find.text('Excel')));
+      expect(
+        rows.where((r) => r.join('|').contains(part)),
+        hasLength(4),
+        reason: 'the debit and the credit of each',
+      );
+      await press(t, key('gl-view-lines'));
+      for (var i = 0; i < 4; i++) {
+        await show(t, _line(i));
+        expect(wordsOf(t, _line(i)), contains(part));
+      }
+
+      for (final (name, pkr) in [
+        ('Al Noor Travels', '126,130'),
+        ('Gill Travel', '73,870'),
+      ]) {
+        await choose(t, 'gl-party', name);
+        expect(_line(1), findsNothing, reason: 'found by the whole amount');
+        expect(wordsOf(t, _line(0)), allOf(contains(part), contains(pkr)));
+      }
+
+      await choose(t, 'gl-account', 'Bank Account');
+      expect(wordsOf(t, _line(0)), contains('200,000'));
+      expect(_line(1), findsNothing);
+      expect(find.textContaining('Part of a payment'), findsNothing);
+    });
+  });
+
+  for (final (size, where) in [(laptop, 'laptop'), (phone, 'phone')]) {
+    for (final (status, change) in [
+      ('Voided', {'voided': true}),
+      ('Awaiting approval', {'approved': false}),
+    ]) {
+      testWidgets('$where, $status, grouped by invoice: a part that does not '
+          'count says of how much it is a part too', (t) async {
+        for (final r in noorReceipts()) {
+          store.docs['finTxns/${r.id}']!.addAll(change);
+        }
+        await onScreen(t, size, () async {
+          await press(t, key('gl-status-$status'));
+          await press(t, key('gl-view-grouped'));
+          await show(t, key('gl-group-$kNoorA'));
+          await press(t, key('gl-group-$kNoorA'));
+          await show(t, _line(1));
+          expect(
+            wordsOf(t, _line(1)),
+            allOf(
+              contains('15,250'),
+              contains('Part of a payment of Rs 200,000'),
+            ),
+          );
+        });
+      });
+    }
+  }
+
+  // ── on a phone ──────────────────────────────────────────────────────────
+
+  testWidgets('phone: the number of an entry is read whole, on one line', (
+    t,
+  ) async {
+    /// Whether [number] stands on one line in [of], to its last letter.
+    void whole(Finder of, String number) {
+      final p = t.renderObject<RenderParagraph>(
+        find
+            .descendant(
+              of: find.descendant(
+                of: of,
+                matching: find.textContaining(number),
+              ),
+              matching: find.byType(RichText),
+            )
+            .first,
+      );
+      final at = p.text.toPlainText().indexOf(number);
+      double? topOf(int i) => p
+          .getBoxesForSelection(
+            TextSelection(baseOffset: at + i, extentOffset: at + i + 1),
+          )
+          .firstOrNull
+          ?.top;
+      expect(topOf(0), isNotNull, reason: number);
+      expect(topOf(number.length - 1), topOf(0), reason: number);
+    }
+
+    await onScreen(t, phone, () async {
+      await show(t, _line(3));
+      whole(_line(3), kNoorPaid);
+      whole(_line(2), kNoorC);
+      await toTop(t);
+      await choose(t, 'gl-account', 'Bank Account');
+      await show(t, _line(0));
+      whole(_line(0), kNoorPaid);
+      expect(
+        wordsOf(t, _line(0)),
+        contains('Payment received — Al Noor Travels'),
+      );
     });
   });
 

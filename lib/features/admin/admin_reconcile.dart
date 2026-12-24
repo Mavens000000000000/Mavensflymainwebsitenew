@@ -8,12 +8,15 @@ import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../core/utils/format.dart';
 import '../../data/finance_providers.dart';
+import '../../data/ledger_entry.dart' show kExchangeLinePrefix;
 import '../../data/ledger_entry_writer.dart' show FirestoreLedgerEntryWriter;
 import '../../data/models/cms_models.dart' show InvoiceDoc;
 import '../../data/models/finance_models.dart';
 import '../../data/payment_rows.dart';
+import 'admin_finance.dart' show showVoucherDetail;
 import 'admin_providers.dart';
-import 'payment_entry.dart' show openPaidNumber, tagsOfPayment;
+import 'payment_entry.dart'
+    show openPaidNumber, showPaymentEntry, tagsOfPayment;
 import 'widgets/admin_ui.dart';
 import 'widgets/entry_shell.dart' show looksLikeCash;
 import 'widgets/payment_tags.dart';
@@ -31,13 +34,14 @@ import 'widgets/search_picker.dart';
 /// tick: the bank's statement has one deposit of it (owner, 23 Dec 2026).
 /// ─────────────────────────────────────────────────────────────────────────
 
-/// Ticks a line against the bank's statement, or takes its tick off: a payment
-/// with all its parts or not at all ([FirestoreLedgerEntryWriter.setReconciled]).
+/// Ticks the [entries] of a line against the bank's statement, or takes its
+/// tick off: all of them or none ([FirestoreLedgerEntryWriter.setReconciled]).
 /// Only when the connection goes between two steps of a payment over many
 /// invoices does it stand half ticked; it says so, and a press does the rest.
-Future<void> _tick(AdminRepo repo, LedgerRow row, bool on) async {
+Future<void> _tick(
+    AdminRepo repo, LedgerRow row, List<FinTxn> entries, bool on) async {
   final parts = [
-    for (final t in row.txns)
+    for (final t in entries)
       if (t.reconciled != on) t,
   ];
   await FirestoreLedgerEntryWriter(FirebaseFirestore.instance, byEmail: '')
@@ -46,7 +50,7 @@ Future<void> _tick(AdminRepo repo, LedgerRow row, bool on) async {
   try {
     await repo.logChange(
         action: 'save',
-        summary: row.isShared
+        summary: entries.length > 1
             ? 'Reconcile ${row.number} '
                 '(${parts.length} ${parts.length == 1 ? 'entry' : 'entries'})'
             : 'Reconcile ${row.number.isEmpty ? row.first.id : row.number}');
@@ -116,15 +120,46 @@ class _BankReconcileScreenState
                 .toList()
           ..sort((a, b) => b.date.compareTo(a.date)));
 
+    // Riyals on a riyal invoice came in at the rate of their day. The books
+    // have what they made above or below the invoice's rate as an entry of its
+    // own (functions/fx-ledger.js); the bank has one deposit of both.
+    final receipts = {
+      for (final t in rows)
+        if (t.voucher == VoucherType.receipt) t.refNo,
+    };
+    final exchange = <String, FinTxn>{};
+    for (final t in rows) {
+      if (t.voucher != VoucherType.journal ||
+          !t.refNo.startsWith(kExchangeLinePrefix)) {
+        continue;
+      }
+      final receipt = t.refNo.substring(kExchangeLinePrefix.length);
+      if (receipts.contains(receipt)) exchange.putIfAbsent(receipt, () => t);
+    }
+    final inside = {for (final t in exchange.values) t.id};
+
     // One line for a payment, as the bank has one deposit of it. The figures
     // below go through the entries one by one.
     final papers = ref.watch(invoicesProvider).value ?? const <InvoiceDoc>[];
-    final lines = account == null
-        ? const <LedgerRow>[]
-        : ledgerRows(rows,
+    final onPaper = paymentNumbersOnPaper(papers);
+    final lines = <({LedgerRow row, List<FinTxn> also})>[
+      if (account != null)
+        for (final row in ledgerRows([
+          for (final t in rows)
+            if (!inside.contains(t.id)) t,
+        ],
             byParty: false,
             side: (t) => '${t.debitAccountId == account.id}',
-            onPaper: paymentNumbersOnPaper(papers));
+            onPaper: onPaper))
+          (
+            row: row,
+            also: [for (final t in row.txns) ?exchange.remove(t.refNo)],
+          ),
+    ];
+    // A line that is not all of its payment says of how much it is a part:
+    // that is the figure on the bank's paper.
+    final whole = wholePayments(txns, onPaper: onPaper);
+    final waiting = paymentsWaiting(txnsAsync.value!, onPaper: onPaper);
     final invoices = {
       for (final d in papers)
         if (d.kind == 'invoice') d.number: d,
@@ -315,15 +350,21 @@ class _BankReconcileScreenState
                     itemCount: lines.length,
                     separatorBuilder: (_, _) => const Divider(height: 1),
                     itemBuilder: (context, i) {
-                      final row = lines[i];
+                      final (:row, :also) = lines[i];
                       final t = row.first;
-                      final isIn = t.debitAccountId == account.id;
-                      final ticked = money2(row.txns
+                      final entries = [...row.txns, ...also];
+                      final amount = money2(
+                          entries.fold<num>(0, (s, t) => s + signed(t)));
+                      final isIn = amount >= 0;
+                      final ticked = money2(entries
                           .where((t) => t.reconciled)
-                          .fold<num>(0, (s, t) => s + t.amountPkr));
+                          .fold<num>(0, (s, t) => s + signed(t)));
+                      final all = entries.every((t) => t.reconciled);
                       // Parts that were ticked one by one, before a
                       // payment was one line.
-                      final half = !row.reconciled && ticked != 0;
+                      final half = !all && entries.any((t) => t.reconciled);
+                      final part = partOfWhole(row, whole,
+                          waiting: waiting, say: _rs);
                       final tags = tagsOfPayment(row, invoices);
                       final narrow = MediaQuery.sizeOf(context).width < 600;
                       final small =
@@ -338,7 +379,7 @@ class _BankReconcileScreenState
                       Future<void> tick() => runGuarded(
                           context,
                           () => _tick(ref.read(adminRepoProvider), row,
-                              !row.reconciled));
+                              entries, !all));
                       return LineWithBelow(
                         key: ValueKey('reconcile-$i'),
                         onTap: canTick ? tick : null,
@@ -347,10 +388,16 @@ class _BankReconcileScreenState
                             ? null
                             : PaymentTags(tags,
                                 most: 3,
+                                // A press on the line ticks it.
+                                onMore: () {
+                                  if (!showPaymentEntry(context, ref, row)) {
+                                    showVoucherDetail(context, t);
+                                  }
+                                },
                                 onOpen: (number) =>
                                     openPaidNumber(context, ref, number)),
                         line: CheckboxListTile(
-                        value: half ? null : row.reconciled,
+                        value: half ? null : all,
                         tristate: true,
                         dense: true,
                         controlAffinity:
@@ -376,17 +423,26 @@ class _BankReconcileScreenState
                                   maxLines: row.isShared ? 3 : 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: small),
+                              for (final x in also)
+                                Text(
+                                    '${_rs(row.amountPkr)}, '
+                                    '${signed(x) > 0 == isIn ? 'and' : 'less'} '
+                                    '${_rs(x.amountPkr)} exchange '
+                                    '${signed(x) > 0 ? 'gain' : 'loss'}.',
+                                    style: small),
+                              if (part.isNotEmpty)
+                                Text('$part.', style: small),
                               if (half)
                                 Text(
-                                    'Ticked so far: ${_rs(ticked)} of '
-                                    '${_rs(row.amountPkr)}.'
+                                    '${ticked.abs() < amount.abs() ? 'Ticked so far: ${_rs(ticked.abs())} of '
+                                            '${_rs(amount.abs())}.' : 'Ticked in part.'}'
                                     '${canTick ? ' Press to tick the rest.' : ''}',
                                     style: small.copyWith(
                                         color: cc.warning,
                                         fontWeight: FontWeight.w600)),
                             ]),
                         secondary: Text(
-                            '${isIn ? '+' : '−'}${_rs(row.amountPkr)}',
+                            '${isIn ? '+' : '−'}${_rs(amount.abs())}',
                             style: AppType.price(
                                     color: isIn
                                         ? cc.success

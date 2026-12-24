@@ -18,19 +18,19 @@ import '../../core/utils/export/statement_pdf.dart';
 import '../../core/utils/export/voucher_pdf.dart'
     show printVoucherPdf, voucherPdfLines;
 import '../../core/widgets/package_card.dart' show formatPkr;
-import '../../data/cost_steps.dart' show costBillRef;
+import '../../data/cost_steps.dart' show costBillRef, takenBackWords;
 import '../../data/document_email.dart';
 import '../../data/finance_providers.dart';
 import '../../data/invoice_costs.dart'
     show
         costLineIndexesOf,
+        costReversalRef,
         costStatementDetails,
         isReversedCostPair,
         linkedInvoiceOf,
         passengerNamesOnLine,
         reversedCostPairs,
-        staffCostDetails,
-        statementServiceOf;
+        staffCostDetails;
 import '../../data/fx_api.dart';
 import '../../data/import_dedupe.dart';
 import '../../data/invoice_payment.dart'
@@ -504,8 +504,8 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
         if (t.voided || !t.approved) continue;
         final owner = byId[t.partyId];
         if (owner == null) continue;
-        listBalances[owner.id] =
-            (listBalances[owner.id] ?? 0) + partySignedAmount(owner, t);
+        listBalances[owner.id] = money2(
+            (listBalances[owner.id] ?? 0) + partySignedAmount(owner, t));
       }
     }
     final invoicesList =
@@ -682,8 +682,11 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
       };
       final payments = wholePayments(txns, onPaper: onPaper);
       final what = party.isReceivable ? 'invoice' : 'bill';
-      var bal = opening;
-      num fxBal = fxOpening;
+      // Added up exactly, said to the paisa: 15,250.3 + 10,880.4 - 26,130.7 is
+      // less than 0 to a computer, and a settled account closed at "Rs (0)".
+      num bal = opening, fxBal = fxOpening;
+      opening = money2(opening);
+      fxOpening = _fx4(fxOpening);
       for (final row in ledgerRows(shown.keys, onPaper: onPaper)) {
         final t = row.first;
         // Of one service only a part of the payment may be on show.
@@ -702,7 +705,7 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
         }
         if (row.isShared) {
           signed = money2(signed);
-          if (fx != null) fx = (fx * 10000).round() / 10000;
+          if (fx != null) fx = _fx4(fx);
           if (fxDiff != null) fxDiff = money2(fxDiff);
         }
         bal += signed;
@@ -730,24 +733,20 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
           passenger: t.voucher == VoucherType.sale
               ? statementPassengers(invoiceByNumber[t.refNo])
               : costPassengerNames(t, invoicesList),
-          service: {
-            for (final x in row.txns)
-              statementServiceOf(
-                  x, x.dept == null ? '' : serviceCategoryLabel(x.dept)),
-          }.where((s) => s.isNotEmpty).join(' · '),
+          service: servicesOfPayment(row),
           payRef: t.voucher == VoucherType.sale
               ? ''
               : all.isShared || tags.isNotEmpty && !party.isReceivable
                   ? [
                       all.number,
-                      paymentFacts(t.narration).reference,
+                      paymentFacts(paymentWords(row)).reference,
                     ].where((s) => s.isNotEmpty).join(' · ')
                   : statementPayRef(t),
           debit: signed > 0 ? signed : 0,
           credit: signed < 0 ? -signed : 0,
-          balance: bal,
+          balance: money2(bal),
           fx: fx,
-          fxBalance: fxBal,
+          fxBalance: _fx4(fxBal),
           fxRate: fx == null ? 0 : row.fxRate,
           fxDiff: fxDiff,
           fxPosting: shown[t]!.fxPosting,
@@ -761,6 +760,15 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
           tagsFx: tags.isEmpty || fx == null
               ? const []
               : tagsFxOfPayment(row, invoiceByNumber),
+          tagsCurrency: fx == null ? '' : stmtCur,
+          // A bill that was taken back stands on no line here, and the tag
+          // still names it.
+          note: [
+            if (!party.isReceivable)
+              for (final g in tags)
+                if (leftOut.contains(costReversalRef(g.number)))
+                  takenBackWords(g.number, txns),
+          ].where((s) => s.isNotEmpty).join(' '),
           wholePkr: whole?.amountPkr ?? 0,
           wholeFx: whole != null &&
                   whole.txns.every((x) => x.currency == t.currency)
@@ -814,8 +822,8 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
     final posted =
         lines.isEmpty ? ledgerRows(history, onPaper: onPaper).length : 0;
     final closing = lines.isEmpty ? opening : lines.last.balance;
-    final totalDebit = lines.fold<num>(0, (a, l) => a + l.debit);
-    final totalCredit = lines.fold<num>(0, (a, l) => a + l.credit);
+    final totalDebit = money2(lines.fold<num>(0, (a, l) => a + l.debit));
+    final totalCredit = money2(lines.fold<num>(0, (a, l) => a + l.credit));
     final fx = party != null && anyFx
         ? FxStatement(stmtCur, fxOpening, lines,
             otherEntries: otherEntries,
@@ -871,7 +879,9 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
 
     // The invoices the money of a line went on, each a door to it.
     Widget tagsOf(StatementLine l) => PaymentTags(l.tags,
-        most: 3, onOpen: (number) => openPaidNumber(context, ref, number));
+        most: 3,
+        also: [for (var i = 0; i < l.tags.length; i++) l.tagInCurrency(i)],
+        onOpen: (number) => openPaidNumber(context, ref, number));
 
     return TablePageColumn(
       children: [
@@ -1607,7 +1617,9 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                       child: Text(
                           l.passenger.isNotEmpty
                               ? l.passenger
-                              : l.details.split('\n').first,
+                              : l.payment
+                                  ? _besideItsTags(l.details)
+                                  : l.details.split('\n').first,
                           // How it came, its reference and who paid.
                           maxLines: l.tags.isEmpty
                               ? 2
@@ -1617,7 +1629,11 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                           overflow: TextOverflow.ellipsis,
                           style: AppType.bodyDense(color: cc.textPrimary)),
                     );
-                    if (l.tags.isEmpty && l.wholePkr == 0) return words;
+                    final under = [
+                      if (l.wholePkr != 0) l.partOfWords(),
+                      if (l.note.isNotEmpty) l.note,
+                    ];
+                    if (l.tags.isEmpty && under.isEmpty) return words;
                     return Padding(
                       padding: EdgeInsets.symmetric(vertical: phone ? 0 : 6),
                       child: Column(
@@ -1629,10 +1645,10 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                             const SizedBox(height: AppSpace.xs),
                             tagsOf(l),
                           ],
-                          if (l.wholePkr != 0)
+                          for (final said in under)
                             Padding(
                               padding: const EdgeInsets.only(top: AppSpace.xs),
-                              child: Text(l.partOfWords(),
+                              child: Text(said,
                                   style: AppType.bodySmall(
                                       color: cc.textSecondary)),
                             ),
@@ -1646,6 +1662,15 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                   label: 'Service',
                   width: 110,
                   text: (l) => l.service,
+                  // A payment may be for several services: each on a line of
+                  // its own, and all of them where the pointer rests.
+                  cell: (ctx, l) => Tooltip(
+                    message: l.service.replaceAll(' · ', '\n'),
+                    child: Text(l.service.replaceAll(' · ', '\n'),
+                        maxLines: 3,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppType.bodyDense(color: cc.textPrimary)),
+                  ),
                 ),
                 AppColumn<StatementLine>(
                   id: 'debit',
@@ -1672,18 +1697,8 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                         FontFeature.tabularFigures()
                       ])),
                 ),
-                AppColumn<StatementLine>(
-                  id: 'payref',
-                  label: 'Payment ref',
-                  width: 168,
-                  text: (l) => l.payRef,
-                  // The bank's reference goes under the number: on one line
-                  // it was cut, and it is what a payment is looked up by.
-                  cell: (ctx, l) => Text(l.payRef,
-                      maxLines: 3,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppType.bodyDense(color: cc.textPrimary)),
-                ),
+                // Beside the two it comes from: on a laptop the last column
+                // stands beyond the edge, and this one is read line by line.
                 AppColumn<StatementLine>(
                   id: 'balance',
                   label: 'Balance',
@@ -1699,6 +1714,18 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                               fontFeatures: const [
                             FontFeature.tabularFigures()
                           ])),
+                ),
+                AppColumn<StatementLine>(
+                  id: 'payref',
+                  label: 'Payment ref',
+                  width: 168,
+                  text: (l) => l.payRef,
+                  // The bank's reference goes under the number: on one line
+                  // it was cut, and it is what a payment is looked up by.
+                  cell: (ctx, l) => Text(l.payRef,
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppType.bodyDense(color: cc.textPrimary)),
                 ),
                 if (fx != null) ...[
                   AppColumn<StatementLine>(
@@ -2229,6 +2256,18 @@ String _travelText(Object? value) {
 /// paper; what somebody typed on a voucher is printed as it was typed.
 final _ownWords = RegExp(r'^Payment (?:MF-INV-\S+|on account) — ');
 
+/// [words] of a payment where its tag and its number stand beside them: how it
+/// came, its reference and who paid. A receipt on one invoice said the invoice
+/// three times over, and the payer was cut off for it.
+String _besideItsTags(String words) => words
+    .split('\n')
+    .first
+    .replaceFirst(RegExp(r'^Payment MF-INV-\S+ — '), 'Payment received — ')
+    .replaceFirst(RegExp(r' · Receipt MF-CRV-[0-9-]+'), '');
+
+/// Riyals added up, without the hair that a computer leaves.
+num _fx4(num v) => (v * 10000).round() / 10000;
+
 /// Whether [t] is money that came in on a customer's or an agent's account,
 /// or went out on a vendor's. The other way round it is a refund.
 bool _isPayment(Party party, FinTxn t) =>
@@ -2264,6 +2303,13 @@ void showStatementEntry(
 /// after it. Null when [t] does not count on this account. [papers] are the
 /// receipts the screen holds ([paymentNumbersOnPaper]).
 num? statementBalanceAfter(Party party, Iterable<FinTxn> ledger, FinTxn t,
+        {Iterable<InvoiceDoc> papers = const []}) =>
+    _onStatement(party, ledger, t, papers: papers)?.balance;
+
+/// The line that [t] is on in that statement, alone or with the other parts of
+/// its payment, what the line comes to, and the balance beside it.
+({num signed, num balance})? _onStatement(
+    Party party, Iterable<FinTxn> ledger, FinTxn t,
     {Iterable<InvoiceDoc> papers = const []}) {
   final mine = [
     for (final x in ledger)
@@ -2279,10 +2325,12 @@ num? statementBalanceAfter(Party party, Iterable<FinTxn> ledger, FinTxn t,
     for (final x in mine)
       if (all || !isReversedCostPair(x, leftOut)) x,
   ], onPaper: paymentNumbersOnPaper(papers))) {
-    for (final x in row.txns) {
-      balance += partySignedAmount(party, x);
+    final signed =
+        row.txns.fold<num>(0, (a, x) => a + partySignedAmount(party, x));
+    balance += signed;
+    if (row.txns.any((x) => x.id == t.id)) {
+      return (signed: money2(signed), balance: money2(balance));
     }
-    if (row.txns.any((x) => x.id == t.id)) return money2(balance);
   }
   return null;
 }
@@ -2312,8 +2360,11 @@ bool showLedgerEntry(BuildContext context, WidgetRef ref, FinTxn txn,
     for (final doc in docs)
       if (doc.kind == 'invoice') doc.number: doc,
   };
-  final signed = partySignedAmount(party, txn);
   final ledger = ref.read(finTxnsProvider).value ?? const <FinTxn>[];
+  // The figures that stand on the statement: a part of a payment is there
+  // inside the one line of the payment.
+  final there = _onStatement(party, ledger, txn, papers: docs);
+  final signed = there?.signed ?? partySignedAmount(party, txn);
   final me = ref.read(staffSelfProvider).value;
   showStatementEntry(
     context,
@@ -2343,9 +2394,7 @@ bool showLedgerEntry(BuildContext context, WidgetRef ref, FinTxn txn,
           txn.voucher == VoucherType.sale ? '' : statementPayRef(txn),
       debit: signed > 0 ? signed : 0,
       credit: signed < 0 ? -signed : 0,
-      balance: balance ??
-          statementBalanceAfter(party, ledger, txn, papers: docs) ??
-          partyBalance(party, ledger),
+      balance: balance ?? there?.balance ?? partyBalance(party, ledger),
     ),
   );
   return true;
@@ -2374,6 +2423,12 @@ class _StatementEntryDialog extends ConsumerWidget {
     final d = DateFormat('d MMM yyyy');
     final n = MoneyFormat();
     String rs(num v) => 'Rs ${n.format(v)}';
+    // Nobody finds Rs 15,252 there when it stands in a line of Rs 200,000.
+    String onStatement(num v) => v == 0
+        ? '—'
+        : (v - partySignedAmount(party, txn).abs()).abs() < 0.005
+            ? rs(v)
+            : '${rs(v)} · one line with the other parts of the payment';
     final accounts = {
       for (final a in ref.watch(finAccountsProvider).value ??
           const <FinAccount>[])
@@ -2554,15 +2609,13 @@ class _StatementEntryDialog extends ConsumerWidget {
               if (txn.currency != 'PKR' && txn.amountFx > 0)
                 DetailRow('In ${txn.currency}',
                     '${txn.currency} ${n.format(txn.amountFx)} '
-                    'at ${txn.fxRate} = ${rs(txn.amountPkr)}'),
+                    'at ${rateText(txn.fxRate)} = ${rs(txn.amountPkr)}'),
               // Release 3 (P12; SCR-2): the party's own statement rows only
               // when this line moves the party's account; a line that does
               // not has no debit, credit or balance of the party to show.
               if (partySignedAmount(party, txn) != 0) ...[
-                DetailRow('Debit on statement',
-                    line.debit == 0 ? '—' : rs(line.debit)),
-                DetailRow('Credit on statement',
-                    line.credit == 0 ? '—' : rs(line.credit)),
+                DetailRow('Debit on statement', onStatement(line.debit)),
+                DetailRow('Credit on statement', onStatement(line.credit)),
                 DetailRow('Balance after', rs(line.balance)),
               ],
               if (line.payRef.isNotEmpty)

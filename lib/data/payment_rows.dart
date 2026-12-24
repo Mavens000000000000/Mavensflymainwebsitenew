@@ -211,6 +211,63 @@ LedgerRow? wholeOf(LedgerRow row, Map<String, LedgerRow> whole) {
   return all != null && all.txns.length > row.txns.length ? all : null;
 }
 
+/// How many things of [ledger] wait for approval. A voucher waits once,
+/// however many rows it has, and so does a payment, however many invoices it
+/// went on: the Vouchers list has one line of it.
+int waitingForApproval(
+  Iterable<FinTxn> ledger, {
+  Map<String, String> onPaper = const {},
+}) => {
+  for (final t in ledger)
+    if (!t.voided && !t.approved)
+      [
+        paymentNumberOf(t, onPaper: onPaper),
+        t.refNo,
+        t.id,
+      ].firstWhere((n) => n.isNotEmpty),
+}.length;
+
+/// How much of each payment of [ledger] still waits for approval. The bank has
+/// the whole deposit already: see [waitingWith].
+Map<String, num> paymentsWaiting(
+  Iterable<FinTxn> ledger, {
+  Map<String, String> onPaper = const {},
+}) {
+  final waiting = <String, num>{};
+  for (final t in ledger) {
+    if (t.voided || t.approved) continue;
+    final number = paymentNumberOf(t, onPaper: onPaper);
+    if (number.isEmpty) continue;
+    final key = _payment(t, number);
+    waiting[key] = money2((waiting[key] ?? 0) + t.amountPkr);
+  }
+  return waiting;
+}
+
+/// What waits for approval of the payment that [row] is a part of; 0 for a
+/// line that does not count itself.
+num waitingWith(LedgerRow row, Map<String, num> waiting) {
+  final t = row.first;
+  return t.voided || !t.approved ? 0 : waiting[_payment(t, row.payment)] ?? 0;
+}
+
+/// What a line says that is not all of its payment: `Part of a payment of Rs
+/// 200,000`, and how much of it waits for approval; '' where it is all of it.
+/// Whoever has the bank's paper before him looks for the whole amount. [say]
+/// writes an amount as the list does.
+String partOfWhole(
+  LedgerRow row,
+  Map<String, LedgerRow> whole, {
+  Map<String, num> waiting = const {},
+  required String Function(num) say,
+}) {
+  final waits = waitingWith(row, waiting);
+  final all = money2((wholeOf(row, whole) ?? row).amountPkr + waits);
+  if (all == row.amountPkr) return '';
+  return 'Part of a payment of ${say(all)}'
+      '${waits == 0 ? '' : ': ${say(waits)} waits for approval'}';
+}
+
 /// Where a part of a payment went: the invoice (for a vendor the bill), and
 /// how much of the payment it took. [number] is '' for the money that stays on
 /// the account.
@@ -373,19 +430,46 @@ String paymentWords(LedgerRow row) {
     final rest = to == null
         ? parts.skip(1)
         : words.substring(to.end).split(' · ').skip(1);
-    return [
+    return _withReferences(row, [
       to?[1] ?? parts.first,
       if (row.first.isForeign) _inCurrency(row),
       ...rest.where((p) => !_ofOneBill.hasMatch(p)),
-    ].join(' · ');
+    ]).join(' · ');
   }
   final dash = parts.first.indexOf(' — ');
   final who = dash < 0 ? '' : parts.first.substring(dash);
-  return [
+  return _withReferences(row, [
     'Payment received$who',
     if (row.first.isForeign) _inCurrency(row),
     ...parts.skip(1).where((p) => !_ofOneShare.hasMatch(p)),
-  ].join(' · ');
+  ]).join(' · ');
+}
+
+/// [words] with every reference the parts of [row] have, and every way they
+/// say it came, not the first part's alone. Where one part was corrected to
+/// another they differ, and either may be the one on the bank's paper.
+List<String> _withReferences(LedgerRow row, List<String> words) {
+  if (!row.isShared) return words;
+  final ways = {for (final t in row.txns) paymentFacts(t.narration).method};
+  final first = paymentFacts(row.first.narration).method;
+  if (first.isNotEmpty && ways.length > 1) {
+    words = [
+      for (final p in words)
+        p.replaceFirst(
+          RegExp('via ${RegExp.escape(first)}(?=:|\$)'),
+          'via ${ways.where((w) => w.isNotEmpty).join(', ')}',
+        ),
+    ];
+  }
+  bool names(String p) => p.startsWith('Ref: ');
+  final all = {
+    for (final t in row.txns)
+      ?t.narration.split(' · ').where(names).firstOrNull,
+  };
+  if (all.isEmpty) return words;
+  final said = 'Ref: ${all.map((p) => p.substring(5)).join(', ')}';
+  final at = words.indexWhere(names);
+  return at < 0 ? [...words, said] : ([...words]..[at] = said);
 }
 
 /// The number of the bill that a payment to a vendor is for, as its own words
@@ -398,7 +482,7 @@ String billPaidBy(FinTxn t) => _toVendor.firstMatch(t.narration)?[2] ?? '';
 final _toVendor = RegExp(r'^(.*?) against (\S*\d\S*)(?= · |$)');
 
 String _inCurrency(LedgerRow row) =>
-    '${row.first.currency} ${money(row.amountFx)} at ${_plain(row.fxRate)}';
+    '${row.first.currency} ${money(row.amountFx)} at ${rateText(row.fxRate)}';
 
 /// Money in its own currency: `SAR 2,000 at 76`, `SAR 40 at ROE 76.5`, and
 /// `SAR 2,000` on a paper that shows no rupees.
@@ -422,5 +506,5 @@ final _ofOneBill = RegExp(
   r'^(?:[A-Z]{3} [\d.,]+ at ROE [\d.]+|settled|.* still outstanding)$',
 );
 
-/// 2000 and not 2000.0; 26.5 stays.
-String _plain(num v) => v == v.roundToDouble() ? '${v.round()}' : '$v';
+/// A rate as a person writes it: 76 and not 76.0; 26.5 stays.
+String rateText(num v) => v == v.roundToDouble() ? '${v.round()}' : '$v';

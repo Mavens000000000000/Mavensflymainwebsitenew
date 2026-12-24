@@ -67,17 +67,10 @@ class CeoFigures {
     }
     weakDeals.sort((a, b) => a.pkr.compareTo(b.pkr));
     final cash = {for (final a in accounts) if (a.isCash) a.id};
-    // One voucher waits once, however many rows it has, and so does one
-    // payment, however many invoices it went on: the Vouchers list, which
-    // this figure opens, has one line of it.
-    final waiting = <String>{};
+    awaitingApproval =
+        waitingForApproval(txns, onPaper: paymentNumbersOnPaper(invoices));
     for (final t in txns) {
       if (t.voided) continue;
-      if (!t.approved &&
-          waiting.add([paymentNumberOf(t), t.refNo, t.id]
-              .firstWhere((n) => n.isNotEmpty))) {
-        awaitingApproval++;
-      }
       if (t.approved &&
           t.voucher == VoucherType.receipt &&
           cash.contains(t.debitAccountId) &&
@@ -253,7 +246,8 @@ class CeoOverview extends ConsumerWidget {
           for (final t in txns)
             if (!t.voided) t
         ]..sort((a, b) => b.date.compareTo(a.date)),
-        byParty: false);
+        byParty: false,
+        onPaper: paymentNumbersOnPaper(invoices));
     final byNumber = {
       for (final d in invoices)
         if (d.kind == 'invoice') d.number: d,

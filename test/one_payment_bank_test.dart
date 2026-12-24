@@ -12,6 +12,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mavensfly/core/utils/export/file_ready_sheet.dart';
 import 'package:mavensfly/core/utils/export/xlsx_read.dart';
 import 'package:mavensfly/data/finance_providers.dart';
+import 'package:mavensfly/data/models/cms_models.dart' show InvoiceDoc;
 import 'package:mavensfly/data/models/finance_models.dart';
 import 'package:mavensfly/features/admin/admin_finance.dart';
 import 'package:mavensfly/features/admin/admin_reconcile.dart';
@@ -88,7 +89,8 @@ String _four(int n) => '$n'.padLeft(4, '0');
 num _amount(String cell) => num.parse(cell.replaceAll(',', ''));
 
 /// Entries of money of [party], put into the ledger as the windows post them;
-/// [named]: each with the id of its invoice, which the rules look up.
+/// [named]: each with the id of its invoice, which the rules look up. [day]:
+/// the day of the invoices, as their numbers have it.
 void _paid(
   Party party,
   List<num> parts, {
@@ -96,6 +98,7 @@ void _paid(
   required String number,
   required String Function(int) words,
   bool named = false,
+  String day = '261220',
 }) {
   for (final (i, pkr) in parts.indexed) {
     final received = voucher == VoucherType.receipt;
@@ -109,7 +112,7 @@ void _paid(
         amountPkr: pkr,
         partyId: party.id,
         invoiceId: named ? 'invoice-${i + 1}' : null,
-        refNo: received ? 'MF-RCP-261220-${_four(i + 1)}' : number,
+        refNo: received ? 'MF-RCP-$day-${_four(i + 1)}' : number,
         payGroup: received ? '' : number,
         description: words(i + 1),
         createdBy: 'accounts@example.test',
@@ -382,6 +385,129 @@ void main() {
       expect(line[1].split('  ·  '), said);
       expect(_amount(line[2]), -75000);
     });
+  });
+
+  // ── a line that is not all of its payment ───────────────────────────────
+
+  const part = 'Part of a payment of Rs 200,000';
+
+  testWidgets('an invoice that went to another agent with its money: in the '
+      'accounts of our customers the lines say of how much they are a part; '
+      'the bank has the one deposit', (t) async {
+    await FakeServer().run(
+      () async => t.runAsync(() => moveNoorInvoice(kNoorC, gill)),
+    );
+    for (final (id, pkr) in [('ar', '126,130'), ('ar_agents', '73,870')]) {
+      await onScreen(t, const ChartOfAccountsScreen(), laptop, () async {
+        await press(t, key('account-row-$id'));
+        final paid = [
+          for (final r in _table(t))
+            if (r[1].contains('Customer Receipt')) r,
+        ].single;
+        expect(paid[3], pkr);
+        expect(paid[1], contains('Customer Receipt — $part · '));
+      });
+    }
+    await onScreen(t, const BankCashScreen(), laptop, () async {
+      await press(t, key('bank-account-bank'));
+      expect(_table(t).single[2], '200,000');
+      expect(find.textContaining('Part of a payment'), findsNothing);
+    });
+  });
+
+  for (final (where, size) in [('laptop', laptop), ('phone', phone)]) {
+    testWidgets('$where: a part that was corrected to another day: Bank & '
+        'Cash, the account\'s window and the Bank Book say of how much the '
+        'two lines are a part', (t) async {
+      final last = noorReceipts().firstWhere((r) => r.amountPkr == 73870);
+      store.docs['finTxns/${last.id}']!['date'] = _today
+          .subtract(const Duration(days: 1))
+          .toUtc()
+          .toIso8601String();
+      await onScreen(t, const BankCashScreen(), size, () async {
+        await press(t, key('bank-account-bank'));
+        final rows = _table(t);
+        expect([for (final r in rows) r[2]], ['73,870', '126,130']);
+        for (final row in rows) {
+          expect(row[1], contains(part));
+        }
+        await press(t, find.text('Close').last);
+        for (final (i, pkr) in [(0, '126,130'), (1, '73,870')]) {
+          await t.scrollUntilVisible(
+            key('bank-move-$i'),
+            200,
+            scrollable: find.byType(Scrollable).first,
+          );
+          await settle(t, 2);
+          expect(
+            wordsOf(t, key('bank-move-$i')),
+            allOf(contains(part), contains(pkr)),
+          );
+        }
+      });
+      await onScreen(t, const FinanceReportsScreen(), size, () async {
+        await press(t, find.text('Bank Book'));
+        await press(t, find.text('Save'));
+        final rows = _table(t);
+        expect(rows, hasLength(3));
+        for (final row in rows.take(2)) {
+          expect(row[2], contains(part));
+        }
+        expect(rows.last, ['TOTAL', '', '', '200,000', '0']);
+      });
+    });
+  }
+
+  testWidgets('a customer whose payment is of two days: each line of his '
+      'ledger window says of how much it is a part, on his paper too', (
+    t,
+  ) async {
+    const lena = Party(id: 'CU7', name: 'Lena Farooq', type: 'customer');
+    store.docs['parties/CU7'] = {...lena.toMap()};
+    const number = 'MF-CRV-261223-101010';
+    _paid(
+      lena,
+      [15250, 73870],
+      voucher: VoucherType.receipt,
+      number: number,
+      words: (n) =>
+          'Payment received against MF-INV-261219-000$n — Lena Farooq '
+          'via Cash · Receipt $number',
+      day: '261219',
+    );
+    store.docs['finTxns/$number-1']!['date'] = _today
+        .subtract(const Duration(days: 1))
+        .toUtc()
+        .toIso8601String();
+    await onScreen(
+      t,
+      const FinPartiesScreen(type: 'customer'),
+      laptop,
+      () async {
+        await press(t, find.text('Lena Farooq').first);
+        final rows = _table(t);
+        expect([for (final r in rows) r[2]], ['-15,250', '-73,870']);
+        for (final row in rows) {
+          expect(
+            row[1],
+            contains('Customer Receipt — Part of a payment of Rs 89,120 · '),
+          );
+        }
+        final sheet = readXlsxRows(
+          await _fileOf(
+            t,
+            find.descendant(
+              of: find.byType(AlertDialog),
+              matching: find.text('Excel'),
+            ),
+          ),
+        );
+        expect([
+          for (final r in sheet)
+            if (r.join().contains('Part of a payment of Rs 89,120')) r,
+        ], hasLength(2));
+      },
+    );
   });
 
   // ── the reconciliation ──────────────────────────────────────────────────
@@ -727,6 +853,167 @@ void main() {
         await t.pump(const Duration(seconds: 30));
         await t.pumpWidget(const SizedBox());
       });
+    });
+  });
+
+  /// A payment of Lena Farooq over nine invoices, Rs 112,500 in all.
+  void lenaPays() {
+    const lena = Party(id: 'CU7', name: 'Lena Farooq', type: 'customer');
+    store.docs['parties/CU7'] = {...lena.toMap()};
+    _paid(
+      lena,
+      [for (var i = 0; i < 9; i++) 12500],
+      voucher: VoucherType.receipt,
+      number: 'MF-CRV-261223-101010',
+      words: (n) =>
+          'Payment received against MF-INV-261219-${_four(n)} — Lena '
+          'Farooq via Cash · Receipt MF-CRV-261223-101010',
+      day: '261219',
+    );
+  }
+
+  for (final (where, size) in [('laptop', laptop), ('phone', phone)]) {
+    testWidgets('$where: "+ 6 more" opens the payment with all of its '
+        'invoices, and ticks nothing', (t) async {
+      lenaPays();
+      await reconcile(t, size, () async {
+        final more = find.text('+ 6 more');
+        for (var i = 0; i < 12 && more.evaluate().isEmpty; i++) {
+          await t.drag(find.byType(ListView).last, const Offset(0, -200));
+          await settle(t, 2);
+        }
+        await press(t, more);
+        final window = wordsOf(t, key('payment-entry-dialog'));
+        expect(window, contains('Rs 112,500'));
+        for (var n = 1; n <= 9; n++) {
+          expect(window, contains('MF-INV-261219-${_four(n)}'));
+        }
+        expect(txns().where((x) => x.reconciled), isEmpty);
+        await press(t, find.text('Close').last);
+        expect(txns().where((x) => x.reconciled), isEmpty);
+      });
+    });
+  }
+
+  for (final (gain, rate, bank, why) in [
+    (true, 76, '30,400', 'PKR 30,000, and PKR 400 exchange gain.'),
+    (false, 74, '29,600', 'PKR 30,000, less PKR 400 exchange loss.'),
+  ]) {
+    testWidgets('riyals on an invoice at 75, received at $rate: the bank has '
+        'one deposit of PKR $bank, and so has the list; one press ticks both '
+        'entries', (t) async {
+      store.docs['invoices/inv1'] = const InvoiceDoc(
+        number: kInv,
+        partyType: 'b2b',
+        agentId: 'AG1',
+        customerName: 'Gill Travel',
+        phone: '0300-7777777',
+        dept: 'umrah',
+        items: [],
+      ).toMap();
+      receivedInRiyals(1, 400);
+      final difference = store.docs['finTxns/fxd_inv1_1']!;
+      if (!gain) {
+        difference['debitAccountId'] = 'fx_loss';
+        difference['creditAccountId'] = 'bank';
+      }
+      Map<String, dynamic> receipt() => store.docs['finTxns/rcp_inv1_1']!;
+      Set<Object?> both() => {
+        receipt()['reconciled'],
+        store.docs['finTxns/fxd_inv1_1']!['reconciled'],
+      };
+      await reconcile(t, laptop, () async {
+        expect(find.byType(CheckboxListTile), findsNWidgets(2));
+        final said = wordsOf(t, box(1));
+        expect(said, contains('$kRcp-F1'));
+        expect(said, contains('+PKR $bank'));
+        expect(said, contains(why));
+        final tick = find.descendant(
+          of: box(1),
+          matching: find.byType(Checkbox),
+        );
+        await press(t, tick);
+        expect(both(), {true});
+        expect(wordsOf(t), contains('CLEARED BALANCE | PKR $bank'));
+        expect(logs(), ['Reconcile $kRcp-F1 (2 entries)']);
+        await press(t, tick);
+        expect(both(), {false});
+
+        // The receipt alone was ticked before the two were one line.
+        await t.runAsync(
+          () => repo.saveDoc('finTxns', 'rcp_inv1_1', {'reconciled': true}),
+        );
+        await settle(t);
+        expect(ticked(t, 1), isNull);
+        expect(
+          wordsOf(t, box(1)),
+          contains(
+            '${gain ? 'Ticked so far: PKR 30,000 of PKR 30,400.' : 'Ticked in part.'} '
+            'Press to tick the rest.',
+          ),
+        );
+        await press(t, tick);
+        expect(both(), {true});
+      });
+    });
+  }
+
+  testWidgets('a payment of which one part is approved: the line says of how '
+      'much it is a part, and what waits', (t) async {
+    for (final r in noorReceipts().skip(1)) {
+      store.docs['finTxns/${r.id}']!['approved'] = false;
+    }
+    await reconcile(t, laptop, () async {
+      final said = wordsOf(t, box(0));
+      expect(said, contains('+PKR 15,250'));
+      expect(
+        said,
+        contains(
+          'Part of a payment of PKR 200,000: PKR 184,750 waits for approval.',
+        ),
+      );
+      // Approved, it is the one deposit again.
+      for (final r in noorReceipts()) {
+        store.docs['finTxns/${r.id}']!['approved'] = true;
+      }
+      await t.runAsync(
+        () => repo.saveDoc('finTxns', noorReceipts().first.id, {
+          'approved': true,
+        }),
+      );
+      await settle(t);
+      expect(wordsOf(t, box(0)), contains('+PKR 200,000'));
+      expect(find.textContaining('Part of a payment'), findsNothing);
+    });
+  });
+
+  testWidgets('a payment of which one part was corrected to another day: both '
+      'lines say of how much they are a part', (t) async {
+    final part = noorReceipts().firstWhere((r) => r.amountPkr == 73870);
+    store.docs['finTxns/${part.id}']!['date'] = _today
+        .subtract(const Duration(days: 1))
+        .toUtc()
+        .toIso8601String();
+    await reconcile(t, laptop, () async {
+      for (final (i, pkr) in [(0, '126,130'), (1, '73,870')]) {
+        final said = wordsOf(t, box(i));
+        expect(said, contains('+PKR $pkr'));
+        expect(said, contains('Part of a payment of PKR 200,000.'));
+      }
+    });
+  });
+
+  testWidgets('phone: in the window of the account an invoice and its amount '
+      'stand under each other, no point left hanging', (t) async {
+    await onScreen(t, const BankCashScreen(), phone, () async {
+      await press(t, key('bank-account-bank'));
+      final cell = _table(t).single[1].split('\n');
+      expect(cell.first, kNoorPaid);
+      expect(cell.skip(2), [
+        kNoorA, '    15,250', //
+        kNoorB, '    110,880',
+        kNoorC, '    73,870',
+      ]);
     });
   });
 
