@@ -462,6 +462,19 @@ console.log('\n12. messages for Accounts');
   await tell({ title: 'To the hotels desk', body: 'x', dept: 'hotels', key: 'h_1' });
   await tell({ title: 'For Accounts by name', body: 'x', dept: 'accounts', toEmail: ACC, key: 'n_1' });
   check('another department\'s message is not copied, nor one with a name on it', bells(DESK).length === 1);
+  // Everywhere on the server a login is known by the name its record is filed under. A record may have an address in a field of its own too: it does not count here either.
+  const two = await login('sales', SALES_TICKS, { email: CEO, fcmTokens: ['phone of two addresses'] });
+  const heard = async (key, dept) => {
+    const phones = [];
+    await outbox.queueStaffNotification(db, { title: 'A new enquiry', event: 'lead.new', dept, key });
+    const ref = db.doc(`notificationOutbox/${key}`);
+    await outbox.deliverOutbox(db, { sendEachForMulticast: async ({ tokens }) => { phones.push(...tokens); return { successCount: tokens.length, failureCount: 0 }; } },
+      (await ref.get()).data(), ref, { sendWhatsApp: async () => ({ ok: true }), twilioConfig: async () => ({}) });
+    return { phones, to: (await ref.get()).data().recipients };
+  };
+  const hotels = await heard('lead_h', 'hotels'), sales = await heard('lead_s', 'sales');
+  check('a record with a second address in it hears its own department, under the name it is filed under', sales.to.includes(two) && sales.phones.includes('phone of two addresses'), JSON.stringify(sales).replaceAll(CEO, 'an owner'));
+  check('and no other', !hotels.to.includes(two) && !hotels.phones.length && hotels.to.includes(HOTELS), JSON.stringify(hotels).replaceAll(CEO, 'an owner'));
   // The morning reminders write straight into the bell.
   const roe = await require('../../functions/roe-reminder.js').runRoeReminder(db, { now: new Date(`${day(1)}T07:00:00Z`) });
   check('a morning reminder to Accounts reaches the desk too', roe.sent === true && bells(DESK).length === 2, JSON.stringify([roe, bells(DESK).length]));

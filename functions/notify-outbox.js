@@ -175,7 +175,9 @@ async function deliverOutbox(db, messaging, n, ref, deps) {
     .collection("staff")
     .where("enabled", "==", true)
     .get();
-  const staff = staffSnap.docs.map((d) => ({ email: d.id, ...d.data() }));
+  // Known by the name the record is filed under, as everywhere on the
+  // server: never by an address that stands in one of its fields.
+  const staff = staffSnap.docs.map((d) => ({ ...d.data(), email: d.id }));
   const targets = resolveRecipients(eventId, staff,
     { dept: n.dept, toEmail: n.toEmail });
 

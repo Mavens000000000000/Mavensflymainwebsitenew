@@ -292,6 +292,9 @@ String _sha256(List<int> data) {
 /// his own bell: of a queued message before it is sent, and when a
 /// payment is handed in, from one listener more. A bell that fails
 /// stops nothing. Nothing else in the two files moved.
+/// `functions/notify-outbox.js` re-frozen 2026-12-24 (permissions
+/// release): a login is known by the name its record is filed under,
+/// as everywhere on the server. One line; nothing else in it moved.
 const _frozen = <String, String>{
   'firestore.rules':
       '40c60a930d1f56a9287510efcf01ba1912ea1872cb0ea1e18aa8de3787523595',
@@ -308,7 +311,7 @@ const _frozen = <String, String>{
   'functions/booking-mirror.js':
       '6d5cfae1f24853b35b3c8d1e6ad865cedb1c34b5efd6810a9f74b17e1adee75d',
   'functions/notify-outbox.js':
-      '54514c0dacf8bfcc46a22194f804d8df5319e621e01375cf73d94522fa0e9c11',
+      'a2832f924e7d2684ace12cca36dc2186abb4c40e894d226ed92611e7ca478794',
   'server/triggers.js':
       'a95e0411787b29d93f352588904f6ad94d75778547a8e1023f60e7124342eab0',
   'lib/features/admin/booking_providers.dart':
