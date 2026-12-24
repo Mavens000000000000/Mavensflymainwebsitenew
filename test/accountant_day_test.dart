@@ -174,6 +174,9 @@ List<num> _paid() => [
 ];
 
 void main() {
+  // The three invoices as the desk has them: 200,000 pays them all.
+  final owed = [for (final (_, pkr) in kAlNoorInvoices) pkr];
+
   setUpAll(installDesk);
   setUp(seedDesk);
 
@@ -185,7 +188,7 @@ void main() {
 
       await receiveFromAlNoor(t);
       _books('200,000 received', bank: 1200000, cash: 60000, agent: 0);
-      expect(_paid(), [15250, 110880, 73870]);
+      expect(_paid(), owed);
       _saysOne(t);
       await press(t, key('posted-close'));
 
@@ -260,7 +263,7 @@ void main() {
       await settle(t, 30);
       await _closeWindow(t);
       _books('the un-void', bank: 969500, cash: 91460, agent: -3500);
-      expect(_paid(), [15250, 110880, 73870]);
+      expect(_paid(), owed);
       expect(_onCard(t), payment);
       _saysOne(t);
       expect(t.takeException(), isNull);

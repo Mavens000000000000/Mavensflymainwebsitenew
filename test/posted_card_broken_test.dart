@@ -50,7 +50,8 @@ class _OddLead extends Lead {
 }
 
 /// The words of a window that could not be drawn, whole on the screen, and
-/// its Close, which leads back to the Posting Center.
+/// its Close, which leads back to the Posting Center. [cause] is the kind of
+/// the fault: its text can hold a value of the record and is not shown.
 Future<void> _saysSoAndCloses(WidgetTester t, String cause) async {
   // Reported too, once for each time it was built.
   expect(t.takeException(), isNotNull);
@@ -122,7 +123,7 @@ void main() {
         final page = t.element(find.byType(PostingCenterScreen));
         showPaymentEntry(page, page as WidgetRef, _Odd([deskRows().first]));
         await settle(t);
-        await _saysSoAndCloses(t, 'No such payment');
+        await _saysSoAndCloses(t, 'Bad state');
       },
     );
 
@@ -136,7 +137,7 @@ void main() {
           builder: (_) => const LeadDetailDialog(lead: _OddLead()),
         );
         await settle(t);
-        await _saysSoAndCloses(t, 'No such lead');
+        await _saysSoAndCloses(t, 'Bad state');
       },
     );
   }
