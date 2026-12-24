@@ -368,14 +368,20 @@ List<DocumentSection> buildQuotationSections({
         ),
       );
     }
-    // Nights in each city, in the order the stay runs.
-    final stay = <String, int>{};
+    // Nights in each city, in the order the stay runs. A night counts once,
+    // however many rooms the group sleeps in: a double, a triple and a quad
+    // for the same five nights are five nights, not fifteen.
+    final stay = <String, Set<DateTime>>{};
     for (final h in hotels) {
       final city = h.city.trim().toUpperCase();
       if (city.isEmpty || (h.nights ?? 0) <= 0) continue;
-      stay[city] = (stay[city] ?? 0) + h.nights!;
+      final from = h.checkIn!;
+      (stay[city] ??= {}).addAll([
+        for (var n = 0; n < h.nights!; n++)
+          DateTime.utc(from.year, from.month, from.day + n),
+      ]);
     }
-    final allNights = stay.values.fold(0, (a, b) => a + b);
+    final allNights = {for (final nights in stay.values) ...nights}.length;
     sections.add(
       DocumentSection(
         number: num(),
@@ -387,16 +393,16 @@ List<DocumentSection> buildQuotationSections({
         subtotalLabel: 'ACCOMMODATION SUBTOTAL',
         layout: 'cards',
         highlights: [
-          for (final e in stay.entries) '${e.key} · ${e.value} NIGHTS',
+          for (final e in stay.entries) '${e.key} · ${e.value.length} NIGHTS',
           if (stay.length > 1) '$allNights NIGHTS TOTAL',
         ],
+        roomsDiffer: roomsDifferInSize(hotels),
       ),
     );
   }
 
   if (visas.isNotEmpty) {
     var sub = 0.0;
-        roomsDiffer: roomsDifferInSize(hotels),
     final lines = <DocumentLine>[];
     for (final v in visas) {
       final total = visaLineTotalSar(v);
@@ -817,12 +823,6 @@ bool infantsCharged(
           h.pax > others);
 }
 
-/// How many travellers a "per person" figure is shared over: everyone
-/// but infants no priced line charges (QA-08, QR-1).
-int perPersonTravellers(
-  QuotationHeader header, {
-  required List<HotelLine> hotels,
-  required List<VisaLine> visas,
 /// How many people a room of this type is for: 4 for "Quad", "quad room"
 /// and "Quad sea view". A type that does not say how many ("Suite", "4 bed")
 /// is a size of its own, by its name; null when none is typed.
@@ -860,6 +860,12 @@ bool roomsDifferInSize(List<HotelLine> hotels) {
       _roomSize(a.roomType) != _roomSize(b.roomType) && sameNight(a, b)));
 }
 
+/// How many travellers a "per person" figure is shared over: everyone
+/// but infants no priced line charges (QA-08, QR-1).
+int perPersonTravellers(
+  QuotationHeader header, {
+  required List<HotelLine> hotels,
+  required List<VisaLine> visas,
   required List<TransportLine> transport,
   required List<ServiceLine> services,
 }) =>
