@@ -87,13 +87,15 @@ String _four(int n) => '$n'.padLeft(4, '0');
 /// An amount of a sheet, whether it is a number there or words.
 num _amount(String cell) => num.parse(cell.replaceAll(',', ''));
 
-/// Entries of money of [party], put into the ledger as the windows post them.
+/// Entries of money of [party], put into the ledger as the windows post them;
+/// [named]: each with the id of its invoice, which the rules look up.
 void _paid(
   Party party,
   List<num> parts, {
   required VoucherType voucher,
   required String number,
   required String Function(int) words,
+  bool named = false,
 }) {
   for (final (i, pkr) in parts.indexed) {
     final received = voucher == VoucherType.receipt;
@@ -106,6 +108,7 @@ void _paid(
         creditAccountId: received ? 'ar' : 'bank',
         amountPkr: pkr,
         partyId: party.id,
+        invoiceId: named ? 'invoice-${i + 1}' : null,
         refNo: received ? 'MF-RCP-261220-${_four(i + 1)}' : number,
         payGroup: received ? '' : number,
         description: words(i + 1),
@@ -174,9 +177,7 @@ void main() {
         expect(
           wordsOf(t, find.byType(AlertDialog)),
           // On a phone the number stands on a line of its own.
-          startsWith(
-            size == phone ? 'Invoice | $kNoorB' : 'Invoice · $kNoorB',
-          ),
+          startsWith(size == phone ? 'Invoice | $kNoorB' : 'Invoice · $kNoorB'),
         );
         await press(t, find.text('Close').last);
         await t.tapAt(t.getTopLeft(key('bank-move-0')) + const Offset(24, 14));
@@ -505,10 +506,9 @@ void main() {
   });
 
   testWidgets('a payment over forty invoices: in one write; where the database '
-      'refuses so many at once, in steps; and when the connection goes in '
-      'between it stands half ticked and the next press ticks the rest', (
-    t,
-  ) async {
+      'refuses so many at once, in steps; refused on the way, none of it is '
+      'ticked; and when the connection goes in between it stands half ticked, '
+      'says so, and the next press ticks the rest', (t) async {
     const lena = Party(id: 'CU7', name: 'Lena Farooq', type: 'customer');
     store.docs['parties/CU7'] = {...lena.toMap()};
     const number = 'MF-CRV-261223-090909';
@@ -520,21 +520,45 @@ void main() {
       words: (n) =>
           'Payment received against MF-INV-261220-${_four(n)} — Lena '
           'Farooq via Cash · Receipt $number',
+      named: true,
     );
     int done() => [
       for (final e in txns())
         if (e.id.startsWith(number) && e.reconciled) e,
     ].length;
     final steps = <int>[];
+    // The database looks up no more than so many invoices in one write.
+    void takesFifteen({String? never}) {
+      var reading = false;
+      var inOne = 0;
+      store.onRead = (_) {
+        reading = true;
+        inOne = 0;
+      };
+      store.denied = (path) {
+        if (reading) {
+          reading = false;
+          return false;
+        }
+        if (!path.startsWith('finTxns/')) return false;
+        if (path != 'finTxns/$never' && ++inOne <= 15) return false;
+        inOne = 0;
+        return true;
+      };
+    }
+
     await reconcile(t, laptop, () async {
       final at = [0, 1].firstWhere((i) => wordsOf(t, box(i)).contains(number));
-      Future<void> tick() => press(
-        t,
-        find.descendant(of: box(at), matching: find.byType(Checkbox)),
-      );
-      var inOne = 0;
+      Future<void> tick() async {
+        steps.clear();
+        await press(
+          t,
+          find.descendant(of: box(at), matching: find.byType(Checkbox)),
+        );
+        await settle(t, 40);
+      }
+
       store.answerLost = (paths, _) {
-        inOne = 0;
         steps.add(paths.where((p) => p.startsWith('finTxns/')).length);
         return false;
       };
@@ -544,28 +568,187 @@ void main() {
       await tick();
       expect(done(), 0);
 
-      // The database looks up no more than so many invoices in one write.
-      store.denied = (path) {
-        if (!path.startsWith('finTxns/') || ++inOne <= 15) return false;
-        inOne = 0;
-        return true;
-      };
+      takesFifteen();
       await tick();
       expect(done(), 40);
+      expect(steps, everyElement(lessThanOrEqualTo(15)));
       expect(ticked(t, at), isTrue);
       expect(find.byType(SnackBar), findsNothing);
       await tick();
       expect(done(), 0);
 
+      // One part the database will not have: the steps before it are taken
+      // back, and none of the payment is ticked.
+      takesFifteen(never: '$number-31');
+      await tick();
+      expect(done(), 0, reason: 'all of it or none, in steps too');
+      expect(ticked(t, at), isFalse);
+      expect(find.byType(SnackBar), findsOneWidget);
+      await t.pump(const Duration(seconds: 10));
+      await settle(t);
+
+      takesFifteen();
       store.writeFails = (path) => path == 'finTxns/$number-31';
       await tick();
-      expect(done(), 28);
+      final half = done();
+      expect(half, inExclusiveRange(0, 40));
       expect(ticked(t, at), isNull);
-      expect(find.byType(SnackBar), findsOneWidget);
+      expect(
+        wordsOf(t, find.byType(SnackBar)),
+        contains('$half of the 40 lines of $number are done'),
+      );
       store.writeFails = null;
       await tick();
       expect(done(), 40);
       expect(ticked(t, at), isTrue);
+    });
+  });
+
+  // An invoice's department is corrected after it was paid. Its receipt stood on
+  // the old one, the database refuses any change of such an entry, and that one
+  // part refused the tick of the whole deposit, to everybody, the CEO too.
+  group('an invoice whose department was corrected', () {
+    Map<num, String?> depts() => {
+      for (final r in noorReceipts()) r.amountPkr: r.dept,
+    };
+
+    test('takes its receipts along when it is saved', () async {
+      await FakeServer().run(() async {
+        store.rules = ledgerRules;
+        final before = {for (final t in txns()) t.id: t.toMap()};
+        final saved = await resave(noorIds[kNoorB]!, {'dept': 'visas'});
+        expect(saved.ledgerPosted, isTrue, reason: saved.reason);
+        expect(depts(), {15250: 'umrah', 110880: 'visas', 73870: 'umrah'});
+        // The department and nothing else, on that receipt and nothing else.
+        for (final t in txns()) {
+          if (t.voucher != VoucherType.receipt) continue;
+          expect(
+            {...t.toMap(), 'dept': ''},
+            {...before[t.id]!, 'dept': ''},
+            reason: t.refNo,
+          );
+        }
+        expect(bank(), 200000);
+        expect(partyBalance(alNoor, txns()), 16130);
+      });
+    });
+
+    test('but for one of a closed month, which stays as it is', () async {
+      await FakeServer().run(() async {
+        final old = noorReceipts().firstWhere((r) => r.amountPkr == 110880);
+        store.docs['finTxns/${old.id}']!['date'] = '2026-11-20T05:00:00.000Z';
+        store.docs['settings/books'] = {
+          'closedUntilIso': '2026-12-01T00:00:00.000Z',
+        };
+        store.rules = ledgerRules;
+        // A vendor's bill for the rooms of that invoice, of this month.
+        oweRooms(kNoorB, 90000, 1);
+        await resave(noorIds[kNoorB]!, {'dept': 'visas'});
+        expect(depts()[110880], 'umrah');
+        expect(live(roomsBill(kNoorB)).single.dept, 'visas');
+      });
+    });
+
+    testWidgets('and one that stayed behind before that: the one press on the '
+        'deposit ticks all of it, and the receipt follows its invoice', (
+      t,
+    ) async {
+      store.docs['invoices/${noorIds[kNoorB]}']!['dept'] = 'visas';
+      store.rules = ledgerRules;
+      await reconcile(t, laptop, () async {
+        await press(
+          t,
+          find.descendant(of: box(0), matching: find.byType(Checkbox)),
+        );
+        expect(find.byType(SnackBar), findsNothing);
+        expect(inBooks(), {true});
+        expect(depts(), {15250: 'umrah', 110880: 'visas', 73870: 'umrah'});
+        expect(wordsOf(t), contains('CLEARED BALANCE | PKR 200,000'));
+        await press(
+          t,
+          find.descendant(of: box(0), matching: find.byType(Checkbox)),
+        );
+        expect(inBooks(), {false});
+      });
+    });
+
+    testWidgets('by a login that works as Accounts and may not see that '
+        'invoice: its sale says the department', (t) async {
+      final id = noorIds[kNoorB]!;
+      store.docs['invoices/$id']!['dept'] = 'visas';
+      for (final e in store.col('finTxns')) {
+        if (e.value['invoiceId'] == id && e.value['voucher'] == 'sale') {
+          e.value['dept'] = 'visas';
+        }
+      }
+      store.rules = ledgerRules;
+      await reconcile(t, laptop, () async {
+        store.denied = (path) => path == 'invoices/$id';
+        await press(
+          t,
+          find.descendant(of: box(0), matching: find.byType(Checkbox)),
+        );
+        expect(find.byType(SnackBar), findsNothing);
+        expect(inBooks(), {true});
+        expect(depts(), {15250: 'umrah', 110880: 'visas', 73870: 'umrah'});
+      });
+    });
+
+    testWidgets('also where the screens do not hold that invoice, and for a '
+        'receipt that stands alone', (t) async {
+      store.docs['invoices/${noorIds[kNoorB]}']!['dept'] = 'visas';
+      store.rules = ledgerRules;
+      windowSize(t, laptop);
+      await FakeServer().run(() async {
+        await t.runAsync(() async {
+          final all = noorReceipts();
+          // The other two are voided: one receipt is left of the payment.
+          for (final r in all.where((r) => r.amountPkr != 110880)) {
+            store.docs['finTxns/${r.id}']!['voided'] = true;
+          }
+        });
+        await t.pumpWidget(
+          consoleWindows(
+            const BankReconcileScreen(),
+            me: ceo,
+            recent: (d) => d.number != kNoorB,
+          ),
+        );
+        await settle(t);
+        await press(t, find.byType(SearchPickerField));
+        await press(t, find.text('Bank Account').last);
+        await press(
+          t,
+          find.descendant(of: box(0), matching: find.byType(Checkbox)),
+        );
+        expect(find.byType(SnackBar), findsNothing);
+        expect(depts(), {110880: 'visas'});
+        expect(inBooks(), {true});
+        await t.pump(const Duration(seconds: 30));
+        await t.pumpWidget(const SizedBox());
+      });
+    });
+  });
+
+  testWidgets('an entry of a closed month is not ticked, and it is said why, '
+      'to the CEO too', (t) async {
+    store.docs['settings/books'] = {
+      'closedUntilIso': _today
+          .add(const Duration(days: 1))
+          .toUtc()
+          .toIso8601String(),
+    };
+    store.rules = ledgerRules;
+    await reconcile(t, laptop, () async {
+      await press(
+        t,
+        find.descendant(of: box(0), matching: find.byType(Checkbox)),
+      );
+      expect(inBooks(), {false});
+      final said = wordsOf(t, find.byType(SnackBar));
+      expect(said, contains('is closed'));
+      expect(said, isNot(contains('permission')));
+      expect(logs(), isEmpty);
     });
   });
 

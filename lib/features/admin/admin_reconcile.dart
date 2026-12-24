@@ -1,5 +1,4 @@
-import 'package:cloud_firestore/cloud_firestore.dart'
-    show FirebaseException, FirebaseFirestore;
+import 'package:cloud_firestore/cloud_firestore.dart' show FirebaseFirestore;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -9,6 +8,7 @@ import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../core/utils/format.dart';
 import '../../data/finance_providers.dart';
+import '../../data/ledger_entry_writer.dart' show FirestoreLedgerEntryWriter;
 import '../../data/models/cms_models.dart' show InvoiceDoc;
 import '../../data/models/finance_models.dart';
 import '../../data/payment_rows.dart';
@@ -31,50 +31,25 @@ import 'widgets/search_picker.dart';
 /// tick: the bank's statement has one deposit of it (owner, 23 Dec 2026).
 /// ─────────────────────────────────────────────────────────────────────────
 
-/// How many parts of a payment the database takes in one write whatever it
-/// counts: it looks up the invoice of each, and refuses a write that needs
-/// more than twenty look-ups.
-const _partsPerStep = 7;
-
 /// Ticks a line against the bank's statement, or takes its tick off: a payment
-/// with all its parts in one write, so that it is ticked or it is not. Only
-/// one over more invoices than the database looks up at once goes in steps;
-/// when the connection goes in between, it stands half ticked and says so.
+/// with all its parts or not at all ([FirestoreLedgerEntryWriter.setReconciled]).
+/// Only when the connection goes between two steps of a payment over many
+/// invoices does it stand half ticked; it says so, and a press does the rest.
 Future<void> _tick(AdminRepo repo, LedgerRow row, bool on) async {
-  final t = row.first;
-  if (!row.isShared) {
-    return repo.saveDoc('finTxns', t.id, {'reconciled': on},
-        logAs: 'Reconcile ${t.refNo.isEmpty ? t.id : t.refNo}');
-  }
-  final db = FirebaseFirestore.instance;
-  Future<void> write(Iterable<String> parts) {
-    final batch = db.batch();
-    for (final id in parts) {
-      batch.update(db.collection('finTxns').doc(id), {'reconciled': on});
-    }
-    return batch.commit();
-  }
-
   final parts = [
     for (final t in row.txns)
-      if (t.reconciled != on) t.id,
+      if (t.reconciled != on) t,
   ];
-  try {
-    await write(parts);
-  } on FirebaseException catch (e) {
-    if (e.code != 'permission-denied' || parts.length <= _partsPerStep) {
-      rethrow;
-    }
-    for (var i = 0; i < parts.length; i += _partsPerStep) {
-      await write(parts.skip(i).take(_partsPerStep));
-    }
-  }
+  await FirestoreLedgerEntryWriter(FirebaseFirestore.instance, byEmail: '')
+      .setReconciled(parts, on);
   // The ticks are in. A note that cannot be written does not undo them.
   try {
     await repo.logChange(
         action: 'save',
-        summary: 'Reconcile ${row.number} '
-            '(${parts.length} ${parts.length == 1 ? 'entry' : 'entries'})');
+        summary: row.isShared
+            ? 'Reconcile ${row.number} '
+                '(${parts.length} ${parts.length == 1 ? 'entry' : 'entries'})'
+            : 'Reconcile ${row.number.isEmpty ? row.first.id : row.number}');
   } catch (_) {/* only the note is missing */}
 }
 

@@ -45,6 +45,13 @@ class MemStore {
   /// throws.
   bool Function(List<String> paths, bool transaction)? answerLost;
 
+  /// What the database's rules answer for one document of a commit: as it
+  /// [was] (null: it is not there yet) and as it is to be [next] (null: it is
+  /// deleted). Every other document is as it stands before the commit, as the
+  /// rules' own `get()` reads it. False refuses all of the commit.
+  bool Function(String path, Map<String, dynamic>? was,
+      Map<String, dynamic>? next)? rules;
+
   void clear() {
     docs.clear();
     writes.clear();
@@ -53,6 +60,7 @@ class MemStore {
     onRead = null;
     denied = null;
     answerLost = null;
+    rules = null;
     _inTransaction = false;
     _next.clear();
   }
@@ -446,6 +454,7 @@ class _Batch extends WriteBatchPlatform {
         throw FirebaseException(plugin: 'fake', code: 'not-found', message: p);
       }
     }
+    _holdAgainstRules();
     for (final (path, _) in _ops) {
       fs.store._write(path);
     }
@@ -459,6 +468,30 @@ class _Batch extends WriteBatchPlatform {
     if (fs.store.answerLost?.call(wrote, transaction) ?? false) {
       if (transaction) throw _AnswerLost();
       throw FirebaseException(plugin: 'fake', code: 'unavailable');
+    }
+  }
+
+  /// Tries the commit, puts everything back as it was, and asks
+  /// [MemStore.rules] for each document of it.
+  void _holdAgainstRules() {
+    final rules = fs.store.rules;
+    if (rules == null) return;
+    final docs = fs.store.docs;
+    final was = {for (final (p, _) in _ops) p: docs[p]};
+    was.forEach((p, m) {
+      if (m != null) docs[p] = _plain(m) as Map<String, dynamic>;
+    });
+    for (final (_, apply) in _ops) {
+      apply();
+    }
+    final next = {for (final p in was.keys) p: docs[p]};
+    was.forEach((p, m) => m == null ? docs.remove(p) : docs[p] = m);
+    for (final p in was.keys) {
+      if (rules(p, was[p], next[p])) continue;
+      throw FirebaseException(
+          plugin: 'cloud_firestore',
+          code: 'permission-denied',
+          message: 'Missing or insufficient permissions.');
     }
   }
 }

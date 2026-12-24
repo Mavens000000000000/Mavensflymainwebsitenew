@@ -115,6 +115,24 @@ Future<List<InvoiceDoc>> payExample({
   onAccount: onAccount > 0 ? (account: alNoor, amountPkr: onAccount) : null,
 );
 
+/// What the database's rules ask of a ledger entry that is written: it stands
+/// on the department of its invoice, as the invoice is before the write
+/// (`invoiceDeptAgrees`), and it is of no closed month, neither as it was nor
+/// as it is to be (`booksOpen`). For [MemStore.rules].
+bool ledgerRules(
+  String path,
+  Map<String, dynamic>? was,
+  Map<String, dynamic>? next,
+) {
+  if (!path.startsWith('finTxns/')) return true;
+  final until = '${store.docs['settings/books']?['closedUntilIso'] ?? ''}';
+  for (final e in [was, next]) {
+    if (e != null && '${e['date'] ?? ''}'.compareTo(until) < 0) return false;
+  }
+  final invoice = store.docs['invoices/${next?['invoiceId'] ?? ''}'];
+  return next == null || invoice == null || invoice['dept'] == next['dept'];
+}
+
 /// The live receipts of the ledger, the parts of the payment among them.
 List<FinTxn> noorReceipts() => [
   for (final t in txns())

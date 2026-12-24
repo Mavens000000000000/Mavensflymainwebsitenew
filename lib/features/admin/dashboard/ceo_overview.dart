@@ -17,7 +17,10 @@ import '../../../data/finance_providers.dart';
 import '../../../data/invoice_costs.dart';
 import '../../../data/models/cms_models.dart';
 import '../../../data/models/finance_models.dart';
+import '../../../data/payment_rows.dart';
+import '../admin_finance.dart' show showVoucherDetail;
 import '../admin_providers.dart';
+import '../payment_entry.dart' show showPaymentEntry, tagsOfPayment;
 import '../widgets/admin_ui.dart' show AsyncSection;
 import 'accounts_queue.dart' show NewestPapersNote;
 
@@ -64,11 +67,15 @@ class CeoFigures {
     }
     weakDeals.sort((a, b) => a.pkr.compareTo(b.pkr));
     final cash = {for (final a in accounts) if (a.isCash) a.id};
-    // One voucher waits once, however many rows it has.
+    // One voucher waits once, however many rows it has, and so does one
+    // payment, however many invoices it went on: the Vouchers list, which
+    // this figure opens, has one line of it.
     final waiting = <String>{};
     for (final t in txns) {
       if (t.voided) continue;
-      if (!t.approved && waiting.add(t.refNo.isEmpty ? t.id : t.refNo)) {
+      if (!t.approved &&
+          waiting.add([paymentNumberOf(t), t.refNo, t.id]
+              .firstWhere((n) => n.isNotEmpty))) {
         awaitingApproval++;
       }
       if (t.approved &&
@@ -238,10 +245,24 @@ class CeoOverview extends ConsumerWidget {
           ),
         );
 
-    final recent = [
-      for (final t in txns)
-        if (!t.voided) t
-    ]..sort((a, b) => b.date.compareTo(a.date));
+    // One payment is one line however many invoices it went on (owner, 23 Dec
+    // 2026): his Rs 200,000 stood here as three receipts and took three of
+    // the six lines.
+    final recent = ledgerRows(
+        [
+          for (final t in txns)
+            if (!t.voided) t
+        ]..sort((a, b) => b.date.compareTo(a.date)),
+        byParty: false);
+    final byNumber = {
+      for (final d in invoices)
+        if (d.kind == 'invoice') d.number: d,
+    };
+    // Which invoices, in a few words; the line opens the payment with each
+    // of them in it.
+    String went(LedgerRow row) => paymentTagsInShort(
+        tagsOfPayment(row, byNumber),
+        what: row.first.voucher == VoucherType.payment ? 'bill' : 'invoice');
     Widget panel(String title, List<Widget> rows) => Container(
           width: double.infinity,
           margin: const EdgeInsets.only(top: AppSpace.md),
@@ -471,39 +492,63 @@ class CeoOverview extends ConsumerWidget {
           ],
           if (recent.isNotEmpty)
             panel('LATEST TRANSACTIONS', [
-              for (final t in recent.take(6))
-                Padding(
-                  key: ValueKey('ceo-txn-${t.id}'),
-                  padding: const EdgeInsets.only(bottom: 6),
-                  child: Row(children: [
-                    SizedBox(
-                        width: 62,
-                        child: Text('${t.date.day}/${t.date.month}',
-                            style: AppType.bodySmall(
-                                color: cc.textSecondary))),
-                    Expanded(
-                        child: Text(
-                            t.description.isEmpty
-                                ? t.voucher.name
-                                : t.description,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: AppType.bodySmall(color: cc.textPrimary))),
-                    if (!t.approved)
-                      Padding(
-                        padding: const EdgeInsets.only(right: 8),
-                        child: Text('awaiting approval',
-                            style: AppType.bodySmall(color: cc.warning)
-                                .copyWith(fontSize: 11.5)),
-                      ),
-                    Text(moneyPkr(t.amountPkr),
-                        style: AppType.bodySmall().copyWith(
-                            fontWeight: FontWeight.w600,
-                            fontFeatures: const [
-                              FontFeature.tabularFigures()
-                            ])),
-                  ]),
-                ),
+              for (final row in recent.take(6))
+                if (row.first case final t)
+                  InkWell(
+                    key: ValueKey('ceo-txn-${t.id}'),
+                    borderRadius: BorderRadius.circular(AppRadius.xs),
+                    onTap: () {
+                      if (!showPaymentEntry(context, ref, row)) {
+                        showVoucherDetail(context, t);
+                      }
+                    },
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 5),
+                      child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            SizedBox(
+                                width: 62,
+                                child: Text('${t.date.day}/${t.date.month}',
+                                    style: AppType.bodySmall(
+                                        color: cc.textSecondary))),
+                            Expanded(
+                                child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                  Text(
+                                      row.isShared
+                                          ? paymentWords(row)
+                                          : t.description.isEmpty
+                                              ? t.voucher.name
+                                              : t.description,
+                                      maxLines: row.isShared ? 2 : 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: AppType.bodySmall(
+                                          color: cc.textPrimary)),
+                                  if (row.isShared)
+                                    Text(went(row),
+                                        style: AppType.bodySmall(
+                                            color: cc.textSecondary)),
+                                ])),
+                            const SizedBox(width: 8),
+                            if (!t.approved)
+                              Padding(
+                                padding: const EdgeInsets.only(right: 8),
+                                child: Text('awaiting approval',
+                                    style: AppType.bodySmall(color: cc.warning)
+                                        .copyWith(fontSize: 11.5)),
+                              ),
+                            Text(moneyPkr(row.amountPkr),
+                                style: AppType.bodySmall().copyWith(
+                                    fontWeight: FontWeight.w600,
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures()
+                                    ])),
+                          ]),
+                    ),
+                  ),
             ]),
           panel('REPORTS AND CONTROL', [
             Wrap(spacing: AppSpace.sm, runSpacing: AppSpace.sm, children: [
