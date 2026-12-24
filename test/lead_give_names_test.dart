@@ -12,6 +12,7 @@ import 'package:mavensfly/core/theme/app_theme.dart';
 import 'package:mavensfly/core/utils/app_messenger.dart';
 import 'package:mavensfly/data/lead_ownership.dart';
 import 'package:mavensfly/data/models/cms_models.dart';
+import 'package:mavensfly/data/models/permissions.dart';
 import 'package:mavensfly/features/admin/admin_leads.dart';
 import 'package:mavensfly/features/admin/admin_providers.dart';
 import 'package:mavensfly/features/admin/lead_ownership_widgets.dart';
@@ -40,6 +41,14 @@ const _nida = StaffMember(
   email: 'nida@example.test',
   name: 'Nida Akram',
   department: Department.hr,
+);
+
+/// Works the bookings that are confirmed; the console of Operations has no
+/// Website Leads.
+const _omar = StaffMember(
+  email: 'omar@example.test',
+  name: 'Omar Desk',
+  department: Department.operations,
 );
 const _left = StaffMember(
   email: 'left@example.test',
@@ -74,6 +83,19 @@ Lead _lead({String owner = ''}) {
     raw: m,
   );
 }
+
+/// A booking made on the website: a lead of the same list, kept elsewhere.
+Lead _booking() => Lead(
+  id: 'B1',
+  kind: LeadKind.booking,
+  name: 'Nadia Rehman',
+  phone: '0300 1112224',
+  summary: 'Economy Umrah',
+  dept: 'umrah',
+  status: LeadStatus.byId('new'),
+  createdAt: DateTime.parse('2026-12-23T22:55:10.412Z').toLocal(),
+  raw: const {},
+);
 
 class _Repo extends AdminRepo {
   _Repo() : super(_ceo);
@@ -117,6 +139,7 @@ Future<void> _show(
   WidgetTester t,
   Widget home, {
   required Stream<List<StaffMember>> Function() staff,
+  Lead? lead,
   Size size = const Size(1366, 900),
 }) async {
   _repo.given.clear();
@@ -130,7 +153,7 @@ Future<void> _show(
       overrides: [
         staffSelfProvider.overrideWith((ref) => Stream.value(_ceo)),
         staffListProvider.overrideWith((ref) => staff()),
-        leadsProvider.overrideWith((ref) => AsyncValue.data([_lead()])),
+        leadsProvider.overrideWith((ref) => AsyncValue.data([lead ?? _lead()])),
         leadNotesProvider.overrideWith(
           (ref, key) => Stream.value(const <LeadNote>[]),
         ),
@@ -152,8 +175,12 @@ Future<void> _show(
 Future<void> _assignStaff(WidgetTester t) async {
   // The table remembers its ticks from one visit to the next.
   final tick = find.byType(Checkbox).last;
-  if (t.widget<Checkbox>(tick).value != true) await t.tap(tick);
+  if (t.widget<Checkbox>(tick).value != true) {
+    await t.ensureVisible(tick);
+    await t.tap(tick);
+  }
   await _wait(t);
+  await t.ensureVisible(find.text('Assign staff'));
   await t.tap(find.text('Assign staff'));
   await _wait(t);
 }
@@ -161,21 +188,12 @@ Future<void> _assignStaff(WidgetTester t) async {
 void main() {
   test('why a lead cannot go to somebody, in the words of the window', () {
     final inquiry = _lead();
-    final booking = Lead(
-      id: 'B1',
-      kind: LeadKind.booking,
-      name: 'Nadia Rehman',
-      phone: '0300 1112224',
-      summary: 'Economy Umrah',
-      dept: 'umrah',
-      status: LeadStatus.byId('new'),
-      createdAt: inquiry.createdAt,
-      raw: const {},
-    );
+    final booking = _booking();
     const transport = StaffMember(
       email: 'tooba@example.test',
       name: 'Tooba Anwar',
       department: Department.transport,
+      permsConfigured: true,
     );
     expect(cannotHandle(_sana, [inquiry, booking]), isNull);
     expect(cannotHandle(_ceo, [inquiry, booking]), isNull);
@@ -186,6 +204,73 @@ void main() {
       cannotHandle(transport, [inquiry, booking]),
       'Cannot handle website bookings',
     );
+  });
+
+  group('every department, an inquiry and a booking of the website:', () {
+    // Able is who both finds the lead (Website Leads is in the login's menu)
+    // and may work it (the database takes a call logged on it). Asked of the
+    // real rules in the emulator on 24 Dec 2026.
+    const able = (inquiry: null, booking: null);
+    const inquiriesOnly = (
+      inquiry: null,
+      booking: 'Cannot handle website bookings',
+    );
+    const none = (
+      inquiry: 'Cannot handle leads',
+      booking: 'Cannot handle leads',
+    );
+    const saved = <Department, ({String? inquiry, String? booking})>{
+      Department.superAdmin: able,
+      Department.sales: able,
+      Department.umrah: able,
+      Department.visas: able,
+      Department.hotels: able,
+      Department.ticketing: able,
+      Department.tours: able,
+      Department.groupTickets: inquiriesOnly,
+      Department.transport: inquiriesOnly,
+      // May work a booking, but has no Website Leads to find it in.
+      Department.operations: none,
+      // Reads leads to raise an invoice, and changes none.
+      Department.accounts: none,
+      Department.digitalMarketing: none,
+      Department.hr: none,
+    };
+    // Made before the permissions existed and never saved since: the database
+    // lets such a login work whatever its console shows it.
+    final never = {
+      ...saved,
+      Department.groupTickets: able,
+      Department.transport: able,
+      Department.accounts: able,
+    };
+
+    for (final (how, table, configured, perms) in [
+      ('saved with its defaults', saved, true, defaultPermsFor),
+      ('saved with nothing ticked', saved, true, (Department d) => null),
+      ('never saved', never, false, (Department d) => null),
+    ]) {
+      test(how, () {
+        expect(table.keys, unorderedEquals(Department.values));
+        final said = {
+          for (final d in Department.values)
+            d: () {
+              final s = StaffMember(
+                email: '${d.id}@example.test',
+                name: d.label,
+                department: d,
+                perms: perms(d) ?? const {},
+                permsConfigured: configured,
+              );
+              return (
+                inquiry: cannotHandle(s, [_lead()]),
+                booking: cannotHandle(s, [_booking()]),
+              );
+            }(),
+        };
+        expect(said, table);
+      });
+    }
   });
 
   testWidgets('Assign staff, the first press after the leads opened, offers '
@@ -221,6 +306,29 @@ void main() {
     await _wait(t);
     expect(_repo.given, isEmpty);
     expect(find.text('Sana Malik · Sales Department'), findsOneWidget);
+  });
+
+  testWidgets('a booking of the website cannot go to Operations, whose console '
+      'has no Website Leads', (t) async {
+    await _show(
+      t,
+      const AdminLeadsSection(),
+      lead: _booking(),
+      staff: () => Stream.value(const [..._staff, _omar]),
+    );
+    await _assignStaff(t);
+    final omar = find.textContaining('Omar Desk');
+    await t.tap(omar, warnIfMissed: false);
+    await _wait(t);
+    expect(_repo.given, isEmpty);
+    expect(omar, findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.ancestor(of: omar, matching: find.byType(SimpleDialogOption)),
+        matching: find.text('Cannot handle leads'),
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets('names that take their time come into the open window', (

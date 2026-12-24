@@ -200,13 +200,19 @@ Future<String?> _askReason(BuildContext context,
   );
 }
 
-/// Why [s] could not work [leads] once they were theirs, or null: what the
-/// database asks of a login that holds one. A lead given to anybody else
-/// would stand in nobody's list but the managers'.
+/// Why [s] could not work [leads] once they were theirs, or null. It takes
+/// both: Website Leads in the login's own menu, where a lead is found and
+/// worked, and the database's leave to change it. A lead given to anybody
+/// else would stand in nobody's list but the managers'.
 String? cannotHandle(StaffMember s, Iterable<Lead> leads) {
-  final inquiries = staffCan(s, 'crm.view') && staffCan(s, 'crm.edit');
-  final bookings =
-      staffCan(s, 'bookings.view') && staffCan(s, 'bookings.update');
+  // Nobody ever saved this login's permissions: its console shows what the
+  // department needs, and the database lets it do anything with what it
+  // finds there, until User Management gives it the department defaults.
+  final neverSaved = !s.permsConfigured && s.perms.isEmpty;
+  bool may(String perm) => neverSaved || staffCan(s, perm);
+  final opens = staffCan(s, 'crm.view');
+  final inquiries = opens && may('crm.edit');
+  final bookings = opens && may('bookings.view') && may('bookings.update');
   if (leads.every((l) => l.kind == LeadKind.booking ? bookings : inquiries)) {
     return null;
   }
