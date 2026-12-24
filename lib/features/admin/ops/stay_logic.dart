@@ -11,73 +11,10 @@ import 'package:flutter/foundation.dart' show immutable;
 
 import '../../../data/models/booking_crm.dart';
 import '../booking_line_changes.dart';
+import 'invoice_link.dart';
 import 'ops_model.dart';
 import 'ops_time.dart';
 import 'trip_logic.dart' show OpsFigure;
-
-/// What the server keeps beside a stay an invoice lists
-/// (functions/invoice-stays.js). The console reads it, never writes it.
-@immutable
-class StayLink {
-  const StayLink({
-    this.invoice = '',
-    this.doc = '',
-    this.gone = '',
-    this.by = '',
-    this.kept = '',
-    this.twin = '',
-    this.says = const {},
-  });
-
-  /// The invoice's number, and its document.
-  final String invoice, doc;
-
-  /// Why the invoice no longer has this stay: `removed`, `cancelled`,
-  /// `deleted` or `moved`; '' while it has it.
-  final String gone;
-
-  /// `sync` when the server cancelled the stay itself.
-  final String by;
-
-  /// `desk` or `bill`: why the server left the stay standing.
-  final String kept;
-
-  /// The service this one is a second record of.
-  final String twin;
-
-  /// What the invoice says and the booking does not, by the field names
-  /// of booking_line_changes.dart.
-  final Map<String, String> says;
-
-  /// Never throws: anything that is not the server's map is nothing.
-  static StayLink? of(ConfirmedBooking b, String lineId) {
-    final m = b.invoiceStays[lineId];
-    if (m is! Map) return null;
-    String text(String key) =>
-        switch (m[key]) { final String s => s.trim(), _ => '' };
-    final says = m['says'];
-    return StayLink(
-      invoice: text('invoice'),
-      doc: text('doc'),
-      gone: text('gone'),
-      by: text('by'),
-      kept: text('kept'),
-      twin: text('twin'),
-      says: {
-        if (says is Map)
-          for (final e in says.entries) '${e.key}': '${e.value ?? ''}'.trim(),
-      },
-    );
-  }
-
-  /// `Taken off invoice MF-INV-…`: which way the stay left its invoice.
-  String get goneWords => switch (gone) {
-        'cancelled' => 'Invoice $invoice was cancelled',
-        'deleted' => 'Invoice $invoice was deleted',
-        'moved' => 'This sale is on another booking',
-        _ => 'Taken off invoice $invoice',
-      };
-}
 
 /// One stay (a hotel line with a check-in day) as the board shows it.
 @immutable
@@ -143,7 +80,7 @@ class StayView {
   final ({StayStep step, OpsDay day})? rescheduledFrom;
 
   /// What the server keeps beside a stay that is on an invoice, or null.
-  final StayLink? link;
+  final InvoiceLink? link;
 
   /// Everybody staying, names only: never a passport number.
   final List<String> guestNames;
@@ -213,36 +150,11 @@ bool _sameName(String a, String b) {
   return plain(a) == plain(b);
 }
 
-/// Whether [line] already says what the invoice says about [field].
-bool _agrees(BookingComponent line, String field, String said) {
-  if (field == 'travellers') {
-    String names(Object? v) => guestNamesIn(v).join('\n').toLowerCase();
-    return names(line.fields[field]) == names(said);
-  }
-  return sameStayFact(
-      field, stayFact(line, field).toLowerCase(), said.toLowerCase());
-}
-
 /// The words of the flag, '' when the stay and its invoice agree.
-String _mismatchOf(BookingComponent line, StayStep step, StayLink? link) {
-  if (link == null ||
-      step == StayStep.cancelled ||
-      step == StayStep.declined) {
-    return '';
-  }
-  if (link.gone.isNotEmpty) return link.goneWords;
-  final said = <String>[];
-  for (final MapEntry(key: field, value: word) in kStayFactWords.entries) {
-    final value = link.says[field] ?? '';
-    if (value.isEmpty || _agrees(line, field, value)) continue;
-    final names = field == 'travellers' ? guestNamesIn(value) : const <String>[];
-    said.add('${word.toLowerCase()} '
-        '${names.length > 2 ? '${names.first} +${names.length - 1} more' : stayFactValue(field, value)}');
-  }
-  return said.isEmpty
-      ? ''
-      : 'Invoice ${link.invoice} now says: ${said.join(' · ')}';
-}
+String _mismatchOf(BookingComponent line, StayStep step, InvoiceLink? link) =>
+    link == null || step == StayStep.cancelled || step == StayStep.declined
+        ? ''
+        : link.mismatchOf(line, kStayFacts);
 
 /// The stay [line] of [b], or null when it has no check-in day.
 StayView? _stayViewOf(ConfirmedBooking b, BookingComponent line) {
@@ -267,7 +179,7 @@ StayView? _stayViewOf(ConfirmedBooking b, BookingComponent line) {
       : [for (final p in b.pilgrims) ...guestNamesIn(p.name)];
   final party = b.customerName.trim();
   final guest = names.isEmpty ? party : names.first;
-  final link = StayLink.of(b, line.id);
+  final link = InvoiceLink.of(b, line.id);
 
   ({StayStep step, OpsDay day})? rescheduled;
   final storedDay = ops.day;
@@ -287,11 +199,7 @@ StayView? _stayViewOf(ConfirmedBooking b, BookingComponent line) {
         'Cancelled',
         lastIsCancel
             ? ops.reason.trim()
-            : link?.by != 'sync'
-                ? ''
-                : link!.twin.isNotEmpty
-                    ? 'A second record of the same stay'
-                    : link.goneWords,
+            : link?.selfCancelReason('stay') ?? '',
       ),
     StayStep.noShow => ('No-show', ops.reason.trim()),
     StayStep.leftEarly => ('Left early', ops.reason.trim()),
@@ -357,7 +265,7 @@ StayView? _stayViewOf(ConfirmedBooking b, BookingComponent line) {
 /// server knows it for a second record of that one, both check in on the
 /// same day, and nobody marked this one. When in doubt both rows show.
 bool _repeats(ConfirmedBooking b, BookingComponent c) {
-  final twin = StayLink.of(b, c.id)?.twin ?? '';
+  final twin = InvoiceLink.of(b, c.id)?.twin ?? '';
   if (twin.isEmpty ||
       c.status == ComponentStatus.cancelled ||
       LineOps.of(b, c.id).statusText.isNotEmpty) {
@@ -393,7 +301,7 @@ int undatedStayCount(Iterable<ConfirmedBooking> bookings) {
         continue;
       }
       // A second record of another stay is no stay without a date.
-      if (StayLink.of(b, c.id)?.twin.isNotEmpty ?? false) continue;
+      if (InvoiceLink.of(b, c.id)?.twin.isNotEmpty ?? false) continue;
       if (stayDays(c).checkIn == null) n++;
     }
   }

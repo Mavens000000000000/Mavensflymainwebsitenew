@@ -8,6 +8,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mavensfly/data/models/booking_crm.dart';
+import 'package:mavensfly/features/admin/ops/invoice_link.dart';
 import 'package:mavensfly/features/admin/ops/ops_model.dart';
 import 'package:mavensfly/features/admin/ops/ops_time.dart';
 import 'package:mavensfly/features/admin/ops/stay_logic.dart';
@@ -795,7 +796,7 @@ void main() {
           ],
           'invoiceStays': {'c1': odd},
         });
-        expect(StayLink.of(b, 'c1'), isNull);
+        expect(InvoiceLink.of(b, 'c1'), isNull);
         expect(allStays([b]).single.mismatch, '');
       }
       final b = ConfirmedBooking.fromMap('B1', {
@@ -803,8 +804,8 @@ void main() {
           'c1': {'invoice': 7, 'says': 'x', 'gone': null},
         },
       });
-      expect(StayLink.of(b, 'c1')!.says, isEmpty);
-      expect(StayLink.of(b, 'c1')!.gone, '');
+      expect(InvoiceLink.of(b, 'c1')!.says, isEmpty);
+      expect(InvoiceLink.of(b, 'c1')!.gone, '');
     });
 
     test('the line is gone: which way it went', () {

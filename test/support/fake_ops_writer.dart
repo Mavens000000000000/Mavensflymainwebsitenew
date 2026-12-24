@@ -132,8 +132,9 @@ class FakeOpsWriter implements OpsWriter {
     _bookingChanges.add(current);
   }
 
-  /// The document a booking is stored as: `toMap()` plus the two maps it
-  /// never writes (`ops`, `vouchers`), with its own `updatedAt`.
+  /// The document a booking is stored as: `toMap()` plus the maps it never
+  /// writes (`ops`, `vouchers`, what the server keeps beside the services of
+  /// an invoice), with its own `updatedAt`.
   static Map<String, dynamic> rawOf(ConfirmedBooking b) {
     final m = Map<String, dynamic>.from(_copy(b.toMap()) as Map);
     final updated = b.updatedAt;
@@ -144,6 +145,10 @@ class FakeOpsWriter implements OpsWriter {
     }
     if (b.ops.isNotEmpty) m['ops'] = _copy(b.ops);
     if (b.vouchers.isNotEmpty) m['vouchers'] = _copy(b.vouchers);
+    if (b.invoiceStays.isNotEmpty) m['invoiceStays'] = _copy(b.invoiceStays);
+    if (b.invoiceTransfers.isNotEmpty) {
+      m['invoiceTransfers'] = _copy(b.invoiceTransfers);
+    }
     return m;
   }
 

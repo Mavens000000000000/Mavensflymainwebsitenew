@@ -10,6 +10,8 @@ library;
 import 'package:flutter/foundation.dart' show immutable;
 
 import '../../../data/models/booking_crm.dart';
+import '../booking_line_changes.dart' show kTripFacts;
+import 'invoice_link.dart';
 import 'ops_model.dart';
 import 'ops_time.dart';
 import 'trip_words.dart';
@@ -79,6 +81,7 @@ class TripView {
     this.timeWords = '',
     this.mismatch = '',
     this.sold = true,
+    this.link,
   });
 
   final ConfirmedBooking booking;
@@ -173,6 +176,9 @@ class TripView {
 
   /// Its invoice still has the trip: false turns [mismatch] red.
   final bool sold;
+
+  /// What the server keeps beside a trip that is on an invoice, or null.
+  final InvoiceLink? link;
 
   /// Nobody entered where the trip goes.
   bool get noWay => from.isEmpty && to.isEmpty && route.isEmpty;
@@ -325,14 +331,21 @@ String _vehicleOf(BookingComponent line, TripWords words, String title) {
 /// The trip [line] of [b] as the board shows it: its own facts first, and
 /// what they leave out from the words of its invoice (trip_words.dart).
 ///
-/// [cancelledInvoices] are the numbers of the invoices that no longer
-/// stand. A trip such an invoice made is off the board, unless a driver is
-/// on it: then it stays where it is and says so, because he would drive.
+/// The server follows the invoice of a trip it has linked to it
+/// ([InvoiceLink]). For any other, [cancelledInvoices] are the numbers of
+/// the invoices that no longer stand: a trip such an invoice made is off
+/// the board, unless a driver is on it. Then it stays where it is and says
+/// so, because he would drive.
 TripView tripViewOf(ConfirmedBooking b, BookingComponent line,
     {Set<String> cancelledInvoices = const {}}) {
   final ops = LineOps.of(b, line.id);
-  final invoice = b.invoiceNumber.trim();
-  final off = _madeByInvoice.hasMatch(line.id) &&
+  final link = InvoiceLink.ofTrip(b, line.id);
+  final invoice = switch (link?.invoice ?? '') {
+    '' => b.invoiceNumber.trim(),
+    final number => number,
+  };
+  final off = link == null &&
+      _madeByInvoice.hasMatch(line.id) &&
       cancelledInvoices.contains(invoice);
   final marked = deriveTripStep(b, line, ops);
   final step =
@@ -415,7 +428,7 @@ TripView tripViewOf(ConfirmedBooking b, BookingComponent line,
             ? ops.reason.trim()
             : off
                 ? offWords
-                : ''
+                : link?.selfCancelReason('transfer') ?? ''
       ),
     TripStep.noShow => ('No-show', ops.reason.trim()),
     TripStep.declined => ('Declined', ''),
@@ -468,36 +481,62 @@ TripView tripViewOf(ConfirmedBooking b, BookingComponent line,
                 ? ''
                 : 'Customer: $party',
     invoice: invoice,
-    mismatch: off && step != TripStep.cancelled && step != TripStep.declined
-        ? offWords
-        : '',
-    sold: !off,
+    mismatch: step == TripStep.cancelled || step == TripStep.declined
+        ? ''
+        : off
+            ? offWords
+            : link?.mismatchOf(line, kTripFacts) ?? '',
+    sold: !off && (link?.gone ?? '').isEmpty,
+    link: link,
     words: wordsWithoutPrice(title),
     dayFromWords: pickDay != null && voucherPickup(line).day == null,
     timeWords: pickClock == null ? _text(f['pickupTime']) : '',
   );
 }
 
-/// Every trip of [bookings]. A line that bills one person by name and
+/// Whether [c] only repeats a trip that is on the board itself: the server
+/// knows it for a second record of that one (`Transport` and a price beside
+/// the rows of the travel box), and nobody gave it a driver, a mark or a
+/// day of its own. When in doubt both show.
+bool _repeats(ConfirmedBooking b, BookingComponent c) {
+  final twin = InvoiceLink.ofTrip(b, c.id)?.twin ?? '';
+  if (twin.isEmpty ||
+      c.status == ComponentStatus.cancelled ||
+      LineOps.of(b, c.id).statusText.isNotEmpty ||
+      _text(c.fields['driverName']).isNotEmpty ||
+      hasDriverPhone(c.fields['driverContact'])) {
+    return false;
+  }
+  final day = tripPickup(c).day;
+  return b.components.any((x) =>
+      x.id == twin &&
+      x.kind == 'transport' &&
+      x.status != ComponentStatus.cancelled &&
+      x.status != ComponentStatus.declined &&
+      (day == null || tripPickup(x).day == day));
+}
+
+/// Every trip of [bookings], once. A line that bills one person by name and
 /// passport is no trip.
 List<TripView> allTrips(Iterable<ConfirmedBooking> bookings,
         {Set<String> cancelledInvoices = const {}}) =>
     [
       for (final b in bookings)
         for (final c in b.components)
-          if (c.kind == 'transport' && !_billsOnePerson(c))
+          if (c.kind == 'transport' && !_billsOnePerson(c) && !_repeats(b, c))
             tripViewOf(b, c, cancelledInvoices: cancelledInvoices),
     ];
 
 /// Whether the board must ask if an invoice still stands: a live trip that
-/// an invoice made, which nothing takes off when the invoice is cancelled.
+/// an invoice made and the server does not follow yet.
 bool asksItsInvoice(ConfirmedBooking b) =>
     b.invoiceNumber.trim().isNotEmpty &&
     b.stage.alertsLive &&
     b.components.any((c) =>
         c.kind == 'transport' &&
         c.status != ComponentStatus.cancelled &&
-        _madeByInvoice.hasMatch(c.id));
+        _madeByInvoice.hasMatch(c.id) &&
+        InvoiceLink.ofTrip(b, c.id) == null);
 
 bool _billsOnePerson(BookingComponent c) =>
     wordsBillOnePerson(_text(c.fields['title'])) &&

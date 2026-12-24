@@ -32,6 +32,7 @@ import 'ops_sources.dart';
 import 'ops_time.dart';
 import 'ops_ui.dart';
 import 'ops_writer.dart';
+import 'stay_reads.dart';
 import 'transport_card.dart';
 import 'transport_undated.dart';
 import 'trip_logic.dart';
@@ -392,6 +393,7 @@ class _TripDialogState extends ConsumerState<TripDialog> {
             mainAxisSize: MainAxisSize.min,
             children: [
               ..._facts(t),
+              ..._invoiceWords(t),
               if (canEdit &&
                   t.missing.isNotEmpty &&
                   t.step.isOpen &&
@@ -431,7 +433,14 @@ class _TripDialogState extends ConsumerState<TripDialog> {
       ),
       actions: [
         TextButton(
-          onPressed: () => showBookingDetail(context, t.booking.number),
+          onPressed: () async {
+            await showBookingDetail(context, t.booking.number);
+            // What was changed there belongs in the history here.
+            if (mounted) {
+              ref.invalidate(
+                  tripTimelineProvider((t.booking.number, t.line.id)));
+            }
+          },
           child: const Text('Open booking'),
         ),
         TextButton(
@@ -666,6 +675,19 @@ class _TripDialogState extends ConsumerState<TripDialog> {
     ];
   }
 
+  /// Why the machine left a trip standing although its invoice no longer has
+  /// it, or says something else, in the words of Hotel check-ins.
+  List<Widget> _invoiceWords(TripView t) {
+    final words = t.mismatch.isEmpty ? null : t.link?.keptWords('transfer');
+    if (words == null) return const [];
+    return [
+      const SizedBox(height: AppSpace.smd),
+      Text(words,
+          style: AppType.bodySmall(color: cc.textSecondary)
+              .copyWith(fontSize: 12.5)),
+    ];
+  }
+
   /// Why a Cancelled or Declined trip offers no Undo (2.2, Y11).
   List<Widget> _closedWords(TripView t) {
     String? words;
@@ -675,10 +697,10 @@ class _TripDialogState extends ConsumerState<TripDialog> {
         t.booking.stage != BookingStage.cancelled &&
         !boardCancelUndoable(t.booking, t.line, t.ops)) {
       words = t.ops.latestAction('cancel') == null
-          // A cancelled invoice stands as the reason already.
-          ? (t.reasonText.isEmpty
-              ? 'Cancelled on the booking. Change it there.'
-              : null)
+          ? t.link?.selfCancelWords('transfer') ??
+              (t.reasonText.isEmpty
+                  ? 'Cancelled on the booking. Change it there.'
+                  : null)
           : 'The booking was changed after this cancel, so the board cannot '
               'undo it safely. Change it on the booking.';
     }
@@ -691,51 +713,65 @@ class _TripDialogState extends ConsumerState<TripDialog> {
     ];
   }
 
-  /// Newest first: `<when> · <what> · <who>`, the reason under it.
+  /// The board's presses and what the booking's history says of this trip,
+  /// newest first: `<when> · <what> · <who>`, the reason or the changes
+  /// under it. The entries are read once, when the window opens; the
+  /// presses show even when that read fails.
   List<Widget> _history(TripView t, DateTime now) {
-    final entries = [...t.ops.history]..sort((a, b) {
+    final read =
+        ref.watch(tripTimelineProvider((t.booking.number, t.line.id)));
+    final staff = ref.watch(staffListProvider).value ?? const <StaffMember>[];
+    final entries = <({DateTime? at, String what, String who, List<String> more})>[
+      for (final e in read.value ?? const <StayTimelineEntry>[])
+        (at: e.at, what: e.what, who: stayWho(e, staff), more: e.lines),
+      for (final e in t.ops.history)
+        if (_historyPhrase(e) case final String phrase)
+          (
+            at: e.at,
+            what: phrase,
+            who: shortName(e.byName, e.by),
+            more: [if (e.reason.isNotEmpty) e.reason],
+          ),
+    ]..sort((a, b) {
         final x = a.at, y = b.at;
         if (x == null && y == null) return 0;
         if (x == null) return 1;
         if (y == null) return -1;
         return y.compareTo(x);
       });
-    final lines = <Widget>[];
-    for (final e in entries) {
-      final phrase = _historyPhrase(e);
-      if (phrase == null) continue;
-      final at = e.at;
-      lines.add(Padding(
-        padding: const EdgeInsets.only(bottom: AppSpace.xs2),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              [
-                if (at != null) stampWhen(at, now, OpsZone.sa),
-                phrase,
-                shortName(e.byName, e.by),
-              ].join(' · '),
-              style: AppType.bodySmall(color: cc.textPrimary)
-                  .copyWith(fontSize: 12.5),
-            ),
-            if (e.reason.isNotEmpty)
-              Text(e.reason,
-                  style: AppType.bodySmall(color: cc.textTertiary)
-                      .copyWith(fontSize: 12)),
-          ],
+    final small = AppType.bodySmall(color: cc.textTertiary);
+    return [
+      if (read.hasError) ...[
+        Text('The changes made on the booking could not be loaded.',
+            style: small.copyWith(fontSize: 12, color: cc.warning)),
+        const SizedBox(height: AppSpace.xs2),
+      ] else if (entries.isEmpty)
+        Text(
+            read.isLoading ? 'Loading…' : 'No changes from the board yet.',
+            style: small.copyWith(fontSize: 12.5)),
+      for (final e in entries)
+        Padding(
+          padding: const EdgeInsets.only(bottom: AppSpace.xs2),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                [
+                  if (e.at case final DateTime at)
+                    stampWhen(at, now, OpsZone.sa),
+                  e.what,
+                  if (e.who.isNotEmpty) e.who,
+                ].join(' · '),
+                style: AppType.bodySmall(color: cc.textPrimary)
+                    .copyWith(fontSize: 12.5),
+              ),
+              for (final line in e.more)
+                Text(line, style: small.copyWith(fontSize: 12)),
+            ],
+          ),
         ),
-      ));
-    }
-    if (lines.isEmpty) {
-      return [
-        Text('No changes from the board yet.',
-            style: AppType.bodySmall(color: cc.textTertiary)
-                .copyWith(fontSize: 12.5)),
-      ];
-    }
-    return lines;
+    ];
   }
 }
 

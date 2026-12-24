@@ -305,45 +305,48 @@ void main() {
     }
   });
 
-  group('What the server keeps beside a stay an invoice lists (D17)', () {
-    const kept = {
-      'header': {'customerName': 'Sample Agency'},
-      'inv1': {'invoice': 'MF-INV-270101-1001', 'by': 'sync'},
-    };
-    ConfirmedBooking stored(Object? raw) => ConfirmedBooking.fromMap('B1', {
-          'number': 'B1',
-          'customerName': 'Sample Agency',
-          'invoiceStays': ?raw,
-        });
+  for (final (key, of) in <(String, Map<String, dynamic> Function(ConfirmedBooking))>[
+    ('invoiceStays', (b) => b.invoiceStays),
+    ('invoiceTransfers', (b) => b.invoiceTransfers),
+  ]) {
+    group('What the server keeps beside a service an invoice lists: $key', () {
+      const kept = {
+        'header': {'customerName': 'Sample Agency'},
+        'inv1': {'invoice': 'MF-INV-270101-1001', 'by': 'sync'},
+      };
+      ConfirmedBooking stored(Object? raw) => ConfirmedBooking.fromMap('B1', {
+            'number': 'B1',
+            'customerName': 'Sample Agency',
+            key: ?raw,
+          });
 
-    test('it is read, and carried by every copy and derivation', () {
-      final b = stored(kept);
-      expect(b.invoiceStays, kept);
-      expect(b.copyWith(notes: 'Late arrival').invoiceStays, kept);
-      expect(rederiveBooking(b, now: _now).invoiceStays, kept);
-      expect(
-          (withStage(b, BookingStage.travelling) as FreshNext)
-              .next
-              .invoiceStays,
-          kept);
-    });
+      test('it is read, and carried by every copy and derivation', () {
+        final b = stored(kept);
+        expect(of(b), kept);
+        expect(of(b.copyWith(notes: 'Late arrival')), kept);
+        expect(of(rederiveBooking(b, now: _now)), kept);
+        expect(
+            of((withStage(b, BookingStage.travelling) as FreshNext).next),
+            kept);
+      });
 
-    test('no save of the console ever writes it', () {
-      final b = stored(kept);
-      expect(b.toMap().containsKey('invoiceStays'), isFalse);
-      expect(rederiveBooking(b, now: _now).toMap().containsKey('invoiceStays'),
-          isFalse);
-    });
+      test('no save of the console ever writes it', () {
+        final b = stored(kept);
+        expect(b.toMap().containsKey(key), isFalse);
+        expect(
+            rederiveBooking(b, now: _now).toMap().containsKey(key), isFalse);
+      });
 
-    test('a booking without it, or with something else in its place, still '
-        'opens', () {
-      for (final odd in [null, 'MF-INV-1', 7, const ['inv1'], true]) {
-        final b = stored(odd);
-        expect(b.invoiceStays, isEmpty, reason: '$odd');
-        expect(b.customerName, 'Sample Agency', reason: '$odd');
-      }
+      test('a booking without it, or with something else in its place, still '
+          'opens', () {
+        for (final odd in [null, 'MF-INV-1', 7, const ['inv1'], true]) {
+          final b = stored(odd);
+          expect(of(b), isEmpty, reason: '$odd');
+          expect(b.customerName, 'Sample Agency', reason: '$odd');
+        }
+      });
     });
-  });
+  }
 
   group('A history entry names the service it is about (D17)', () {
     test('an entry about nothing in particular reads as it always did', () {
@@ -370,15 +373,16 @@ void main() {
       expect(e['changes'], changes);
     });
 
-    test('adding and changing a service both name it, and a hotel says what '
-        'changed on the line as it stood in the database', () {
+    test('adding and changing a service both name it, and a hotel or a '
+        'transfer says what changed on the line as it stood in the database',
+        () {
       final src = File(_repoPath).readAsStringSync();
       final add = _body(src, 'Future<ConfirmedBooking> addComponent(');
       expect(add, contains('componentIds: [line.id]'));
       final update = _body(src, 'Future<ConfirmedBooking> updateComponent(');
       expect(update, contains('componentIds: [line.id]'));
       expect(update.replaceAll(RegExp(r'\s+'), ' '),
-          contains("line.kind == 'hotel' ? lineChanges(theirs, line)"));
+          contains('changes: lineChanges(theirs, line)'));
     });
   });
 

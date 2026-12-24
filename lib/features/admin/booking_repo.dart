@@ -484,9 +484,7 @@ class BookingRepo {
                     'kept your change to: ${merge.conflicts.join(', ')}',
                 ].where((s) => s.isNotEmpty).join(' · '),
                 componentIds: [line.id],
-                changes: line.kind == 'hotel'
-                    ? lineChanges(theirs, line)
-                    : const []));
+                changes: lineChanges(theirs, line)));
         result = next;
         return const TxWritten();
       } catch (e, st) {

@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mavensfly/data/models/cms_models.dart';
 import 'package:mavensfly/features/admin/admin_providers.dart';
+import 'package:mavensfly/features/admin/booking_line_changes.dart';
 import 'package:mavensfly/features/admin/ops/stay_reads.dart';
 
 import 'support/ops_sample_days.dart';
@@ -73,6 +74,28 @@ void main() {
       expect(stayTimelineFrom(_entries, 'inv2')
           .firstWhere((e) => e.lines.isNotEmpty)
           .lines, ['Rooms 1 › 2']);
+    });
+
+    test('a trip reads the same entries in its own words', () {
+      const entry = {
+        'what': 'Transfer changed from invoice MF-INV-270102-0012',
+        'detail': 'Day 10 Jan 2027 › 12 Jan 2027 · Passengers 4 › 6',
+        'by': 'automatic check',
+        'at': '2027-01-05T06:05:00.000Z',
+        'componentIds': ['inv1'],
+        'changes': [
+          {
+            'componentId': 'inv1',
+            'field': 'day',
+            'from': '2027-01-10',
+            'to': '2027-01-12',
+          },
+          {'componentId': 'inv1', 'field': 'pax', 'from': '4', 'to': '6'},
+        ],
+      };
+      final got = stayTimelineFrom([entry], 'inv1', kTripFacts).single;
+      expect(got.what, entry['what']);
+      expect(got.lines, ['Day 10 Jan 2027 › 12 Jan 2027', 'Passengers 4 › 6']);
     });
 
     test('an entry without a change of its own says its detail', () {

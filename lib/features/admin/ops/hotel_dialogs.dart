@@ -628,14 +628,7 @@ class _StayDialogState extends ConsumerState<StayDialog> {
   /// has it, in the words of D17.
   List<Widget> _invoice(StayView s) {
     if (s.mismatch.isEmpty) return const [];
-    final sentence = switch (s.link?.kept) {
-      'desk' => 'Staff made this stay or have worked on it, so it was not '
-          'changed by itself. Cancel or correct it on the booking.',
-      'bill' => 'A supplier\'s bill for this stay still stands, so it was '
-          'not cancelled by itself. Cancel it on the booking when the '
-          'supplier has agreed.',
-      _ => null,
-    };
+    final sentence = s.link?.keptWords('stay');
     if (sentence == null) return const [];
     return [
       const SizedBox(height: AppSpace.smd),
@@ -772,19 +765,8 @@ class _StayDialogState extends ConsumerState<StayDialog> {
     // Cancelled by the server, not by anybody (D17): a second record, a
     // sale that moved to another booking, or an invoice that lost the
     // stay (only that one comes back with its line).
-    final link = s.link;
-    if (link?.by == 'sync' && s.ops.latestAction('cancel') == null) {
-      if (link!.twin.isNotEmpty) {
-        return 'Cancelled by itself, because it was a second record of the '
-            'same stay.';
-      }
-      if (link.gone == 'moved') {
-        return 'Cancelled by itself, because this sale is now on another '
-            'booking. Work on that booking.';
-      }
-      return 'Cancelled by itself, because the invoice no longer has this '
-          'stay. If the invoice gets it back, the stay comes back too.';
-    }
+    final itself = s.link?.selfCancelWords('stay');
+    if (itself != null && s.ops.latestAction('cancel') == null) return itself;
     return s.ops.latestAction('cancel') == null
         ? 'Cancelled on the booking. Change it there.'
         : 'The booking was changed after this cancel, so the board cannot '
