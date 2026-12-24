@@ -479,8 +479,22 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
     final numbers = pay.paymentNumbersOnPaper(docs);
     final whole = pay.wholePayments(txns, onPaper: numbers);
     final waiting = pay.paymentsWaiting(txns, onPaper: numbers);
-    String partOf(pay.LedgerRow r) =>
-        pay.partOfWhole(r, whole, waiting: waiting, say: rs);
+    // Under its invoice each part stands by itself, also one that is voided
+    // or waits itself.
+    final gathered = {
+      if (_grouped && !_lines)
+        for (final r in pay.ledgerRows(txns, onPaper: numbers))
+          if (r.isShared)
+            for (final t in r.txns) t.id: r,
+    };
+    String partOf(pay.LedgerRow r) {
+      final said = pay.partOfWhole(r, whole, waiting: waiting, say: rs);
+      final all = r.isShared ? null : gathered[r.first.id];
+      return said.isNotEmpty || all == null
+          ? said
+          : 'Part of a payment of ${rs(all.amountPkr)}';
+    }
+
     String wordsOf(pay.LedgerRow r) => [
       partOf(r),
       r.isShared ? pay.paymentWords(r) : said(r.first),

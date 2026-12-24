@@ -666,6 +666,34 @@ void main() {
     });
   });
 
+  for (final (size, where) in [(laptop, 'laptop'), (phone, 'phone')]) {
+    for (final (status, change) in [
+      ('Voided', {'voided': true}),
+      ('Awaiting approval', {'approved': false}),
+    ]) {
+      testWidgets('$where, $status, grouped by invoice: a part that does not '
+          'count says of how much it is a part too', (t) async {
+        for (final r in noorReceipts()) {
+          store.docs['finTxns/${r.id}']!.addAll(change);
+        }
+        await onScreen(t, size, () async {
+          await press(t, key('gl-status-$status'));
+          await press(t, key('gl-view-grouped'));
+          await show(t, key('gl-group-$kNoorA'));
+          await press(t, key('gl-group-$kNoorA'));
+          await show(t, _line(1));
+          expect(
+            wordsOf(t, _line(1)),
+            allOf(
+              contains('15,250'),
+              contains('Part of a payment of Rs 200,000'),
+            ),
+          );
+        });
+      });
+    }
+  }
+
   // ── on a phone ──────────────────────────────────────────────────────────
 
   testWidgets('phone: the number of an entry is read whole, on one line', (
