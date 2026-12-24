@@ -6,6 +6,8 @@ import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
 import '../../../data/invoice_costs.dart' show costEntryWords;
+import '../../../data/ledger_entry.dart'
+    show EntryKind, EntryWords, LedgerEntry, isExchangeLine, takenOff;
 import '../../../data/models/cms_models.dart' show Department;
 import '../../../data/models/finance_models.dart';
 import 'pdf_branding.dart';
@@ -162,6 +164,179 @@ String _accountName(String name) {
   return n.isEmpty || n == '?' ? '-' : n;
 }
 
+/// One printed row of a voucher of several lines (Release 3, P13). A
+/// journal's row carries one side only (the account away from the
+/// clearing account, as a journal voucher reads); any other entry's row
+/// carries both sides of its line. A voided row prints struck through,
+/// marked VOID, and counts in no total. An [exchange] row of a foreign
+/// payment or receipt prints, says that it is one, and counts in no total
+/// either: the amount of the voucher is what the bank paid or received.
+class VoucherPdfLine {
+  const VoucherPdfLine({
+    this.debitAccount = '',
+    this.creditAccount = '',
+    this.debitPkr = 0,
+    this.creditPkr = 0,
+    this.voided = false,
+    this.exchange = false,
+  });
+
+  final String debitAccount;
+  final String creditAccount;
+  final num debitPkr;
+  final num creditPkr;
+  final bool voided;
+  final bool exchange;
+}
+
+/// The rows [printVoucherPdf] prints for [e]: every line of the number,
+/// debit and credit, instead of the pressed row's one half against the
+/// clearing account. A line the system took off (a tax reduced to zero,
+/// a replaced bill) never prints; a line a person voided prints marked
+/// VOID. A vendor's own voucher (a payment of several shares under one
+/// number) prints only the pressed vendor's line(s), so a vendor never
+/// sees another vendor's share ([ownShareOnly]). [accountName] turns an
+/// account id into its name.
+List<VoucherPdfLine> voucherPdfLines(
+  LedgerEntry e, {
+  required String Function(String accountId) accountName,
+  bool ownShareOnly = true,
+}) {
+  var lines = [
+    for (final t in e.lines)
+      if (!takenOff(t)) t,
+  ];
+  if (ownShareOnly && e.kind == EntryKind.vendorPayment) {
+    final mine = [
+      for (final t in lines)
+        if (t.partyId == e.pressed.partyId) t,
+    ];
+    if (mine.isNotEmpty) lines = mine;
+  }
+  final clearing = e.kind == EntryKind.journalVoucher && lines.length > 1
+      ? _sharedAccountOf(lines)
+      : null;
+  if (clearing == null) {
+    return [
+      for (final t in lines)
+        VoucherPdfLine(
+          debitAccount: accountName(t.debitAccountId),
+          creditAccount: accountName(t.creditAccountId),
+          debitPkr: t.amountPkr,
+          creditPkr: t.amountPkr,
+          voided: t.voided,
+          exchange: isExchangeLine(e, t),
+        ),
+    ];
+  }
+  // A journal: the debit rows first, then the credit rows, each the side
+  // away from the clearing account.
+  return [
+    for (final t in lines)
+      if (t.creditAccountId == clearing)
+        VoucherPdfLine(
+          debitAccount: accountName(t.debitAccountId),
+          debitPkr: t.amountPkr,
+          voided: t.voided,
+        ),
+    for (final t in lines)
+      if (t.creditAccountId != clearing)
+        VoucherPdfLine(
+          creditAccount: accountName(t.creditAccountId),
+          creditPkr: t.amountPkr,
+          voided: t.voided,
+        ),
+  ];
+}
+
+/// The one account every line of a journal touches (the clearing
+/// account), or null when the lines share none.
+String? _sharedAccountOf(List<FinTxn> lines) {
+  for (final a in [lines.first.creditAccountId, lines.first.debitAccountId]) {
+    if (lines.every((t) => t.debitAccountId == a || t.creditAccountId == a)) {
+      return a;
+    }
+  }
+  return null;
+}
+
+/// The totals of the printed rows: the live rows, or every row when no
+/// row is live (a wholly void entry still prints its figures). An exchange
+/// row is no money and is left out.
+({num debit, num credit}) _rowTotals(List<VoucherPdfLine> rows) {
+  final money = [
+    for (final r in rows)
+      if (!r.exchange) r,
+  ];
+  final all = money.isEmpty ? rows : money;
+  final live = [
+    for (final r in all)
+      if (!r.voided) r,
+  ];
+  final counted = live.isNotEmpty ? live : all;
+  num debit = 0;
+  num credit = 0;
+  for (final r in counted) {
+    debit += r.debitPkr;
+    credit += r.creditPkr;
+  }
+  return (debit: debit, credit: credit);
+}
+
+const _voidRed = PdfColor.fromInt(0xFFB3261E);
+
+/// One cell of the several-lines table: the account over its amount, or
+/// nothing for the side a journal row does not touch.
+pw.Widget _lineCell(
+  String account,
+  num pkr, {
+  required bool voided,
+  required bool exchange,
+}) =>
+    pw.Expanded(
+      child: pw.Container(
+        padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+        child: account.isEmpty
+            ? pw.SizedBox()
+            : pw.Column(
+                crossAxisAlignment: pw.CrossAxisAlignment.start,
+                children: [
+                  pw.Text(
+                    voided ? '${_accountName(account)} - VOID' : _accountName(account),
+                    style: pw.TextStyle(
+                      fontSize: 11,
+                      color: voided ? _voidRed : _dark,
+                      decoration: voided ? pw.TextDecoration.lineThrough : null,
+                    ),
+                  ),
+                  pw.Text(
+                    'Rs ${_money.format(pkr)}'
+                    '${exchange ? ', exchange difference, not in the total' : ''}',
+                    style: pw.TextStyle(
+                      fontSize: 10,
+                      color: _grey,
+                      decoration: voided ? pw.TextDecoration.lineThrough : null,
+                    ),
+                  ),
+                ],
+              ),
+      ),
+    );
+
+pw.Widget _totalCell(num pkr) => pw.Expanded(
+  child: pw.Container(
+    padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+    child: pw.Text(
+      'Total  Rs ${_money.format(pkr)}',
+      style: pw.TextStyle(
+        fontSize: 11,
+        color: _dark,
+        fontWeight: pw.FontWeight.bold,
+      ),
+    ),
+  ),
+);
+
 pw.Widget _metaLabel(String label, double width) => pw.SizedBox(
   width: width,
   child: pw.Text(
@@ -252,12 +427,19 @@ pw.Widget _signature(String label) => pw.Expanded(
 /// [compress] exists for tests only: with `false` the content streams
 /// are uncompressed and the rendered text is readable in the raw
 /// bytes. Production callers leave it at the default.
+///
+/// [lines] (Release 3, P13): the rows of an entry of several lines from
+/// [voucherPdfLines]. With two or more, the Debit / Credit table prints
+/// every row with a total under each side, and the amount (in figures
+/// and in words) is the entry's total; with none or one the voucher
+/// prints as it always did, from [txn] and the two account names.
 Future<Uint8List> buildVoucherPdfBytes({
   required FinTxn txn,
   required String debitAccount,
   required String creditAccount,
   String? partyName,
   List<String> details = const [],
+  List<VoucherPdfLine>? lines,
   bool compress = true,
   pw.ImageProvider? logo,
 }) async {
@@ -267,7 +449,13 @@ Future<Uint8List> buildVoucherPdfBytes({
   // would be invisible on this white header.
   final resolvedLogo = logo ?? await mfLogoImageNavy();
   final dateLabel = _dateFmt.format(txn.date);
-  final amount = _money.format(txn.amountPkr);
+  final rows = lines != null && lines.length > 1 ? lines : null;
+  final totals = rows == null ? null : _rowTotals(rows);
+  final amountPkr = totals?.debit ?? txn.amountPkr;
+  final amount = _money.format(amountPkr);
+  // A voided receipt says so in the receipt's own words (P15): no money
+  // is counted for it.
+  final voidReceipt = txn.voided && txn.voucher == VoucherType.receipt;
   final doc = pw.Document(theme: await mfDocTheme(), compress: compress);
   doc.addPage(
     pw.MultiPage(
@@ -345,14 +533,33 @@ Future<Uint8List> buildVoucherPdfBytes({
                 ' @ ${_rate.format(txn.fxRate)}',
           ),
         ],
-        if (txn.voided) ...[
+        if (voidReceipt) ...[
+          pw.SizedBox(height: 8),
+          pw.Text(
+            EntryWords.voidReceiptHeading,
+            style: pw.TextStyle(
+              fontSize: 12,
+              color: _voidRed,
+              fontWeight: pw.FontWeight.bold,
+            ),
+          ),
+          pw.SizedBox(height: 2),
+          pw.Text(
+            EntryWords.voidReceiptNote,
+            style: pw.TextStyle(
+              fontSize: 11,
+              color: _voidRed,
+              fontWeight: pw.FontWeight.bold,
+            ),
+          ),
+        ] else if (txn.voided) ...[
           pw.SizedBox(height: 8),
           pw.Text(
             'VOID - this voucher is excluded from all balances and '
             'kept for the audit trail.',
             style: pw.TextStyle(
               fontSize: 11,
-              color: const PdfColor.fromInt(0xFFB3261E),
+              color: _voidRed,
               fontWeight: pw.FontWeight.bold,
             ),
           ),
@@ -428,13 +635,47 @@ Future<Uint8List> buildVoucherPdfBytes({
         pw.SizedBox(height: 10),
         // ── Debit / Credit ──
         pw.Row(children: [_dcHead('Debit (Dr)'), _dcHead('Credit (Cr)')]),
-        pw.Row(
-          children: [
-            _dcCell(_accountName(debitAccount)),
-            _dcCell(_accountName(creditAccount)),
-          ],
-        ),
-        pw.Row(children: [_dcAmount('Rs $amount'), _dcAmount('Rs $amount')]),
+        if (rows == null) ...[
+          pw.Row(
+            children: [
+              _dcCell(_accountName(debitAccount)),
+              _dcCell(_accountName(creditAccount)),
+            ],
+          ),
+          pw.Row(children: [_dcAmount('Rs $amount'), _dcAmount('Rs $amount')]),
+        ] else ...[
+          // Every line of the entry, debit and credit (P13), then a
+          // total under each side.
+          for (final (i, r) in rows.indexed)
+            pw.Container(
+              color: i.isEven ? _light : _white,
+              child: pw.Row(
+                crossAxisAlignment: pw.CrossAxisAlignment.start,
+                children: [
+                  _lineCell(
+                    r.debitAccount,
+                    r.debitPkr,
+                    voided: r.voided,
+                    exchange: r.exchange,
+                  ),
+                  _lineCell(
+                    r.creditAccount,
+                    r.creditPkr,
+                    voided: r.voided,
+                    exchange: r.exchange,
+                  ),
+                ],
+              ),
+            ),
+          pw.Container(
+            decoration: const pw.BoxDecoration(
+              border: pw.Border(top: pw.BorderSide(color: _navy, width: 0.8)),
+            ),
+            child: pw.Row(
+              children: [_totalCell(totals!.debit), _totalCell(totals.credit)],
+            ),
+          ),
+        ],
         pw.SizedBox(height: 10),
         // ── Amount in words ──
         pw.Row(
@@ -453,7 +694,7 @@ Future<Uint8List> buildVoucherPdfBytes({
             ),
             pw.Expanded(
               child: pw.Text(
-                voucherAmountInWords(txn.amountPkr),
+                voucherAmountInWords(amountPkr),
                 style: const pw.TextStyle(fontSize: 11, color: _dark),
               ),
             ),
@@ -488,6 +729,7 @@ Future<void> printVoucherPdf({
   required String creditAccount,
   String? partyName,
   List<String> details = const [],
+  List<VoucherPdfLine>? lines,
 }) async {
   final bytes = await buildVoucherPdfBytes(
     txn: txn,
@@ -495,6 +737,7 @@ Future<void> printVoucherPdf({
     creditAccount: creditAccount,
     partyName: partyName,
     details: details,
+    lines: lines,
   );
   await deliverPdf(bytes, voucherPdfTitle(txn));
 }

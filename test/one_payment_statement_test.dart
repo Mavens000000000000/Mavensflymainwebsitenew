@@ -299,7 +299,7 @@ void main() {
         await press(t, key('payment-tag-$kNoorB'));
         expect(
           wordsOf(t, key('statement-entry-dialog')),
-          startsWith('Invoice $kNoorB'),
+          startsWith('Invoice · $kNoorB'),
         );
         await press(t, find.text('Close'));
         await t.enterText(find.byType(TextField).last, kNoorC);

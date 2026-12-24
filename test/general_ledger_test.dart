@@ -131,4 +131,44 @@ void main() {
             .lines,
         hasLength(2));
   });
+
+  // Release 3 (P12): two entries of one day keep one order everywhere —
+  // the moment of posting, a sale before its receipt, then the id; an
+  // entry with no posting moment comes last — whatever order the rows
+  // arrived in, so a running balance never flips between two reads.
+  test('entries of one day are ordered by the moment of posting, the sale '
+      'before its receipt, and the running balance follows', () {
+    FinTxn at(String id, VoucherType v, String dr, String cr, int pkr,
+            {DateTime? created}) =>
+        FinTxn(
+            id: id,
+            voucher: v,
+            date: DateTime.utc(2026, 12, 9),
+            debitAccountId: dr,
+            creditAccountId: cr,
+            amountPkr: pkr,
+            refNo: 'REF-$id',
+            description: 'entry $id',
+            createdAt: created);
+    final later = DateTime.utc(2026, 12, 9, 10, 0, 5);
+    final earlier = DateTime.utc(2026, 12, 9, 10, 0, 4);
+    final day = [
+      at('r', VoucherType.receipt, 'bank', 'ar', 20000, created: later),
+      at('s', VoucherType.sale, 'ar', 'sales_visas', 50000, created: later),
+      at('p', VoucherType.payment, 'ap', 'bank', 5000, created: earlier),
+      at('n', VoucherType.bill, 'cos_visas', 'ap', 7000),
+    ];
+    const order = ['p', 's', 'r', 'n'];
+    // All accounts: a line per side, so each entry's id comes twice.
+    List<String> ids(List<FinTxn> txns) => {
+          for (final l in buildLedger(txns: txns, accounts: accounts).lines)
+            l.txn.id
+        }.toList();
+    expect(ids(day), order);
+    expect(ids(day.reversed.toList()), order,
+        reason: 'the order the rows arrived in does not matter');
+    final bank = buildLedger(txns: day, accounts: accounts, accountId: 'bank');
+    expect(bank.lines.map((l) => l.txn.id), ['p', 'r']);
+    expect(bank.lines.map((l) => l.balance), [95000, 115000]);
+  });
 }

@@ -150,8 +150,6 @@ void main() {
   for (final (door, press) in [
     ('the row', 'posting-recent-'),
     ('View', 'posting-recent-view-'),
-    ('Edit', 'posting-recent-edit-'),
-    ('Void', 'posting-recent-void-'),
   ]) {
     testWidgets('$door opens the payment, with each of its invoices in it, '
         'and nothing is changed', (t) async {
@@ -176,6 +174,43 @@ void main() {
         for (var p = 0; p < 3; p++) {
           expect(_key('payment-part-entry-$p'), findsOneWidget);
         }
+        expect({for (final x in txns()) x.id: x.toMap().toString()}, before);
+        expect(t.takeException(), isNull);
+      });
+    });
+  }
+
+  // It is one voucher (Release 3): Void asks about all of it, never about the
+  // part that stands first, and Edit asks which part is wrong.
+  for (final (door, press, asked) in [
+    (
+      'Void',
+      'posting-recent-void-',
+      'Void payment $kNoorPaid? | This payment of Rs 200,000 was shared over 3 '
+          'invoices. All 3 shares are voided together:',
+    ),
+    (
+      'Edit',
+      'posting-recent-edit-',
+      'Edit payment | $kNoorPaid | Which part is wrong?',
+    ),
+  ]) {
+    testWidgets('$door on its row is for the whole payment, and nothing is '
+        'changed before the answer', (t) async {
+      await FakeServer().run(() async {
+        await t.runAsync(_books);
+        await _open(t, laptop);
+        final before = {for (final x in txns()) x.id: x.toMap().toString()};
+        final i = _recent().indexWhere((e) => e.ref == kNoorPaid);
+        await t.tap(_key('$press$i'));
+        await settle(t);
+        final words = wordsOf(t, find.byType(AlertDialog).last);
+        expect(words, startsWith(asked));
+        for (final e in _shares.entries) {
+          expect(words, contains(e.key));
+        }
+        await t.tap(find.text('Cancel').last);
+        await settle(t);
         expect({for (final x in txns()) x.id: x.toMap().toString()}, before);
         expect(t.takeException(), isNull);
       });

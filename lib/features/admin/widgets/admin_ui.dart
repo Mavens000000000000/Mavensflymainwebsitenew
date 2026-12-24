@@ -1028,6 +1028,65 @@ class AdminPanel extends StatelessWidget {
 /// the question is asked by a Cancel button, "Cancel" would be two things.
 /// [note] is one sentence in bold under the message: what stays behind
 /// after a deletion, which must not be read over.
+/// Below this screen width a dialog is a phone's, and an entry's reference
+/// in its title gets a line of its own ([entryDialogTitle]).
+const double kEntryTitlePhoneWidth = 480;
+
+/// A dialog title with an entry's reference on its own line on a phone
+/// (Release 3, screens review SCR-7): "Void MF-RCP-261220-001?" broke after
+/// "MF-" at 360 px and read as two references. Wider, the one text as
+/// before. The screen's width decides, not the title's own room: a dialog
+/// measures its title's intrinsic size, which a LayoutBuilder cannot give.
+Widget entryDialogTitle(String title) => Builder(
+      builder: (context) {
+        final parts = splitTitleAtReference(title);
+        if (parts == null ||
+            MediaQuery.sizeOf(context).width >= kEntryTitlePhoneWidth) {
+          return Text(title);
+        }
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (final p in parts)
+              if (isEntryReference(p))
+                // A reference longer than its line (a receipt number with
+                // its instalment, large letters) shrinks to fit the line
+                // rather than break inside the number.
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(p),
+                )
+              else
+                Text(p),
+          ],
+        );
+      },
+    );
+
+final _entryReference = RegExp(r'^[A-Z]{2,4}-[A-Z0-9][A-Za-z0-9-]*[?:.,]?$');
+
+/// Whether [word] is an entry's reference (MF-RCP-…, JV-…, FXD-…), with or
+/// without the punctuation a title puts after it.
+bool isEntryReference(String word) => _entryReference.hasMatch(word);
+
+/// [title] cut around its first reference: the words before it, the
+/// reference with its punctuation, the words after. Null when the title
+/// holds no reference, or nothing but one.
+List<String>? splitTitleAtReference(String title) {
+  final words = title.split(' ');
+  final at = words.indexWhere(isEntryReference);
+  if (at < 0 || words.length == 1) return null;
+  return [
+    if (at > 0) words.sublist(0, at).join(' '),
+    words[at],
+    if (at + 1 < words.length) words.sublist(at + 1).join(' '),
+  ];
+}
+
+/// [titleBuilder] draws the title ([entryDialogTitle] for an entry's
+/// question); the plain text otherwise.
 Future<bool> confirmDialog(BuildContext context,
     {required String title,
     required String message,
@@ -1035,7 +1094,8 @@ Future<bool> confirmDialog(BuildContext context,
     String confirmLabel = 'Delete',
     String cancelLabel = 'Cancel',
     bool destructive = true,
-    double maxWidth = double.infinity}) async {
+    double maxWidth = double.infinity,
+    Widget Function(String title)? titleBuilder}) async {
   final ok = await showDialog<bool>(
     context: context,
     builder: (context) => AlertDialog(
@@ -1056,7 +1116,8 @@ Future<bool> confirmDialog(BuildContext context,
               color: destructive ? cc.error : cc.gold600),
         ),
         const SizedBox(width: AppSpace.sm),
-        Expanded(child: Text(title)),
+        Expanded(
+            child: titleBuilder == null ? Text(title) : titleBuilder(title)),
       ]),
       // A long question scrolls; it used to be cut without a sign.
       content: ConstrainedBox(

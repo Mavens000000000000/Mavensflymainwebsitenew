@@ -267,9 +267,11 @@ class _AdminInvoicesSectionState
             ref.watch(docEmailSentNumbersProvider(DocEmailKind.receipt)).value;
         final emailKnown = sentInvoices != null && sentReceipts != null;
         if (_emailed != 'all' && emailKnown) {
-          bool wasSent(InvoiceDoc d) =>
-              (d.kind == 'receipt' ? sentReceipts : sentInvoices)
-                  .contains(d.number);
+          // A payment has one paper: sent once, all its receipts are sent.
+          bool wasSent(InvoiceDoc d) => d.kind != 'receipt'
+              ? sentInvoices.contains(d.number)
+              : sentReceipts.contains(d.number) ||
+                  sentReceipts.contains(d.receiptGroup);
           docs = docs
               .where((d) => _emailed == 'sent'
                   ? wasSent(d)
@@ -315,6 +317,9 @@ class _AdminInvoicesSectionState
         // and excluding the whole paidPkr would drop the advance
         // from Collected. So the dedupe is per-invoice arithmetic:
         // receipts in full, plus whatever paidPkr exceeds them.
+        //
+        // A voided receipt (Release 3, L-1) counts nothing: its money is
+        // not collected, and Paid on its invoice went down with it.
         //
         // Without the ledger nobody can tell what of the money on account
         // was put on an invoice, where Paid has it already. A login outside
@@ -689,9 +694,14 @@ class _AdminInvoicesSectionState
                               ref.read(paymentSettingsProvider).value;
                           final settings =
                               ref.read(docSettingsProvider).value;
+                          // Several receipts of one payment are one paper,
+                          // which is sent once.
+                          final papers = {
+                            for (final d in chosen.map((d) => _paperOf(ref, d, all)))
+                              '${d.kind} ${d.number}': d,
+                          };
                           await showBulkSendEmail(context, [
-                            for (final d
-                                in chosen.map((d) => _paperOf(ref, d, all)))
+                            for (final d in papers.values)
                               BulkEmailItem(
                                 kind: d.kind == 'receipt'
                                     ? DocEmailKind.receipt
@@ -860,7 +870,7 @@ class _AdminInvoicesSectionState
         ? null
         : invoiceDeleteWords(doc, ref.read(finTxnsProvider).value);
     // One part of a payment: what stands on the others stays.
-    final note = isReceipt ? removedPartNote(ref, doc, 'delete') : stays?.note;
+    final note = isReceipt ? removedPartNote(ref, doc) : stays?.note;
     final ok = await showDialog<bool>(
           context: context,
           builder: (context) => AlertDialog(
@@ -941,19 +951,24 @@ class _AdminInvoicesSectionState
           required IconData icon,
           required String text,
           required num amountPkr,
-          required VoidCallback onTap}) =>
+          required VoidCallback onTap,
+          bool voided = false}) =>
       InkWell(
         key: key,
         onTap: onTap,
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 5),
           child: Row(children: [
-            Icon(icon, size: 15, color: cc.success),
+            Icon(icon, size: 15,
+                color: voided ? cc.textTertiary : cc.success),
             const SizedBox(width: 6),
             Expanded(child: Text(text, style: AppType.bodyDense())),
+            // A voided receipt's money is struck through: it counts nowhere.
             Text(formatPkr(amountPkr),
-                style: AppType.bodyDense()
-                    .copyWith(fontWeight: FontWeight.w700)),
+                style: AppType.bodyDense().copyWith(
+                    fontWeight: FontWeight.w700,
+                    color: voided ? cc.textTertiary : null,
+                    decoration: voided ? TextDecoration.lineThrough : null)),
             Icon(Icons.chevron_right, size: 16, color: cc.textTertiary),
           ]),
         ),
@@ -1007,11 +1022,12 @@ class _AdminInvoicesSectionState
             ),
           if (d.kind != 'receipt') ...[
             const SizedBox(height: AppSpace.md),
+            // The live receipts are counted; a voided one stays listed,
+            // marked VOID, and counts nowhere (Release 3, L-1).
             Text(
                 receipts.isEmpty
                     ? 'No receipt yet'
-                    : '${receipts.length} receipt'
-                        '${receipts.length == 1 ? '' : 's'}',
+                    : receiptCountLabel(receipts),
                 key: const ValueKey('invoice-peek-receipts'),
                 style: AppType.labelSmall()
                     .copyWith(fontWeight: FontWeight.w700)),
@@ -1019,10 +1035,11 @@ class _AdminInvoicesSectionState
               _peekMoney(
                 key: ValueKey('invoice-peek-receipt-${r.number}'),
                 icon: Icons.receipt_long_outlined,
-                text: '${r.number}\n'
+                text: '${r.number}${isVoidReceipt(r) ? ' · VOID' : ''}\n'
                     '${r.createdAt == null ? '' : _fmt.format(r.createdAt!)}'
                     '${(r.paymentMethod ?? '').isEmpty ? '' : ' · ${r.paymentMethod}'}',
                 amountPkr: r.totalPkr,
+                voided: isVoidReceipt(r),
                 onTap: () => showDialog<void>(
                   context: context,
                   builder: (_) => _InvoiceDetailDialog(docId: r.id),
@@ -1399,16 +1416,18 @@ List<AppColumn<InvoiceDoc>> invoiceColumns(
           label: 'Receipts',
           width: 150,
           searchable: false,
+          // The live receipts are counted; a voided one counts nowhere
+          // (Release 3, L-1).
           text: (d) => d.kind == 'receipt'
               ? ''
-              : '${receiptsOf[d.number]?.length ?? 0}',
+              : '${liveReceipts(receiptsOf[d.number] ?? const []).length}',
           cell: (context, d) {
-            final n = receiptsOf[d.number]?.length ?? 0;
+            final receipts = receiptsOf[d.number] ?? const <InvoiceDoc>[];
+            final n = liveReceipts(receipts).length;
             if (d.kind == 'receipt') return const SizedBox.shrink();
             return Align(
               alignment: Alignment.centerLeft,
-              child: StatusPill.tone(
-                  n == 0 ? 'No receipt' : '$n receipt${n == 1 ? '' : 's'}',
+              child: StatusPill.tone(receiptCountLabel(receipts),
                   n == 0 ? StatusTone.waiting : StatusTone.good,
                   key: ValueKey('invoice-receipts-${d.number}')),
             );
@@ -1435,12 +1454,14 @@ List<AppColumn<InvoiceDoc>> invoiceColumns(
     ];
 
 
-/// What is printed and sent for [doc] ([receiptPaper]). A login that cannot
-/// read the ledger does not know which receipts were voided.
+/// What is printed and sent for [doc]: of a receipt the paper of the whole
+/// payment it is a part of ([receiptPaper]). A selling desk, which sees its own
+/// part only, gets the paper of that part.
 InvoiceDoc _paperOf(WidgetRef ref, InvoiceDoc doc, Iterable<InvoiceDoc> all) =>
-    !doc.onAccount
+    doc.kind != 'receipt' || !seesEveryPaper(ref)
         ? doc
-        : receiptPaper(doc, all, voided: voidedReceipts(ref));
+        : receiptPaper(doc, all,
+            voided: voidedReceipts(ref), ledger: ledgerInHand(ref));
 
 /// Full document view — opens on click, with every action in one place.
 class _InvoiceDetailDialog extends ConsumerStatefulWidget {
@@ -1584,7 +1605,9 @@ class _InvoiceDetailDialogState
                   title: isReceipt ? 'Receipt files' : 'Invoice files',
                   partyName: doc.customerName),
               if (doc.terms.isNotEmpty) DetailRow('Terms', doc.terms),
-              if (doc.status != 'cancelled' &&
+              // A cancelled invoice is not sent; a voided receipt may be
+              // (its paper says VOID RECEIPT), so its history stays too.
+              if ((isReceipt || doc.status != 'cancelled') &&
                   (staffCan(me, 'invoices.print') ||
                       staffCan(me, 'invoices.create') ||
                       staffCan(me, 'invoices.edit'))) ...[
@@ -1593,7 +1616,16 @@ class _InvoiceDetailDialogState
                     kind: isReceipt
                         ? DocEmailKind.receipt
                         : DocEmailKind.invoice,
-                    number: doc.number),
+                    number: paper.number),
+                // Before 24 Dec 2026 a share of a payment went out by itself.
+                if (paper.number != doc.number) ...[
+                  const SizedBox(height: AppSpace.xs),
+                  DocEmailHistory(
+                      kind: DocEmailKind.receipt,
+                      number: doc.number,
+                      title: 'SENT AS ${doc.number}',
+                      hideWhenEmpty: true),
+                ],
                 if (!isReceipt) ...[
                   const SizedBox(height: AppSpace.xs),
                   DocEmailHistory(
@@ -1681,8 +1713,9 @@ class _InvoiceDetailDialogState
           },
         ),
         // Send the same PDF by email. An invoice or a receipt; a
-        // cancelled document is not sent to a customer.
-        if (doc.status != 'cancelled' &&
+        // cancelled invoice is not sent to a customer. A voided receipt
+        // still goes out (Release 3, P15): its paper says VOID RECEIPT.
+        if ((isReceipt || doc.status != 'cancelled') &&
             (staffCan(me, 'invoices.print') ||
                 staffCan(me, 'invoices.create') ||
                 staffCan(me, 'invoices.edit')))
@@ -1693,13 +1726,14 @@ class _InvoiceDetailDialogState
             onPressed: () => sendOnWhatsapp(
               context,
               phone: doc.phone,
-              label: '${isReceipt ? 'Receipt' : 'Invoice'} ${doc.number}',
+              label: '${isReceipt ? 'Receipt' : 'Invoice'} ${paper.number}',
               message: 'Assalam o Alaikum ${doc.customerName},\n'
                   '${isReceipt ? 'Your receipt' : 'Your invoice'} '
-                  '${doc.number} for ${formatPkr(paper.totalPkr)} is attached.'
+                  '${paper.number} for ${formatPkr(paper.totalPkr)} is '
+                  'attached.'
                   '${!isReceipt && doc.balancePkr > 0 ? ' Balance due: ${formatPkr(doc.balancePkr)}.' : ''}'
                   '\nThank you, MavensFLY.',
-              filename: '${doc.number}.pdf',
+              filename: '${paper.number}.pdf',
               buildPdf: () => buildInvoicePdfBytes(paper,
                   bankDetails: bank, docSettings: settings),
             ),
@@ -1711,7 +1745,7 @@ class _InvoiceDetailDialogState
           onPressed: () => showRecordHistory(context,
               recordId: doc.id, number: doc.number),
         ),
-        if (doc.status != 'cancelled' &&
+        if ((isReceipt || doc.status != 'cancelled') &&
             (staffCan(me, 'invoices.print') ||
                 staffCan(me, 'invoices.create') ||
                 staffCan(me, 'invoices.edit')))
@@ -1722,7 +1756,7 @@ class _InvoiceDetailDialogState
             onPressed: () => showSendDocumentEmail(
               context,
               kind: isReceipt ? DocEmailKind.receipt : DocEmailKind.invoice,
-              number: doc.number,
+              number: paper.number,
               to: doc.email,
               customerName: doc.customerName,
               amountText: formatPkr(paper.totalPkr),
@@ -1815,13 +1849,22 @@ class _InvoiceDetailDialogState
             onPressed: () => showInvoiceCosts(context, doc),
           ),
         // A receipt is money in the cash book: Accounts and the CEO
-        // correct it.
+        // correct it. One that was voided is not edited (Release 3, P15):
+        // its entry is void and the editor refuses it; the button says why.
         if (isReceipt && postsReceipts)
-          OutlinedButton.icon(
-            key: const ValueKey('receipt-detail-edit'),
-            label: const Text('Edit'),
-            icon: const Icon(Icons.edit_outlined, size: 16),
-            onPressed: () => showReceiptEditor(context, ref, doc),
+          Tooltip(
+            message: isVoidReceipt(doc)
+                ? 'This receipt was voided. Nothing on it can change; '
+                    'record the money again as a new receipt.'
+                : '',
+            child: OutlinedButton.icon(
+              key: const ValueKey('receipt-detail-edit'),
+              label: const Text('Edit'),
+              icon: const Icon(Icons.edit_outlined, size: 16),
+              onPressed: isVoidReceipt(doc)
+                  ? null
+                  : () => showReceiptEditor(context, ref, doc),
+            ),
           ),
         if (!isReceipt && canEditInvoices(me))
           OutlinedButton.icon(
@@ -1979,7 +2022,7 @@ class _InvoiceDetailDialogState
                     // One part of a payment: what stands on the others
                     // stays too.
                     final part = isReceipt
-                        ? removedPartNote(ref, doc, 'delete')
+                        ? removedPartNote(ref, doc)
                         : null;
                     final ok = await confirmDialog(context,
                         title: 'Delete ${doc.number}?',

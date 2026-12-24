@@ -25,6 +25,9 @@ import 'package:mavensfly/data/repositories.dart' show paymentSettingsProvider;
 import 'package:mavensfly/data/safeguards_api.dart';
 import 'package:mavensfly/features/admin/admin_providers.dart';
 import 'package:mavensfly/features/admin/excess_allocation_dialog.dart';
+import 'package:mavensfly/features/admin/ledger_entry_actions.dart';
+
+import 'entry_fakes.dart';
 
 const kInv = 'MF-INV-261219-0001';
 const kOnAccount = 'MF-VCH-261220-000077';
@@ -209,6 +212,29 @@ class ExcessBooks {
   final List<Party> parties;
   late final repo = FakeRepo(this);
 
+  /// Release 3's entry writer: records what a screen's Void, Approve,
+  /// Un-void and Edit ask for, and does it to these books (the lines'
+  /// fields; a correction's copy as a new line).
+  late final writer = FakeEntryWriter(
+      apply: changeTxn,
+      create: (id, data) =>
+          txns.value = [...txns.value, FinTxn.fromMap(id, data)]);
+
+  /// The direct read of an invoice the console has not loaded ([older]).
+  late final reader = FakeEntryReader(() => [...invoices.value, ...older]);
+
+  /// What an action reads before planning: the closed month from [lock],
+  /// the Excess Amount money from these books, the invoices the lines'
+  /// allocations name (unreadable while [FakeRepo.canReadInvoices] is off).
+  late final reads = FakeEntryReads(
+      booksMap: () async {
+        final b = await lock();
+        return b.closedThrough.isEmpty ? null : booksClosedThrough(b.closedThrough);
+      },
+      ledger: () => txns.value,
+      docs: () => [...invoices.value, ...older],
+      canRead: () => repo.canReadInvoices);
+
   /// The month-end lock as the server answers it.
   Future<Books> Function() lock = () async => const Books();
 
@@ -256,6 +282,9 @@ class ExcessBooks {
           docEmailHistoryProvider.overrideWith((ref, arg) async => const []),
           booksFetchProvider.overrideWithValue(() => lock()),
           adminRepoProvider.overrideWithValue(repo),
+          ledgerEntryWriterProvider.overrideWithValue(writer),
+          entryInvoiceReaderProvider.overrideWithValue(reader),
+          entryActionReadsProvider.overrideWithValue(reads),
         ],
         child: MaterialApp(
           debugShowCheckedModeBanner: false,

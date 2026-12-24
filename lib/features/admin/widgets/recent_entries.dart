@@ -302,14 +302,15 @@ class _RecentEntriesCardState extends ConsumerState<RecentEntriesCard> {
       if (canEdit)
         IconButton(
           key: ValueKey('posting-recent-edit-$i'),
-          // Each invoice has its own entry in the books: the window of the
-          // payment lists them, and each is corrected from there.
-          tooltip: payment ? 'Edit: opens its invoices' : 'Edit entry',
+          // Each invoice has its own share of a payment: Edit asks which one
+          // is wrong, never takes the first.
+          tooltip: payment ? 'Edit payment' : 'Edit entry',
           iconSize: 17,
           visualDensity: VisualDensity.compact,
           icon: Icon(Icons.edit_outlined, color: cc.ink600),
-          onPressed:
-              payment ? open : () => editVoucherEntry(context, ref, e.first),
+          onPressed: () => payment
+              ? editPaymentEntry(context, ref, e.row)
+              : editVoucherEntry(context, ref, e.first),
         ),
       if (!payment)
         if (linkedInvoiceOf(e.first, docs) case final doc?
@@ -338,14 +339,15 @@ class _RecentEntriesCardState extends ConsumerState<RecentEntriesCard> {
       if (canEdit || perms.can('void'))
         IconButton(
           key: ValueKey('posting-recent-void-$i'),
+          // All of the entry: every line of a journal, every part of a
+          // payment (Release 3).
           tooltip: payment
-              ? 'Void: opens its invoices'
+              ? 'Void the whole payment (kept for audit)'
               : 'Void entry (kept for audit)',
           iconSize: 17,
           visualDensity: VisualDensity.compact,
           icon: Icon(Icons.block_outlined, color: cc.error),
-          onPressed:
-              payment ? open : () => voidVoucherEntry(context, ref, e.first),
+          onPressed: () => voidVoucherEntry(context, ref, e.first),
         ),
     ]);
     return InkWell(

@@ -4,8 +4,10 @@
 /// each invoice it pays, and what we pay a vendor once as one for each bill.
 /// Every list shows it as one line (lib/data/payment_rows.dart), and that line
 /// opens here: all of its money, how and when it came, the invoices it went
-/// on, and one receipt for the whole of it. Each part still has its own window,
-/// where it is edited, voided and its paper is taken out, as before.
+/// on, and one receipt for the whole of it. It is one entry too
+/// (lib/data/ledger_entry.dart): Void takes all of it off in one step, Un-void
+/// brings all of it back, and Edit asks which part is wrong. Each part still
+/// has its own window, and what Void does there is the same.
 library;
 
 import 'package:flutter/material.dart';
@@ -19,14 +21,28 @@ import '../../core/utils/export/invoice_pdf.dart';
 import '../../core/utils/export/pdf_deliver.dart' show runPdfGuarded;
 import '../../core/utils/export/voucher_pdf.dart' show printVoucherPdf;
 import '../../core/utils/format.dart';
+import '../../data/document_vault.dart' show DocLink;
 import '../../data/finance_providers.dart';
-import '../../data/models/cms_models.dart' show Department, InvoiceDoc;
+import '../../data/ledger_entry.dart'
+    show EntryKind, EntryWords, LedgerEntry, ledgerEntryOf;
+import '../../data/models/cms_models.dart'
+    show Department, InvoiceDoc, StaffMember;
 import '../../data/models/finance_models.dart';
 import '../../data/payment_rows.dart';
 import '../../data/repositories.dart' show paymentSettingsProvider;
+import 'admin_finance.dart'
+    show
+        editVoucherEntry,
+        showVoucherDetail,
+        unvoidVoucherEntry,
+        voidVoucherEntry;
 import 'admin_providers.dart';
-import 'combined_receipt_dialog.dart' show combinedReceiptDoc;
-import 'finance_statement.dart' show showLedgerEntry, statementInvoiceNo;
+import 'combined_receipt_dialog.dart' show receiptPaper;
+import 'documents/document_widgets.dart' show DocumentsIconButton;
+import 'finance_statement.dart'
+    show showLedgerEntry, statementBalanceAfter, statementInvoiceNo;
+import 'ledger_entry_actions.dart'
+    show staffNameOf, unvoidHiddenReason, unvoidHiddenReasonText, voidedByRows;
 import 'widgets/admin_ui.dart';
 import 'widgets/payment_tags.dart';
 
@@ -75,11 +91,54 @@ bool _tellsWhere(LedgerRow row, Map<String, InvoiceDoc> byNumber) {
 /// Opens one line of a list, whole: a payment of several parts in its own
 /// window, any other entry in the window it always had ([showLedgerEntry]).
 /// Answers false when there is no window for it (an entry of no account, a
-/// plain expense): the list then keeps its own detail.
-bool showPaymentEntry(BuildContext context, WidgetRef ref, LedgerRow row) {
-  if (!row.isShared) return showLedgerEntry(context, ref, row.first);
-  showDialog<void>(context: context, builder: (_) => _PaymentEntryDialog(row));
+/// plain expense): the list then keeps its own detail. [from] is what the
+/// activity log says of the list a void was made from; [balance] is what the
+/// customer, the agent or the vendor owes or is owed beside the line that was
+/// pressed, where the list has it: the window says the same.
+bool showPaymentEntry(
+  BuildContext context,
+  WidgetRef ref,
+  LedgerRow row, {
+  String from = '',
+  num? balance,
+}) {
+  if (!row.isShared) {
+    return showLedgerEntry(context, ref, row.first, balance: balance);
+  }
+  showDialog<void>(
+    context: context,
+    builder: (_) => _PaymentEntryDialog(row, from: from, balance: balance),
+  );
   return true;
+}
+
+/// Edit of a payment, from its window or from its line in a list. Each part
+/// stands in the books by itself, with an amount of its own, so a payment of
+/// several asks which one is wrong; the editor of that part does the rest
+/// (`editEntry`). Never a part of its own choice.
+Future<void> editPaymentEntry(
+  BuildContext context,
+  WidgetRef ref,
+  LedgerRow row, {
+  String from = '',
+}) async {
+  final parts = [
+    for (final t in row.txns)
+      if (!t.voided) t,
+  ];
+  if (parts.isEmpty) return;
+  final byNumber = {
+    for (final d in ref.read(invoicesProvider).value ?? const <InvoiceDoc>[])
+      if (d.kind == 'invoice') d.number: d,
+  };
+  final part = parts.length == 1
+      ? parts.single
+      : await showDialog<FinTxn>(
+          context: context,
+          builder: (_) => _WhichPart(row.number, parts, byNumber),
+        );
+  if (part == null || !context.mounted) return;
+  await editVoucherEntry(context, ref, part, from: from);
 }
 
 /// Opens the invoice, or the vendor's bill, that a payment went on: the entry
@@ -116,59 +175,68 @@ void openPaidNumber(BuildContext context, WidgetRef ref, String number) {
 }
 
 /// The one receipt for all of [row], as Receive payment prints it after
-/// posting: a line for each invoice, and one for what stays on the account.
+/// posting: a line for each invoice, and one for what stays on the account. It
+/// is the paper every part of the payment has ([receiptPaper]), and says VOID
+/// when the payment was voided.
 ///
-/// [docs] is what the screens hold, the newest papers only. A part whose own
-/// receipt is not among them is written from its entry, so that the paper
-/// always comes to the money of the line.
+/// [docs] is what the screens hold, the newest papers only, [ledger] the
+/// entries. A part whose own receipt is not among them is written from its
+/// entry, so that the paper always comes to the money of the payment.
 InvoiceDoc receiptOfPayment(
   LedgerRow row,
   Iterable<InvoiceDoc> docs, {
   Party? party,
+  Iterable<FinTxn> ledger = const [],
 }) {
   final numbers = {for (final t in row.txns) t.refNo};
-  final papers = {
-    for (final d in docs)
-      if (d.kind == 'receipt' && numbers.contains(d.number)) d.number: d,
-  };
-  final invoices = {
-    for (final d in docs)
-      if (d.kind == 'invoice') d.number: d,
-  };
-  final like = papers.values.firstOrNull;
-  InvoiceDoc fromEntry(FinTxn t) {
-    final said = paymentFacts(t.narration);
-    return InvoiceDoc(
-      number: t.refNo,
-      kind: 'receipt',
-      partyType: like?.partyType ?? (party?.isAgent ?? false ? 'b2b' : 'b2c'),
-      agentId: like?.agentId ?? '',
-      customerName: like?.customerName ?? party?.name ?? '',
-      agencyName: like?.agencyName ?? '',
-      phone: like?.phone ?? party?.phone ?? '',
-      email: like?.email ?? party?.email ?? '',
-      dept: t.dept ?? like?.dept ?? Department.accounts.id,
-      items: const [],
-      paidPkr: t.amountPkr,
-      status: 'paid',
-      notes:
-          like?.notes ??
-          (said.reference.isEmpty ? '' : 'Ref: ${said.reference}'),
-      payerName: like?.payerName ?? said.payer,
-      createdBy: t.createdBy,
-      createdAt: t.createdAt,
-      paidAt: t.date,
-      paymentMethod: like?.paymentMethod ?? said.method,
-      relatedNumber: paidNumberOf(t, invoices),
-      receiptGroup: row.number,
-      onAccount: t.onAccount,
-      offInvoice: t.offInvoice,
-    );
-  }
+  final own = docs
+      .where((d) => d.kind == 'receipt' && numbers.contains(d.number))
+      .firstOrNull;
+  return receiptPaper(
+    own ??
+        _paperFromEntry(row, party, {
+          for (final d in docs)
+            if (d.kind == 'invoice') d.number: d,
+        }),
+    docs,
+    ledger: ledger.isEmpty ? row.txns : ledger,
+  );
+}
 
-  return combinedReceiptDoc(row.number, [
-    for (final t in row.txns) papers[t.refNo] ?? fromEntry(t),
-  ]);
+/// The receipt of the first part of [row], from its entry, when the screens
+/// hold no paper of the payment at all.
+InvoiceDoc _paperFromEntry(
+  LedgerRow row,
+  Party? party,
+  Map<String, InvoiceDoc> invoices,
+) {
+  final t = row.first;
+  final said = paymentFacts(t.narration);
+  return InvoiceDoc(
+    number: t.refNo,
+    kind: 'receipt',
+    partyType: party?.isAgent ?? false ? 'b2b' : 'b2c',
+    customerName: party?.name ?? '',
+    phone: party?.phone ?? '',
+    email: party?.email ?? '',
+    dept: t.dept ?? Department.accounts.id,
+    items: const [],
+    currency: t.currency,
+    fxRate: t.isForeign ? '${t.fxRate}' : '',
+    totalFx: t.isForeign ? t.amountFx : 0,
+    paidPkr: t.amountPkr,
+    status: t.voided ? 'cancelled' : 'paid',
+    notes: said.reference.isEmpty ? '' : 'Ref: ${said.reference}',
+    payerName: said.payer,
+    createdBy: t.createdBy,
+    createdAt: t.createdAt,
+    paidAt: t.date,
+    paymentMethod: said.method,
+    relatedNumber: paidNumberOf(t, invoices),
+    receiptGroup: row.number,
+    onAccount: t.onAccount,
+    offInvoice: t.offInvoice,
+  );
 }
 
 /// The one voucher for all of a payment to a vendor.
@@ -191,7 +259,12 @@ void printPaymentEntry(WidgetRef ref, LedgerRow row) {
   if (first.voucher != VoucherType.payment) {
     runPdfGuarded(
       () => previewInvoicePdf(
-        receiptOfPayment(row, docs, party: party),
+        receiptOfPayment(
+          row,
+          docs,
+          party: party,
+          ledger: ref.read(finTxnsProvider).value ?? const [],
+        ),
         bankDetails: ref.read(paymentSettingsProvider).value,
         docSettings: ref.read(docSettingsProvider).value,
       ),
@@ -222,10 +295,21 @@ void printPaymentEntry(WidgetRef ref, LedgerRow row) {
 }
 
 class _PaymentEntryDialog extends ConsumerWidget {
-  const _PaymentEntryDialog(this.opened);
+  const _PaymentEntryDialog(this.opened, {this.from = '', this.balance});
 
-  /// The payment as it stood when its line was pressed.
+  /// The payment as it stood when its line was pressed, and the balance beside
+  /// that line where its list has one.
   final LedgerRow opened;
+  final num? balance;
+  final String from;
+
+  /// Whether [row] is still the payment that was opened, to the rupee and the
+  /// day: then [balance] holds.
+  bool _asOpened(LedgerRow row) =>
+      row.txns.length == opened.txns.length &&
+      row.amountPkr == opened.amountPkr &&
+      row.first.date == opened.first.date &&
+      isLiveTxn(row.first) == isLiveTxn(opened.first);
 
   /// The payment as the ledger has it now: a part that was corrected, voided
   /// or deleted from its own window since is out of it, as it is out of the
@@ -281,11 +365,24 @@ class _PaymentEntryDialog extends ConsumerWidget {
     final numbers = tags.where((t) => t.number.isNotEmpty).length;
     final several = {for (final t in opened.txns) t.partyId}.length > 1;
     final there = {for (final t in ledger) t.id: t};
-    final gone = [
-      for (final t in opened.txns)
-        if (!row.txns.any((n) => n.id == t.id)) t,
-    ];
-    final balance = several ? null : _balanceAfter(ledger, party, row);
+    // The payment as one entry: what Void takes off, Un-void brings back. A
+    // part of it that is not in this line of the list stands here all the
+    // same, with the reason.
+    final entry = ledgerEntryOf(first, ledger, docs);
+    final here = {for (final t in row.txns) t.id};
+    final gone = {
+      for (final t in [...entry.lines, ...opened.txns])
+        if (t.voucher == first.voucher && !here.contains(t.id)) t.id: t,
+    }.values.toList();
+    final mayVoid = canEdit || ref.watch(finPermsProvider).can('void');
+    final unvoidHidden = first.voided ? unvoidHiddenReason(entry) : null;
+    final canUnvoid = first.voided && canEdit && unvoidHidden == null;
+    // What the account comes to after the whole payment.
+    final after = several || party == null || !isLiveTxn(first)
+        ? null
+        : _asOpened(row) && balance != null
+        ? balance
+        : statementBalanceAfter(party, ledger, first);
     final bank = ref.watch(paymentSettingsProvider).value;
     final settings = ref.watch(docSettingsProvider).value;
     final narrow = MediaQuery.sizeOf(context).width < 600;
@@ -362,6 +459,7 @@ class _PaymentEntryDialog extends ConsumerWidget {
                 ].join(' '),
                 style: AppType.bodySmall(color: cc.textSecondary),
               ),
+              if (first.voided) _voidBox(ref, entry, canUnvoid: canUnvoid),
               _section('WHAT IT IS FOR'),
               for (final (i, t) in row.txns.indexed)
                 _part(
@@ -371,7 +469,8 @@ class _PaymentEntryDialog extends ConsumerWidget {
                   t,
                   tagsOfPayment(LedgerRow([t]), byNumber),
                   canEdit: canEdit,
-                  account: several ? parties[t.partyId]?.name ?? '' : '',
+                  account: parties[t.partyId]?.name ?? '',
+                  several: several,
                 ),
               for (final (i, t) in gone.indexed)
                 _part(
@@ -381,11 +480,8 @@ class _PaymentEntryDialog extends ConsumerWidget {
                   there[t.id] ?? t,
                   tagsOfPayment(LedgerRow([there[t.id] ?? t]), byNumber),
                   canEdit: canEdit,
-                  out: switch (there[t.id]) {
-                    null => 'Deleted. Not in this payment any more.',
-                    FinTxn(voided: true) => 'Voided. Not in this payment.',
-                    _ => 'Corrected. It has a line of its own now.',
-                  },
+                  account: parties[t.partyId]?.name ?? '',
+                  out: _whyNotHere(there[t.id], first, parties),
                 ),
               _section('PAYMENT'),
               DetailRow('Number', row.number),
@@ -414,7 +510,7 @@ class _PaymentEntryDialog extends ConsumerWidget {
                   '${first.currency} ${money(row.amountFx)} '
                       'at ${row.fxRate} = ${rs(row.amountPkr)}',
                 ),
-              if (balance != null) DetailRow('Balance after', rs(balance)),
+              if (after != null) DetailRow('Balance after', rs(after)),
               DetailRow(
                 'Status',
                 first.voided
@@ -434,64 +530,173 @@ class _PaymentEntryDialog extends ConsumerWidget {
         ),
       ),
       actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Close'),
+        // ONE Wrap, as in the window of a statement's entry: on a phone the
+        // buttons stood one under the other and left the payment no height.
+        ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: dialogWidth(context, 720)),
+          child: Wrap(
+            key: const ValueKey('payment-entry-actions'),
+            alignment: WrapAlignment.end,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 4,
+            children: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Close'),
+              ),
+              // The two doors of an entry (Release 3), for the whole payment. Off
+              // until the ledger is there: an entry is never judged by one part.
+              if (!first.voided && mayVoid)
+                _Door(
+                  key: const ValueKey('payment-entry-void'),
+                  icon: Icons.block_outlined,
+                  label: EntryWords.voidPaymentButton,
+                  busy: 'Voiding…',
+                  color: cc.error,
+                  run: ledger.isEmpty
+                      ? null
+                      : (working) => voidVoucherEntry(
+                          context,
+                          ref,
+                          first,
+                          from: from,
+                          working: working,
+                        ),
+                ),
+              if (canUnvoid)
+                _Door(
+                  key: const ValueKey('payment-entry-unvoid'),
+                  icon: Icons.restore_outlined,
+                  label: EntryWords.unvoidPaymentButton,
+                  run: ledger.isEmpty
+                      ? null
+                      : (_) =>
+                            unvoidVoucherEntry(context, ref, first, from: from),
+                ),
+              if (!first.voided && canEdit)
+                _Door(
+                  key: const ValueKey('payment-entry-edit'),
+                  icon: Icons.edit_outlined,
+                  label: EntryWords.editPaymentButton,
+                  run: ledger.isEmpty
+                      ? null
+                      : (_) => editPaymentEntry(context, ref, row, from: from),
+                ),
+              if (vendor)
+                FilledButton.icon(
+                  key: const ValueKey('payment-entry-download'),
+                  icon: const Icon(Icons.download_outlined, size: 16),
+                  label: const Text('Download voucher'),
+                  onPressed: () => runPdfGuarded(
+                    () => printVoucherPdf(
+                      txn: voucherOfPayment(row),
+                      debitAccount:
+                          accounts[first.debitAccountId] ??
+                          first.debitAccountId,
+                      creditAccount:
+                          accounts[first.creditAccountId] ??
+                          first.creditAccountId,
+                      partyName: party?.name,
+                      details: [for (final t in tags) paymentTagText(t)],
+                    ),
+                    label: 'voucher PDF',
+                  ),
+                )
+              else ...[
+                OutlinedButton.icon(
+                  key: const ValueKey('payment-entry-print'),
+                  icon: const Icon(Icons.print_outlined, size: 16),
+                  label: const Text('Print receipt'),
+                  onPressed: () => runPdfGuarded(
+                    () => previewInvoicePdf(
+                      receiptOfPayment(row, docs, party: party, ledger: ledger),
+                      bankDetails: bank,
+                      docSettings: settings,
+                    ),
+                    label: 'PDF for ${row.number}',
+                  ),
+                ),
+                FilledButton.icon(
+                  key: const ValueKey('payment-entry-download'),
+                  icon: const Icon(Icons.download_outlined, size: 16),
+                  label: const Text('Download receipt'),
+                  onPressed: () => runPdfGuarded(
+                    () => printInvoicePdf(
+                      receiptOfPayment(row, docs, party: party, ledger: ledger),
+                      bankDetails: bank,
+                      docSettings: settings,
+                    ),
+                    label: 'PDF for ${row.number}',
+                  ),
+                ),
+              ],
+            ],
+          ),
         ),
-        if (vendor)
-          FilledButton.icon(
-            key: const ValueKey('payment-entry-download'),
-            icon: const Icon(Icons.download_outlined, size: 16),
-            label: const Text('Download voucher'),
-            onPressed: () => runPdfGuarded(
-              () => printVoucherPdf(
-                txn: voucherOfPayment(row),
-                debitAccount:
-                    accounts[first.debitAccountId] ?? first.debitAccountId,
-                creditAccount:
-                    accounts[first.creditAccountId] ?? first.creditAccountId,
-                partyName: party?.name,
-                details: [for (final t in tags) paymentTagText(t)],
-              ),
-              label: 'voucher PDF',
-            ),
-          )
-        else if (!first.voided) ...[
-          OutlinedButton.icon(
-            key: const ValueKey('payment-entry-print'),
-            icon: const Icon(Icons.print_outlined, size: 16),
-            label: const Text('Print receipt'),
-            onPressed: () => runPdfGuarded(
-              () => previewInvoicePdf(
-                receiptOfPayment(row, docs, party: party),
-                bankDetails: bank,
-                docSettings: settings,
-              ),
-              label: 'PDF for ${row.number}',
-            ),
-          ),
-          FilledButton.icon(
-            key: const ValueKey('payment-entry-download'),
-            icon: const Icon(Icons.download_outlined, size: 16),
-            label: const Text('Download receipt'),
-            onPressed: () => runPdfGuarded(
-              () => printInvoicePdf(
-                receiptOfPayment(row, docs, party: party),
-                bankDetails: bank,
-                docSettings: settings,
-              ),
-              label: 'PDF for ${row.number}',
-            ),
-          ),
-        ],
       ],
     );
   }
 
-  /// One part: the invoice and its money, a button that opens the invoice and
-  /// one that opens the part's own entry. [out] says why a part is not in the
-  /// payment any more, [account] whose account it is on where the parts of one
-  /// deposit are on several.
+  /// That the payment is void, who voided it and when, and why it cannot be
+  /// brought back where it cannot.
+  Widget _voidBox(WidgetRef ref, LedgerEntry entry, {required bool canUnvoid}) {
+    final t = entry.pressed;
+    final style = AppType.bodySmall(color: cc.error);
+    return Container(
+      key: const ValueKey('payment-entry-void-box'),
+      width: double.infinity,
+      margin: const EdgeInsets.only(top: AppSpace.sm),
+      padding: const EdgeInsets.all(AppSpace.smd),
+      decoration: BoxDecoration(
+        color: cc.error.withValues(alpha: .07),
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        border: Border.all(color: cc.error.withValues(alpha: .35)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            EntryWords.paymentIsVoid(canUnvoid: canUnvoid),
+            style: style.copyWith(fontWeight: FontWeight.w600),
+          ),
+          ...voidedByRows(
+            t,
+            nameOf: staffNameOf(
+              t.voidedBy.isEmpty
+                  ? const <StaffMember>[]
+                  : ref.watch(staffListProvider).value ?? const <StaffMember>[],
+            ),
+            style: style,
+          ),
+          ?unvoidHiddenReasonText(entry, style: style),
+        ],
+      ),
+    );
+  }
+
+  /// Why a part of the payment is not in this line of the list. [now] is the
+  /// part as the ledger has it, null when it was deleted.
+  static String _whyNotHere(
+    FinTxn? now,
+    FinTxn first,
+    Map<String, Party> parties,
+  ) => switch (now) {
+    null => 'Deleted. Not in this payment any more.',
+    FinTxn(voided: true) => 'Voided. Not in this payment.',
+    _ when now.partyId != first.partyId =>
+      'On the account of ${parties[now.partyId]?.name ?? 'somebody else'}, '
+          'with a line of its own there.',
+    _ when !now.approved && first.approved =>
+      'Waits for approval, with a line of its own until then.',
+    _ => 'Corrected. It has a line of its own now.',
+  };
+
+  /// One part: the invoice and its money, a button that opens the invoice, its
+  /// receipt's files, and one that opens the part's own entry. [out] says why a
+  /// part is not in the payment any more; [account] is whose account it is on,
+  /// said where the parts of one deposit are on [several].
   Widget _part(
     BuildContext context,
     WidgetRef ref,
@@ -500,6 +705,7 @@ class _PaymentEntryDialog extends ConsumerWidget {
     List<PaymentTag> tags, {
     required bool canEdit,
     String account = '',
+    bool several = false,
     String out = '',
   }) {
     final vendor = t.voucher == VoucherType.payment;
@@ -536,7 +742,7 @@ class _PaymentEntryDialog extends ConsumerWidget {
             AppType.bodySmall(color: cc.textSecondary),
           ),
         for (final s in [
-          if (account.isNotEmpty) account,
+          if (several && account.isNotEmpty) account,
           if (numbers.isEmpty && !faded && !vendor)
             'On no invoice yet. Excess Amount puts it on one.',
           if (out.isNotEmpty) out,
@@ -563,11 +769,24 @@ class _PaymentEntryDialog extends ConsumerWidget {
             label: Text(vendor ? 'Open bill' : 'Open invoice'),
             onPressed: () => openPaidNumber(context, ref, numbers.single),
           ),
+        // The files that were put on this part's own receipt.
+        if (!vendor)
+          DocumentsIconButton(
+            link: DocLink('receipt', t.refNo, '${t.refNo} · $account'),
+            category: 'receipt',
+            title: 'Files · ${t.refNo}',
+            partyId: t.partyId ?? '',
+            partyName: account,
+          ),
         TextButton.icon(
           key: ValueKey('payment-part-entry-$i'),
           icon: const Icon(Icons.open_in_new_outlined, size: 16),
           label: Text(canEdit ? 'Open / edit entry' : 'Open entry'),
-          onPressed: () => showLedgerEntry(context, ref, t),
+          // Of no account any more, it opens as a voucher.
+          onPressed: () {
+            if (showLedgerEntry(context, ref, t)) return;
+            showVoucherDetail(context, t);
+          },
         ),
       ],
     );
@@ -604,21 +823,154 @@ class _PaymentEntryDialog extends ConsumerWidget {
             ),
     );
   }
+}
 
-  /// What the account comes to after the whole payment, as its statement
-  /// shows it beside the line; null when the payment does not count there.
-  static num? _balanceAfter(List<FinTxn> ledger, Party? party, LedgerRow row) {
-    if (party == null || row.first.voided || !row.first.approved) return null;
-    final mine = [
-      for (final t in ledger)
-        if (t.partyId == party.id && !t.voided && t.approved) t,
-    ]..sort((a, b) => a.date.compareTo(b.date));
-    var balance = party.openingPkr;
-    for (final r in ledgerRows(mine)) {
-      balance += r.txns.fold<num>(0, (s, t) => s + partySignedAmount(party, t));
-      if (r.txns.any((t) => t.id == row.first.id)) return money2(balance);
+/// A button of the window that is off while it works: a second press on a slow
+/// line asked the question twice and could void twice. [busy] is what it says
+/// once the question was answered; [run] null leaves it off.
+class _Door extends StatefulWidget {
+  const _Door({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.run,
+    this.busy = '',
+    this.color,
+  });
+
+  final IconData icon;
+  final String label;
+  final String busy;
+  final Color? color;
+  final Future<void> Function(VoidCallback working)? run;
+
+  @override
+  State<_Door> createState() => _DoorState();
+}
+
+class _DoorState extends State<_Door> {
+  bool _off = false;
+  bool _working = false;
+
+  Future<void> _press() async {
+    if (_off) return;
+    setState(() => _off = true);
+    try {
+      await widget.run!(() {
+        if (mounted) setState(() => _working = true);
+      });
+    } finally {
+      if (mounted) {
+        setState(() {
+          _off = false;
+          _working = false;
+        });
+      }
     }
-    return null;
+  }
+
+  @override
+  Widget build(BuildContext context) => TextButton.icon(
+    icon: Icon(widget.icon, size: 16, color: widget.color),
+    label: Text(
+      _working && widget.busy.isNotEmpty ? widget.busy : widget.label,
+      style: widget.color == null ? null : TextStyle(color: widget.color),
+    ),
+    onPressed: _off || widget.run == null ? null : _press,
+  );
+}
+
+/// Asked before Edit: which part of the payment is wrong.
+class _WhichPart extends StatelessWidget {
+  const _WhichPart(this.number, this.parts, this.byNumber);
+
+  final String number;
+  final List<FinTxn> parts;
+  final Map<String, InvoiceDoc> byNumber;
+
+  @override
+  Widget build(BuildContext context) {
+    final vendor = parts.first.voucher == VoucherType.payment;
+    return AlertDialog(
+      key: const ValueKey('payment-edit-which'),
+      title: Wrap(
+        spacing: AppSpace.xs2,
+        children: [
+          Text(EntryWords.editPaymentButton, style: AppType.h2Page()),
+          _whole(number, AppType.h2Page()),
+        ],
+      ),
+      content: SizedBox(
+        width: dialogWidth(context, 460),
+        child: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                EntryWords.editWhich(
+                  vendor ? EntryKind.vendorPayment : EntryKind.combinedReceipt,
+                ),
+                style: AppType.bodySmall(color: cc.textSecondary),
+              ),
+              const SizedBox(height: AppSpace.smd),
+              for (final (i, t) in parts.indexed)
+                InkWell(
+                  key: ValueKey('payment-edit-part-$i'),
+                  onTap: () => Navigator.pop(context, t),
+                  child: Container(
+                    constraints: const BoxConstraints(minHeight: 48),
+                    decoration: BoxDecoration(
+                      border: Border(top: BorderSide(color: cc.line)),
+                    ),
+                    padding: const EdgeInsets.symmetric(vertical: AppSpace.sm),
+                    child: Row(
+                      children: [
+                        Icon(Icons.edit_outlined, size: 16, color: cc.ink600),
+                        const SizedBox(width: AppSpace.sm),
+                        Expanded(
+                          child: _whole(
+                            _nameOf(t, vendor: vendor),
+                            AppType.bodySmall(
+                              color: cc.textPrimary,
+                            ).copyWith(fontWeight: FontWeight.w700),
+                          ),
+                        ),
+                        const SizedBox(width: AppSpace.sm),
+                        Text(
+                          rs(t.amountPkr),
+                          softWrap: false,
+                          style: AppType.bodySmall(color: cc.textPrimary)
+                              .copyWith(
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+      ],
+    );
+  }
+
+  String _nameOf(FinTxn t, {required bool vendor}) {
+    final number = paidNumberOf(t, byNumber);
+    return number.isNotEmpty
+        ? number
+        : t.moneyOnAccount
+        ? 'On account'
+        : t.refNo;
   }
 }
 

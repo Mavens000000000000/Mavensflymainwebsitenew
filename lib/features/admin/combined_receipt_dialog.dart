@@ -24,6 +24,7 @@ import '../../core/design/console_palette.dart';
 import '../../core/design/typography.dart';
 import '../../core/utils/export/invoice_pdf.dart';
 import '../../core/utils/format.dart';
+import '../../data/dept_scope.dart' show viewScopeOf;
 import '../../data/finance_providers.dart';
 import '../../data/fx_api.dart' show fxAmountText, fxRateText;
 import '../../data/invoice_payment.dart';
@@ -96,7 +97,9 @@ List<num> shareOldestFirst(num amountPkr, List<num> dues) {
 /// receipt already.
 ///
 /// It carries the payment's number [group], or that of its part on account
-/// when another desk's payment of the same second holds the first.
+/// when another desk's payment of the same second holds the first. A line says
+/// the riyals or dollars its money came in, as the receipt of that part does.
+/// When every part was voided the paper says so.
 InvoiceDoc combinedReceiptDoc(String group, List<InvoiceDoc> parts) {
   if (parts.length == 1 && parts.single.onAccount) return parts.single;
   final first = parts.first;
@@ -116,16 +119,10 @@ InvoiceDoc combinedReceiptDoc(String group, List<InvoiceDoc> parts) {
     serviceCategory: first.serviceCategory,
     items: [
       for (final r in parts)
-        InvoiceItem(
-            title: r.onAccount
-                ? kOnAccountLine
-                : r.moneyOnAccount
-                    ? 'Payment on account'
-                    : 'Payment against ${r.relatedNumber ?? ''}',
-            unitPkr: r.paidPkr),
+        InvoiceItem(title: _lineOf(r), unitPkr: r.paidPkr),
     ],
     paidPkr: parts.fold(0, (a, r) => a + r.paidPkr),
-    status: 'paid',
+    status: parts.every((r) => r.status == 'cancelled') ? 'cancelled' : 'paid',
     notes: first.notes.replaceFirst('Combined receipt $group · ', ''),
     createdBy: first.createdBy,
     createdAt: first.createdAt,
@@ -136,54 +133,98 @@ InvoiceDoc combinedReceiptDoc(String group, List<InvoiceDoc> parts) {
   );
 }
 
-/// What is printed and sent for [receipt] from a list. The part of a payment
-/// that stays on the account has the payment's own number, the one on the
-/// paper that was given for all of it: that paper is made again, with a line
-/// for each invoice, so that one number has one paper. Every other receipt is
-/// its own paper.
+/// The line of one part on the paper of its payment, in the words its own
+/// receipt has: `Payment against MF-INV-…: SAR 500 at 76`.
+String _lineOf(InvoiceDoc r) {
+  final what = r.onAccount
+      ? kOnAccountLine
+      : r.moneyOnAccount
+          ? 'Payment on account'
+          : 'Payment against ${r.relatedNumber ?? ''}';
+  return r.isForeign && r.totalFx > 0
+      ? '$what: ${r.currency} ${r.totalFx} at ${r.fxRate}'
+      : what;
+}
+
+/// What is printed and sent for [receipt] from a list: the paper of the whole
+/// payment, whichever part of it was opened, as it was given when the payment
+/// was posted, with a line for each invoice and one for what stays on the
+/// account. One payment has one paper under one number. A receipt that was
+/// taken on one invoice alone is its own paper.
 ///
-/// [all] is what the list has, [voided] the numbers whose entry was voided.
+/// A payment that was voided is voided as a whole, and its paper says VOID for
+/// all of it. Where one part was voided by itself (before 23 Dec 2026) the
+/// paper of what still counts leaves it out, and its own paper says VOID.
+///
+/// [all] is what the list has, [voided] the numbers whose entry was voided, and
+/// [ledger] the entries, for who can read them ([otherPartsOf]).
 InvoiceDoc receiptPaper(InvoiceDoc receipt, Iterable<InvoiceDoc> all,
-    {Set<String> voided = const {}}) {
-  if (!receipt.onAccount || receipt.status == 'cancelled') return receipt;
-  final beside = otherPartsOf(receipt, all, voided: voided);
-  return beside.isEmpty
-      ? receipt
-      : combinedReceiptDoc(receipt.receiptGroup, [...beside, receipt]);
+    {Set<String> voided = const {}, Iterable<FinTxn> ledger = const []}) {
+  if (receipt.kind != 'receipt') return receipt;
+  final gone = receipt.status == 'cancelled' ||
+      voided.contains(receipt.number) ||
+      ledger.any((t) =>
+          t.voided &&
+          t.voucher == VoucherType.receipt &&
+          t.refNo == receipt.number);
+  InvoiceDoc stands(InvoiceDoc d) => gone && d.status != 'cancelled'
+      ? InvoiceDoc.fromMap(d.id, {...d.toMap(), 'status': 'cancelled'})
+      : d;
+  if (receipt.receiptGroup.isEmpty) return stands(receipt);
+  final parts = [
+    receipt,
+    ...otherPartsOf(receipt, all, voided: voided, ledger: ledger, gone: gone),
+  ]..sort(_asPosted);
+  return combinedReceiptDoc(
+      receipt.receiptGroup, [for (final d in parts) stands(d)]);
+}
+
+/// The parts of a payment in the order they were posted: over the invoices,
+/// oldest first, and what stays on the account last.
+int _asPosted(InvoiceDoc a, InvoiceDoc b) {
+  if (a.onAccount != b.onAccount) return a.onAccount ? 1 : -1;
+  final at = (a.createdAt ?? DateTime(2000))
+      .compareTo(b.createdAt ?? DateTime(2000));
+  return at != 0 ? at : a.number.compareTo(b.number);
 }
 
 /// The numbers of the receipts whose entry was voided. A login that cannot
 /// read the ledger does not know them.
 Set<String> voidedReceipts(WidgetRef ref) => {
-      if (canPostLedger(ref.read(staffSelfProvider).value))
-        for (final t in ref.read(finTxnsProvider).value ?? const <FinTxn>[])
-          if (t.voided && t.voucher == VoucherType.receipt) t.refNo,
+      for (final t in ledgerInHand(ref))
+        if (t.voided && t.voucher == VoucherType.receipt) t.refNo,
     };
+
+/// The entries of the ledger, as the screens have them; none for a login that
+/// cannot read it.
+List<FinTxn> ledgerInHand(WidgetRef ref) =>
+    canPostLedger(ref.read(staffSelfProvider).value)
+        ? ref.read(finTxnsProvider).value ?? const []
+        : const [];
+
+/// Whether this login reads the papers of every department. A selling desk has
+/// its own only: of a payment over several desks' invoices it sees its part,
+/// and what the whole came to is not for it to say.
+bool seesEveryPaper(WidgetRef ref) =>
+    viewScopeOf(ref.read(staffSelfProvider).value)?.all ?? false;
 
 /// The other parts of [receipt]'s payment, as the screens have them.
 List<InvoiceDoc> otherParts(WidgetRef ref, InvoiceDoc receipt) =>
-    receipt.receiptGroup.isEmpty
+    receipt.receiptGroup.isEmpty || !seesEveryPaper(ref)
         ? const []
         : otherPartsOf(
             receipt, ref.read(invoicesProvider).value ?? const [],
-            voided: voidedReceipts(ref));
+            voided: voidedReceipts(ref), ledger: ledgerInHand(ref));
 
-/// Said before the entry of the receipt [number] is voided, when it is one
-/// part of a payment: the rest stays in the books. Null for any other entry.
-String? voidPartNote(WidgetRef ref, String number) {
-  final receipt = (ref.read(invoicesProvider).value ?? const <InvoiceDoc>[])
-      .where((d) => d.kind == 'receipt' && d.number == number)
-      .firstOrNull;
-  return receipt == null ? null : removedPartNote(ref, receipt, 'void');
-}
-
-/// The same before a receipt is deleted; [how] is `delete` or `void`.
-String? removedPartNote(WidgetRef ref, InvoiceDoc receipt, String how) {
+/// Said before the receipt [receipt] is deleted, when it is one part of a
+/// payment: the rest stays in the books. Null for any other receipt. (A void
+/// takes the whole payment.)
+String? removedPartNote(WidgetRef ref, InvoiceDoc receipt) {
   final others = otherParts(ref, receipt);
   return others.isEmpty
       ? null
       : partOfPaymentText(receipt, others,
-          then: ' and stays there. If the whole payment did not come, $how '
+          then: ' and stays there. If the whole payment did not come, delete '
               '${others.length == 1 ? 'that receipt' : 'those receipts'} too');
 }
 
