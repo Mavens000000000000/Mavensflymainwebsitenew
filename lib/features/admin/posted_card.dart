@@ -750,10 +750,16 @@ class PostedCard extends StatelessWidget {
     this.anotherLabel = 'Add another',
     this.onAnother,
     this.onClose,
+    this.window = false,
   });
 
   final PostedView view;
   final PostedKeys keys;
+
+  /// A window of its own rather than a card on a page. The window is built
+  /// here, with the card and not around it: when the card cannot be drawn,
+  /// what says so (BrokenPart) is a window too, with a Close.
+  final bool window;
 
   /// `2 of 5 this sitting`; '' while there is only one.
   final String place;
@@ -1103,7 +1109,7 @@ class PostedCard extends StatelessWidget {
       ],
     );
     final line = Divider(height: 1, color: cc.line);
-    return Container(
+    final card = Container(
       key: keys.card,
       constraints: const BoxConstraints(maxWidth: 560),
       clipBehavior: Clip.antiAlias,
@@ -1126,6 +1132,17 @@ class PostedCard extends StatelessWidget {
               ],
             ),
     );
+    return !window
+        ? card
+        : Dialog(
+            insetPadding: const EdgeInsets.symmetric(
+              horizontal: 10,
+              vertical: 12,
+            ),
+            backgroundColor: Colors.transparent,
+            elevation: 0,
+            child: card,
+          );
   }
 }
 
@@ -1138,11 +1155,15 @@ class PostedSittingCard extends ConsumerStatefulWidget {
     required this.onAnother,
     this.keys = kPostedKeys,
     this.onClose,
+    this.window = false,
   });
 
   /// The entry it opens on.
   final String number;
   final PostedKeys keys;
+
+  /// See [PostedCard.window].
+  final bool window;
 
   /// Closes what the card stands in; null when it stands on a page.
   final VoidCallback? onClose;
@@ -1354,6 +1375,7 @@ class _SittingState extends ConsumerState<PostedSittingCard> {
     return PostedCard(
       view: v,
       keys: widget.keys,
+      window: widget.window,
       place: mine.length < 2
           ? ''
           : '${journal ? 'voucher ' : ''}${at + 1} of ${mine.length} '
@@ -1477,18 +1499,11 @@ class _PostedWindow extends StatelessWidget {
       },
       child: Focus(
         autofocus: true,
-        child: Dialog(
-          insetPadding: const EdgeInsets.symmetric(
-            horizontal: 10,
-            vertical: 12,
-          ),
-          backgroundColor: Colors.transparent,
-          elevation: 0,
-          child: PostedSittingCard(
-            number: number,
-            onClose: () => Navigator.pop(context),
-            onAnother: postAnother,
-          ),
+        child: PostedSittingCard(
+          number: number,
+          window: true,
+          onClose: () => Navigator.pop(context),
+          onAnother: postAnother,
         ),
       ),
     ),
