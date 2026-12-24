@@ -17,6 +17,8 @@ import 'package:mavensfly/data/safeguards_api.dart';
 import 'package:mavensfly/data/service_posting.dart';
 import 'package:mavensfly/features/admin/portal/department_portal.dart';
 import 'package:mavensfly/features/admin/safeguards.dart';
+import 'package:mavensfly/features/admin/widgets/console_components.dart'
+    show StatusChip;
 import 'package:mavensfly/features/admin/widgets/search_picker.dart';
 
 import 'support/console_as.dart';
@@ -107,6 +109,23 @@ PostingRow _sheetRow({String agentId = ''}) => PostingRow.fromJson({
   'agentName': agentId.isEmpty ? '' : 'Al Noor Travels',
   'errors': const <Object>[],
 });
+
+/// The same sheet with the counters of its one row that is not posted.
+class _CountedSheets extends SheetServer {
+  _CountedSheets({super.rows});
+  @override
+  Future<PostingSummary> summary() async => const PostingSummary(
+    all: PostingCount(
+      total: 2,
+      posted: 1,
+      unposted: 1,
+      noAgent: 1,
+      noVendor: 1,
+    ),
+    services: {},
+    labels: {},
+  );
+}
 
 void main() {
   late MemStore store;
@@ -797,6 +816,64 @@ void main() {
             find.descendant(
               of: k('returned-dialog'),
               matching: find.textContaining(window),
+            ),
+            findsOneWidget,
+          );
+        });
+      });
+    }
+
+    // Whether a posted sheet is paid, and which rows have no vendor yet, is
+    // followed by Accounts, with the posting. How a row is paid stands on the
+    // row, for everybody.
+    for (final (who, me, door, stands) in [
+      ('the Manager', managerLogin, Workspace.admin, false),
+      ('Accounts', accountsLogin, Workspace.finance, true),
+    ]) {
+      testWidgets('Payment pending, Fully paid, Vendor not entered: $who', (
+        t,
+      ) async {
+        final posted = PostingRow.fromJson({
+          'id': 'r8',
+          'service': 'visa',
+          'fields': {'name': 'Bilal Aslam', 'salePkr': 45000},
+          'state': 'imported',
+          'agentId': 'AG7',
+          'agentName': 'Al Noor Travels',
+          'status': {
+            'posting': 'Posted to Agent Account',
+            'payment': 'Payment Pending',
+          },
+          'errors': const <Object>[],
+          'posting': {'ref': 'P-1', 'invoice': 'MF-INV-20261222-0001'},
+        });
+        final server = _CountedSheets(rows: [posted, _sheetRow()]);
+        await console(t, me, door: door, sheets: server, (_) async {
+          await openSection(t, stands ? 'Posting Center' : sheet);
+          if (stands) {
+            await t.tap(k('posting-tab-bulk'));
+            await settle(t);
+          }
+          for (final gone in [
+            k('posting-view-pending'), k('posting-view-paid'), //
+            find.text('Vendor not entered  1'),
+          ]) {
+            expect(gone, stands ? findsOneWidget : findsNothing);
+          }
+          for (final stays in [
+            k('posting-view-unposted'), k('posting-view-allocated'), //
+            k('posting-view-posted'), find.text('Agent missing  1'),
+          ]) {
+            expect(stays, findsOneWidget);
+          }
+          await t.tap(k('posting-view-posted'));
+          await settle(t);
+          expect(
+            find.descendant(
+              of: k('posting-row-r8'),
+              matching: find.byWidgetPredicate(
+                (w) => w is StatusChip && w.text == 'Payment Pending',
+              ),
             ),
             findsOneWidget,
           );

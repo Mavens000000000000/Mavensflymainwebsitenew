@@ -44,6 +44,15 @@ const _views = <String, String>{
   'failed': 'Failed or rejected',
 };
 
+/// The views of [b]. Whether a posted sheet is paid is followed by Accounts,
+/// together with the posting (owner, 23 December 2026); the row itself says
+/// it to everybody.
+Map<String, String> _viewsOf(PostingBoard b) => {
+      for (final v in _views.entries)
+        if (b.canPost || !const {'pending', 'paid'}.contains(v.key))
+          v.key: v.value,
+    };
+
 class _Step {
   const _Step(this.view, this.name, this.title, this.help);
   final String view, name, title, help;
@@ -1334,6 +1343,7 @@ class _State extends ConsumerState<ServicePostingScreen>
         if (_summary != null) ...[
           UnpostedCounters(
               compact: true,
+              vendors: b.canPost,
               summary: _summary!,
               selected: _service,
               onOpen: (s) {
@@ -1440,7 +1450,7 @@ class _State extends ConsumerState<ServicePostingScreen>
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             Text('MORE VIEWS', style: AppType.eyebrow(color: cc.textTertiary)),
-            for (final v in _views.entries)
+            for (final v in _viewsOf(b).entries)
               if (!_steps.any((st) => st.view == v.key))
                 FilterChip(
                   key: ValueKey('posting-view-${v.key}'),
