@@ -229,8 +229,12 @@ function renderShareHtml(m) {
       "</div>").join("")).join("");
   // Every figure in a bar of its own, all of one size, each said once;
   // the rate they were turned at once under them. On a phone the label
-  // breaks before "(5 travellers)", never inside it.
-  const bar = ([label, amount]) => '<div class="bar"><span>' +
+  // breaks before "(5 travellers)", never inside it. Where the figure
+  // finds no room beside its label it stands under it, whole: a phone
+  // may be narrow, or its owner reads with large letters. A long label
+  // ("infants not counted") takes the width for itself at once.
+  const bar = ([label, amount]) => '<div class="bar">' +
+    (label.length > 32 ? '<span class="long">' : "<span>") +
     esc(label).replace(/\((\d+) /, "($1&nbsp;") +
     `</span><strong>${esc(amount)}</strong></div>`;
   const total = "<h2>Summary</h2>" + (!m.summary
@@ -263,11 +267,14 @@ function renderShareHtml(m) {
     "space-between;gap:1rem;padding:.35rem 0;border-bottom:1px solid #eef1f5}" +
     ".row span{color:#5d6570}.line{padding:.5rem 0;border-bottom:1px " +
     "solid #eef1f5}.muted{color:#5d6570;font-size:.9rem;margin-top:.15rem}" +
-    ".bar{display:flex;justify-content:space-between;align-items:center;" +
-    "gap:1rem;background:#102748;color:#fff;border-radius:6px;" +
-    "padding:.7rem .9rem;margin-top:.3rem;font-weight:700;" +
+    ".bar{display:flex;flex-wrap:wrap;align-items:center;" +
+    "gap:.15rem .6rem;background:#102748;color:#fff;border-radius:6px;" +
+    "padding:.7rem .75rem;margin-top:.3rem;font-weight:700;" +
     "font-size:1.05rem;line-height:1.3;-webkit-print-color-adjust:exact;" +
-    "print-color-adjust:exact}.bar strong{font:inherit;white-space:nowrap;" +
+    "print-color-adjust:exact}" +
+    ".bar span{flex:1 1 8.5rem;max-width:max-content}" +
+    ".bar .long{flex-basis:min(100%,20rem)}" +
+    ".bar strong{flex:none;max-width:100%;margin-left:auto;font:inherit;" +
     "text-align:right;font-variant-numeric:tabular-nums}" +
     ".rate{margin:.5rem 0 .25rem}" +
     ".banner{background:#eef4fb;border:1px solid #bcd2e8;border-radius:8px;" +

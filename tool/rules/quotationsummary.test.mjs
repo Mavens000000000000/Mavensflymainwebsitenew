@@ -38,7 +38,7 @@ const { cases } = JSON.parse(readFileSync(
 check('the table is there', cases.length >= 34, String(cases.length));
 
 /** The bars of a page: [label, figure] each, in the order they stand. */
-const barsOf = (html) => [...html.matchAll(/<div class="bar"><span>(.*?)<\/span><strong>(.*?)<\/strong><\/div>/g)]
+const barsOf = (html) => [...html.matchAll(/<div class="bar"><span(?: class="long")?>(.*?)<\/span><strong>(.*?)<\/strong><\/div>/g)]
   .map((m) => [m[1].replaceAll('&nbsp;', ' '), m[2]]);
 
 for (const c of cases) {
@@ -79,6 +79,31 @@ check('a quotation without a total says so, with no bar of nought',
     const h = renderShareHtml(buildShareModel({ number: 'Q', quotation: { pricing: {}, lines: {} } }, 'Q'));
     return h.includes('To be confirmed') && !h.includes('PKR 0');
   })());
+// How the bars look, read from the page's own style: what the owner asked for
+// (his blue, white and bold, every figure of one size), and that no digit is
+// ever lost. On a phone held narrow or enlarged the figure used to run out of
+// its bar, white on white; now it takes a line of its own under its name.
+const css = (/<style>(.*?)<\/style>/s.exec(html) || ['', ''])[1].replace(/@media[^{]*\{(?:[^{}]*\{[^{}]*\})*\}/g, '');
+/** Everything the page says of `selector`, the last word winning. */
+const styleOf = (selector) => Object.fromEntries([...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+  .filter(([, who]) => who.split(',').some((w) => w.trim() === selector))
+  .flatMap(([, , said]) => said.split(';').filter(Boolean).map((d) => {
+    const at = d.indexOf(':');
+    return [d.slice(0, at).trim(), d.slice(at + 1).trim()];
+  })));
+const look = styleOf('.bar'), name = styleOf('.bar span'), figure = styleOf('.bar strong');
+check('a bar is the blue of the logo, its letters white and bold',
+  look.background === '#102748' && look.color === '#fff' && Number(look['font-weight']) >= 700, JSON.stringify(look));
+check('the name and the figure are one letter and one size, and not a small one',
+  figure.font === 'inherit' && parseFloat(look['font-size']) >= 1 && !('font-size' in name) && !('font' in name) &&
+  !('font-size' in figure) && !('color' in name) && !('color' in figure) && !/class="bar"[^>]* style=/.test(html),
+  JSON.stringify([look, name, figure]));
+check('a figure too wide for the place beside its name goes under it, whole',
+  look.display === 'flex' && look['flex-wrap'] === 'wrap' && figure.flex === 'none' && figure['max-width'] === '100%',
+  JSON.stringify([look, figure]));
+check('the figures end at one edge, beside the name and under it', figure['margin-left'] === 'auto', JSON.stringify(figure));
+check('the name gives way, and is not pushed out of the bar', /^1 1 /.test(name.flex || '') && !('white-space' in name) &&
+  !('min-width' in name && name['min-width'] !== '0'), JSON.stringify(name));
 const flat = JSON.stringify(buildShareModel(paid, paid.number));
 check('no line rate, no contact and no saved pricing travels to the page',
   !flat.includes('rateSar') && !flat.includes('"roe"') && !flat.includes('discount'), flat);
