@@ -14,6 +14,7 @@ import 'package:mavensfly/data/lead_ownership.dart';
 import 'package:mavensfly/data/models/cms_models.dart';
 import 'package:mavensfly/features/admin/admin_leads.dart';
 import 'package:mavensfly/features/admin/admin_providers.dart';
+import 'package:mavensfly/features/admin/lead_ownership_widgets.dart';
 
 import 'support/console_look.dart';
 
@@ -158,6 +159,35 @@ Future<void> _assignStaff(WidgetTester t) async {
 }
 
 void main() {
+  test('why a lead cannot go to somebody, in the words of the window', () {
+    final inquiry = _lead();
+    final booking = Lead(
+      id: 'B1',
+      kind: LeadKind.booking,
+      name: 'Nadia Rehman',
+      phone: '0300 1112224',
+      summary: 'Economy Umrah',
+      dept: 'umrah',
+      status: LeadStatus.byId('new'),
+      createdAt: inquiry.createdAt,
+      raw: const {},
+    );
+    const transport = StaffMember(
+      email: 'tooba@example.test',
+      name: 'Tooba Anwar',
+      department: Department.transport,
+    );
+    expect(cannotHandle(_sana, [inquiry, booking]), isNull);
+    expect(cannotHandle(_ceo, [inquiry, booking]), isNull);
+    expect(cannotHandle(_nida, [inquiry]), 'Cannot handle leads');
+    // Transport may work an inquiry, not a booking of the website.
+    expect(cannotHandle(transport, [inquiry]), isNull);
+    expect(
+      cannotHandle(transport, [inquiry, booking]),
+      'Cannot handle website bookings',
+    );
+  });
+
   testWidgets('Assign staff, the first press after the leads opened, offers '
       'the people, and gives the lead', (t) async {
     await _show(
@@ -176,7 +206,7 @@ void main() {
     expect(find.text('1 lead assigned to Sana Malik.'), findsOneWidget);
   });
 
-  testWidgets('somebody who cannot open leads is shown, says so, and cannot be '
+  testWidgets('somebody who cannot work leads is shown, says so, and cannot be '
       'chosen', (t) async {
     await _show(
       t,
@@ -186,7 +216,7 @@ void main() {
     await _assignStaff(t);
     final nida = find.textContaining('Nida Akram');
     expect(nida, findsOneWidget);
-    expect(find.text('Cannot open leads'), findsOneWidget);
+    expect(find.text('Cannot handle leads'), findsOneWidget);
     await t.tap(nida, warnIfMissed: false);
     await _wait(t);
     expect(_repo.given, isEmpty);
