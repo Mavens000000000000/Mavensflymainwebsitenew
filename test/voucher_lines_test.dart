@@ -518,6 +518,22 @@ void main() {
       expect(_pages(p), lessThan(12), reason: 'and no page for nothing');
     });
 
+    // The band of the samples stood on every voucher with a number, too: a
+    // traveller showed the hotel a paper that said it was not real.
+    test('${look.name}: a voucher with its number says nowhere that it is a '
+        'sample or not issued', () async {
+      final l = DocStrings(look.language);
+      for (final n in [1, 40]) {
+        final doc = _voucher(look, transport: _rides(look, n));
+        final p = await readPaper(buildVoucherDocument(doc));
+        for (var page = 0; page < _pages(p); page++) {
+          final said = [for (final w in _onPage(p, page)) w.text].join(' ');
+          expect(said, isNot(contains(l.sampleWatermark)));
+          expect(said, isNot(contains(l.previewBandText)));
+        }
+      }
+    });
+
     test('${look.name}: a preview says that it is one on every page', () async {
       final doc = _voucher(look, number: '', transport: _rides(look, 40));
       final p = await readPaper(buildVoucherDocument(doc));

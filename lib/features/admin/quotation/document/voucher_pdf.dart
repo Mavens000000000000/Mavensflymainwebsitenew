@@ -36,13 +36,11 @@ pw.Document buildVoucherDocument(VoucherDocument doc) {
 Future<Uint8List> buildVoucherPdf(VoucherDocument doc) =>
     buildVoucherDocument(doc).save();
 
-/// The band a voucher page carries. A not-yet-issued voucher (the
-/// builder's numberless preview) says PREVIEW — NOT ISSUED; a
-/// numbered voucher rendered locally (test samples) keeps the
-/// SAMPLE band. Issued vouchers are rendered by the server and
-/// never reach this code (Console UX Phase 1, item 17).
+/// The band over the pages. The builder's numberless preview says PREVIEW —
+/// NOT ISSUED (Console UX Phase 1, item 17), a sample says that it is one. A
+/// voucher with its number carries none: it is the real paper.
 pw.Widget _voucherBand(VoucherDocument doc, DocStrings l) =>
-    doc.isPreview ? previewBanner(l) : sampleBanner(l);
+    doc.isPreview ? previewBanner(l) : sampleBanner(l, show: doc.isSample);
 
 // ---------------------------------------------------------------------------
 // The pages of both shells.
