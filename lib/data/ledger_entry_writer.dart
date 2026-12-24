@@ -36,6 +36,7 @@ import 'invoice_allocation.dart'
         amountLockText,
         openAllocationsOf,
         voidLockText;
+import 'invoice_money_move.dart' show invoiceChangesAccount;
 import 'invoice_payment.dart' show refundedReceiptText;
 import 'ledger_entry.dart';
 import 'models/cms_models.dart' show ActivityEntry, InvoiceDoc;
@@ -218,11 +219,15 @@ class EntryDocs {
     required this.entry,
     this.shares = const {},
     this.failed = false,
+    this.paperHidden = false,
   });
 
   final LedgerEntry entry;
   final Map<String, ShareDocs> shares;
   final bool failed;
+
+  /// The entry is money on account, and this login may not read its receipt.
+  final bool paperHidden;
 }
 
 /// R-2 step two for a whole entry, before planning (C-2 step 2, G3): the
@@ -237,6 +242,7 @@ Future<EntryDocs> resolveEntryDocs(
   EntryInvoiceReader reader,
 ) async {
   var entry = e;
+  var paperHidden = false;
   try {
     final claim = e.invoiceClaim;
     if (claim != null && !e.invoiceResolved) {
@@ -253,9 +259,14 @@ Future<EntryDocs> resolveEntryDocs(
         doubled: look.doubled,
       );
     } else if (unreadReceiptOf(e) case final number when number.isNotEmpty) {
-      final doc = claim == null
-          ? await _paperOnAccount(number, reader)
-          : await reader.byId(number);
+      final InvoiceDoc? doc;
+      if (claim == null) {
+        final paper = await _paperOnAccount(number, reader);
+        doc = paper.doc;
+        paperHidden = paper.hidden;
+      } else {
+        doc = await reader.byId(number);
+      }
       if (doc != null) {
         entry = withInvoice(
           e,
@@ -284,25 +295,24 @@ Future<EntryDocs> resolveEntryDocs(
         );
       }
     }
-    return EntryDocs(entry: entry, shares: shares);
+    return EntryDocs(entry: entry, shares: shares, paperHidden: paperHidden);
   } catch (_) {
     return EntryDocs(entry: e, failed: true);
   }
 }
 
 /// The receipt of money on account; null when there is none under [number],
-/// or when this login may not read papers. Its entry is on no invoice, so
-/// nothing is decided on what the paper says: the entry is then voided
-/// alone, and the books are right.
-Future<InvoiceDoc?> _paperOnAccount(
+/// and hidden when this login may not read papers: whether there is one is not
+/// known then.
+Future<({InvoiceDoc? doc, bool hidden})> _paperOnAccount(
   String number,
   EntryInvoiceReader reader,
 ) async {
   try {
     final doc = await reader.byId(number);
-    return doc?.kind == 'receipt' ? doc : null;
+    return (doc: doc?.kind == 'receipt' ? doc : null, hidden: false);
   } on FirebaseException catch (e) {
-    if (e.code == 'permission-denied') return null;
+    if (e.code == 'permission-denied') return (doc: null, hidden: true);
     rethrow;
   }
 }
@@ -497,8 +507,10 @@ class FirestoreLedgerEntryWriter implements LedgerEntryWriter {
             throw StateError(EntryWords.changedWhileOpen(c.invoiceNumber));
           }
           final live = InvoiceDoc.fromMap(inv.id, inv.data()!);
+          final planned = c.invoice;
           if (money2(live.paidPkr) != money2(c.paidBefore) ||
-              live.status != c.statusBefore) {
+              live.status != c.statusBefore ||
+              planned != null && invoiceChangesAccount(planned, live)) {
             throw StateError(EntryWords.changedWhileOpen(c.invoiceNumber));
           }
         }
