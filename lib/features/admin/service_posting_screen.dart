@@ -1248,6 +1248,12 @@ class _State extends ConsumerState<ServicePostingScreen>
             r.reversals.any((x) => x.reason.contains('back to Unposted')))
         .toList();
     final returned = returnedRows.length;
+    // What the one who reads it does with them.
+    final returnedNext = b.canPost
+        ? ' — ready to post to the right account.'
+        : returned == 1
+            ? '. Choose its account again; Accounts posts it.'
+            : '. Choose their accounts again; Accounts posts them.';
     final serviceLabel = kPostingServices[_service] ?? _service;
     // Posted visas with no travelling dates: tracking cannot count
     // them, so they are named here at once, not left to be found.
@@ -1292,7 +1298,8 @@ class _State extends ConsumerState<ServicePostingScreen>
                       '$returned $serviceLabel '
                           'row${returned == 1 ? '' : 's'} taken off '
                           'an invoice or agent account came back Unposted '
-                          'by itself — ready to post to the right account.',
+                          'by ${returned == 1 ? 'itself' : 'themselves'}'
+                          '$returnedNext',
                     if (_stuckCount > 0)
                       '$_stuckCount old $serviceLabel '
                           'row${_stuckCount == 1 ? '' : 's'} '
@@ -1467,7 +1474,9 @@ class _State extends ConsumerState<ServicePostingScreen>
                       const SizedBox(height: 2),
                       Text(
                           switch (step?.view) {
-                            null => 'Tick rows, then allocate or post them.',
+                            null => b.canPost
+                                ? 'Tick rows, then allocate or post them.'
+                                : 'Tick rows, then allocate them.',
                             'posted' when !b.canPost =>
                               'Posted rows with their invoice and payment '
                                   'status. Click a row to view it whole.',
@@ -3466,8 +3475,10 @@ class _ReturnedDialogState extends State<_ReturnedDialog> {
                               'Taken off an invoice or agent account, '
                               'so they came back by themselves. The '
                               'selling amount is kept; click a row, '
-                              'choose the right account and save — it '
-                              'posts into that account at once.',
+                              'choose the right account and save'
+                              '${_board.canPost ? ' — it posts into that '
+                                  'account at once.' : '. Accounts posts '
+                                  'it.'}',
                               style: AppType.bodySmall(
                                   color: cc.textSecondary)),
                         ]),

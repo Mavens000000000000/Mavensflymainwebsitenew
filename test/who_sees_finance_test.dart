@@ -707,6 +707,103 @@ void main() {
       });
     });
 
+    /// A visa taken off its invoice: it came back by itself.
+    PostingRow cameBack(String id, String name) => PostingRow.fromJson({
+      'id': id,
+      'service': 'visa',
+      'fields': {'name': name, 'salePkr': 45000},
+      'state': 'imported',
+      'block': 'Agent not selected',
+      'errors': const <Object>[],
+      'reversals': [
+        {
+          'invoice': 'MF-INV-20261220-0004',
+          'agentName': 'Madina Travel',
+          'rows': 1,
+          'totalPkr': 45000,
+          'by': 'nida@example.test',
+          'at': '2026-12-22T09:00:00.000Z',
+          'reason':
+              'Taken off invoice MF-INV-20261220-0004: back to '
+              'Unposted',
+        },
+      ],
+    });
+
+    // Three sentences told the Manager that he posts: above the rows, in the
+    // notice on rows that came back, and in its window, where "save" was to
+    // post into the account at once. He chooses the account; Accounts posts.
+    for (final (who, me, door, rows, words) in [
+      (
+        'the Manager, one row',
+        managerLogin,
+        Workspace.admin,
+        [cameBack('r1', 'Bilal Aslam')],
+        (
+          'Tick rows, then allocate them.',
+          'came back Unposted by itself. Choose its account again; Accounts '
+              'posts it.',
+          'choose the right account and save. Accounts posts it.',
+        ),
+      ),
+      (
+        'the Manager, two rows',
+        managerLogin,
+        Workspace.admin,
+        [cameBack('r1', 'Bilal Aslam'), cameBack('r2', 'Hina Aslam')],
+        (
+          'Tick rows, then allocate them.',
+          'came back Unposted by themselves. Choose their accounts again; '
+              'Accounts posts them.',
+          'choose the right account and save. Accounts posts it.',
+        ),
+      ),
+      (
+        'Accounts',
+        accountsLogin,
+        Workspace.finance,
+        [cameBack('r1', 'Bilal Aslam')],
+        (
+          'Tick rows, then allocate or post them.',
+          'came back Unposted by itself — ready to post to the right '
+              'account.',
+          'choose the right account and save — it posts into that account '
+              'at once.',
+        ),
+      ),
+    ]) {
+      testWidgets('what the page says a save does: $who', (t) async {
+        await console(t, me, door: door, sheets: SheetServer(rows: rows), (
+          _,
+        ) async {
+          final posts = me == accountsLogin;
+          await openSection(t, posts ? 'Posting Center' : sheet);
+          if (posts) {
+            await t.tap(k('posting-tab-bulk'));
+            await settle(t);
+          }
+          final (step, notice, window) = words;
+          expect(find.text(step), findsOneWidget);
+          expect(
+            find.descendant(
+              of: k('posting-sync-alert'),
+              matching: find.textContaining(notice),
+            ),
+            findsOneWidget,
+          );
+          await t.tap(k('posting-sync-alert-view'));
+          await settle(t);
+          expect(
+            find.descendant(
+              of: k('returned-dialog'),
+              matching: find.textContaining(window),
+            ),
+            findsOneWidget,
+          );
+        });
+      });
+    }
+
     testWidgets('Accounts posts from the Posting Center as before', (t) async {
       final server = SheetServer(rows: [_sheetRow(agentId: 'AG7')]);
       await console(t, accountsLogin, door: Workspace.finance, sheets: server, (
