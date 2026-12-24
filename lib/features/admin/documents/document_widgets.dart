@@ -252,10 +252,12 @@ Future<String> uploadDocumentsFor(BuildContext context, DocumentVaultApi api,
   ].join(' ');
 }
 
-/// Opens a record's documents.
+/// Opens a record's documents, and those of [also] with them
+/// ([DocumentsPanel.also]).
 Future<void> showDocumentsFor(BuildContext context,
         {required DocLink link,
         required String category,
+        List<DocLink> also = const [],
         String title = 'Documents',
         String bookingId = '',
         String partyId = '',
@@ -269,6 +271,7 @@ Future<void> showDocumentsFor(BuildContext context,
                     const BoxConstraints(maxWidth: 720, maxHeight: 640),
                 child: DocumentsPanel(
                     link: link,
+                    also: also,
                     category: category,
                     title: title,
                     bookingId: bookingId,
@@ -327,11 +330,15 @@ class DocumentsIconButton extends StatelessWidget {
       {super.key,
       required this.link,
       required this.category,
+      this.also = const [],
       this.title = 'Documents',
       this.partyId = '',
       this.partyName = '',
       this.bookingId = ''});
   final DocLink link;
+
+  /// See [DocumentsPanel.also].
+  final List<DocLink> also;
   final String category, title, partyId, partyName, bookingId;
 
   @override
@@ -342,6 +349,7 @@ class DocumentsIconButton extends StatelessWidget {
         icon: const Icon(Icons.attach_file),
         onPressed: () => showDocumentsFor(context,
             link: link,
+            also: also,
             category: category,
             title: title,
             partyId: partyId,
@@ -368,12 +376,18 @@ class DocumentsPanel extends ConsumerStatefulWidget {
       {super.key,
       required this.link,
       required this.category,
+      this.also = const [],
       this.title = 'Documents',
       this.bookingId = '',
       this.partyId = '',
       this.partyName = '',
       this.canAdd = true});
   final DocLink link;
+
+  /// The other records whose files stand here too: a payment over several
+  /// invoices has a receipt for each part, and its one bank slip hangs on one
+  /// of them. A new file goes on [link].
+  final List<DocLink> also;
   final String category, title, bookingId, partyId, partyName;
   final bool canAdd;
 
@@ -401,12 +415,19 @@ class _DocumentsPanelState extends ConsumerState<DocumentsPanel> {
 
   Future<void> _load() async {
     try {
-      final r = await _api.forLink(widget.link);
+      final found = await Future.wait([
+        for (final l in [widget.link, ...widget.also]) _api.forLink(l),
+      ]);
       if (!mounted) return;
+      final docs = [for (final r in found) ...r.docs];
+      // Each record's own come newest first.
+      if (found.length > 1) {
+        docs.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+      }
       setState(() {
-        _docs = r.docs;
-        _summary = r.summary;
-        _hidden = r.hidden;
+        _docs = docs;
+        _summary = DocSummary.together([for (final r in found) r.summary]);
+        _hidden = found.fold(0, (n, r) => n + r.hidden);
         _error = '';
       });
     } catch (e) {
@@ -433,18 +454,23 @@ class _DocumentsPanelState extends ConsumerState<DocumentsPanel> {
   }
 
   Future<void> _add({VaultDoc? replacing}) async {
+    // A new version stays on the record the old one hangs on: the server
+    // takes it nowhere else.
+    final link = replacing == null || replacing.linkId == widget.link.id
+        ? widget.link
+        : DocLink(replacing.linkType, replacing.linkId, replacing.linkLabel);
     final picked = await pickDocuments(multiple: replacing == null);
     for (final f in picked) {
       await _send(
           f,
           (on) => _api.upload(f,
               category: widget.category,
-              link: widget.link,
+              link: link,
               bookingId: widget.bookingId,
               partyId: widget.partyId,
               partyName: widget.partyName,
-              paymentId: ['payment', 'receipt'].contains(widget.link.type)
-                  ? widget.link.id
+              paymentId: ['payment', 'receipt'].contains(link.type)
+                  ? link.id
                   : '',
               replaces: replacing?.id ?? '',
               onProgress: on));
@@ -595,6 +621,8 @@ class _DocumentsPanelState extends ConsumerState<DocumentsPanel> {
               separatorBuilder: (_, _) => Divider(height: 1, color: cc.line),
               itemBuilder: (_, i) => DocumentRow(
                 doc: shown[i],
+                // Among the files of several records each says its own.
+                showLink: widget.also.isNotEmpty,
                 onRetry: () => _retry(shown[i]),
                 onReplace: () => _add(replacing: shown[i]),
                 onVerify: () => _act(

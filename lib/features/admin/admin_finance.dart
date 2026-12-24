@@ -1653,6 +1653,16 @@ class _VoucherTile extends ConsumerWidget {
         ? null
         : PaymentTags(tags,
             most: 3, onOpen: (number) => openPaidNumber(context, ref, number));
+    // The files hang on the receipts, one for each part of a payment; the
+    // payment's own number is that of its part on account, when it has one. A
+    // new file goes on the first receipt, where the payment's window and
+    // Invoices & Receipts have it. (The parts of a payment to a vendor share
+    // one number.)
+    final papers = {
+      if (row.isShared && txn.voucher == VoucherType.receipt)
+        for (final t in row.txns) t.refNo,
+      row.number,
+    }.toList();
     final actions = <Widget>[
           // Owner, 21 Dec: every voucher opens — the (i) button and a
           // click anywhere on the row/card open the full entry popup
@@ -1738,6 +1748,10 @@ class _VoucherTile extends ConsumerWidget {
                       accountName: (id) => names[id] ?? id);
                 }),
           DocumentsIconButton(
+              also: [
+                for (final n in papers.skip(1))
+                  DocLink('receipt', n, '$n · $partyName'),
+              ],
               link: DocLink(
                   switch (txn.voucher) {
                     // A refund and a credit / debit note are filed as such.
@@ -1750,8 +1764,8 @@ class _VoucherTile extends ConsumerWidget {
                     VoucherType.payment => 'payment',
                     _ => 'journal',
                   },
-                  row.number,
-                  '${row.number} · $partyName'),
+                  papers.first,
+                  '${papers.first} · $partyName'),
               category: switch (txn.voucher) {
                 VoucherType.receipt => 'receipt',
                 VoucherType.bill => 'supplierInvoice',
