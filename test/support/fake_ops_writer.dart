@@ -14,6 +14,7 @@
 import 'dart:async';
 
 import 'package:mavensfly/data/models/booking_crm.dart';
+import 'package:mavensfly/features/admin/booking_repo.dart' show rederiveBooking;
 import 'package:mavensfly/features/admin/ops/ops_model.dart';
 import 'package:mavensfly/features/admin/ops/ops_plan.dart';
 import 'package:mavensfly/features/admin/ops/ops_writer.dart';
@@ -117,6 +118,18 @@ class FakeOpsWriter implements OpsWriter {
         drivers = next;
     }
     _driverChanges.add(drivers);
+  }
+
+  /// Puts [line] in the place of the line with its id, as a save of the
+  /// booking form does: the roll-ups follow, the board state stays.
+  void replaceLine(String number, BookingComponent line) {
+    final b = current.firstWhere((b) => b.number == number);
+    _docs[number] = rawOf(rederiveBooking(
+        b.copyWith(components: [
+          for (final c in b.components) c.id == line.id ? line : c,
+        ]),
+        now: _clock()));
+    _bookingChanges.add(current);
   }
 
   /// The document a booking is stored as: `toMap()` plus the two maps it

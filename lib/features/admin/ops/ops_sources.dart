@@ -30,6 +30,7 @@ import 'ops_model.dart';
 import 'ops_time.dart';
 import 'stay_list_logic.dart' show StayQuery;
 import 'stay_logic.dart' show StayTab;
+import 'trip_logic.dart' show asksItsInvoice;
 
 /// The range listener's cap (L7). When it is reached the board says so
 /// and names the date from which bookings may be missing (5.8).
@@ -235,6 +236,12 @@ class OpsBookings {
   final bool rangeLoading;
 }
 
+/// The cancelled invoices the trips of [bookings] must know of.
+Set<String> cancelledFor(WidgetRef ref, Iterable<ConfirmedBooking> bookings) =>
+    bookings.any(asksItsInvoice)
+        ? ref.watch(cancelledInvoicesProvider)
+        : const {};
+
 /// The bookings of one board for one range key (3.10).
 final opsBookingsProvider = Provider.autoDispose
     .family<AsyncValue<OpsBookings>, (String, Department)>((ref, arg) {
@@ -265,6 +272,15 @@ final opsBookingsProvider = Provider.autoDispose
     rangeLoading: range.isLoading && !range.hasValue,
   ));
 });
+
+/// The numbers of the cancelled invoices this login may see, from the list
+/// the console holds anyway. Transport dispatch asks only while it shows a
+/// trip an invoice made ([asksItsInvoice]); a login that may read no
+/// invoice gets an empty answer, and its board is as it was.
+final cancelledInvoicesProvider = Provider.autoDispose<Set<String>>((ref) => {
+      for (final i in ref.watch(invoicesProvider).value ?? const <InvoiceDoc>[])
+        if (i.status == 'cancelled') i.number.trim(),
+    });
 
 /// `settings/transportDrivers`; a missing document is an empty list.
 final transportDriversProvider = StreamProvider<List<SavedDriver>>((ref) {

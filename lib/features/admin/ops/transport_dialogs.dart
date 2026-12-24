@@ -22,6 +22,7 @@ import '../../../data/models/cms_models.dart';
 import '../../../data/models/permissions.dart';
 import '../admin_providers.dart';
 import '../booking_detail.dart' show showBookingDetail;
+import '../widgets/admin_responsive.dart';
 import '../widgets/admin_ui.dart';
 import 'drivers_dialog.dart';
 import 'ops_model.dart';
@@ -32,6 +33,7 @@ import 'ops_time.dart';
 import 'ops_ui.dart';
 import 'ops_writer.dart';
 import 'transport_card.dart';
+import 'transport_undated.dart';
 import 'trip_logic.dart';
 
 String _plural(num n, String one) => n == 1 ? '1 $one' : '$n ${one}s';
@@ -39,7 +41,8 @@ String _plural(num n, String one) => n == 1 ? '1 $one' : '$n ${one}s';
 /// The trip [key] (`<number>#<cid>`) as the board shows it now, found
 /// in [bookings] by running `tripViewOf` over that booking's transport
 /// lines (Y15); null when it is no longer there.
-TripView? findTrip(Iterable<ConfirmedBooking> bookings, String key) {
+TripView? findTrip(Iterable<ConfirmedBooking> bookings, String key,
+    {Set<String> cancelledInvoices = const {}}) {
   final hash = key.lastIndexOf('#');
   if (hash < 0) return null;
   final number = key.substring(0, hash);
@@ -47,7 +50,9 @@ TripView? findTrip(Iterable<ConfirmedBooking> bookings, String key) {
   for (final b in bookings) {
     if (b.number != number) continue;
     for (final c in b.components) {
-      if (c.id == cid && c.kind == 'transport') return tripViewOf(b, c);
+      if (c.id == cid && c.kind == 'transport') {
+        return tripViewOf(b, c, cancelledInvoices: cancelledInvoices);
+      }
     }
   }
   return null;
@@ -315,7 +320,8 @@ class _TripDialogState extends ConsumerState<TripDialog> {
     final canEdit = staffCan(me, 'bookings.update');
     final t = ops == null
         ? widget.trip
-        : findTrip(ops.bookings, widget.trip.key);
+        : findTrip(ops.bookings, widget.trip.key,
+            cancelledInvoices: cancelledFor(ref, ops.bookings));
     if (t == null) {
       return AlertDialog(
         title: const Text('Trip'),
@@ -357,14 +363,25 @@ class _TripDialogState extends ConsumerState<TripDialog> {
             ],
           ),
           const SizedBox(height: AppSpace.sm),
-          Text('${t.clock ?? 'Time not set'} · ${tripRouteLine(t)}',
+          Text(
+              '${t.clock ?? tripTimeWords(t)} · '
+              '${t.noWay ? tripMissingText(TripFact.route) : tripRouteLine(t)}',
               style: AppType.h3()),
           const SizedBox(height: AppSpace.xs),
           Text(
-            [tripLead(t), if (pax.isNotEmpty) pax, t.booking.number]
-                .join(' · '),
+            [
+              [tripLead(t), if (pax.isNotEmpty) pax].join(' · '),
+              if (t.partyLine.isNotEmpty) t.partyLine,
+              t.booking.number,
+              // On a phone each on a line of its own: a number broken in two
+              // reads as another one.
+            ].join(context.isNarrow && t.partyLine.isNotEmpty ? '\n' : ' · '),
             style: AppType.bodySmall(color: cc.textTertiary),
           ),
+          if (t.mismatch.isNotEmpty) ...[
+            const SizedBox(height: AppSpace.sm),
+            TripMismatchFlag(t),
+          ],
         ],
       ),
       content: SizedBox(
@@ -375,6 +392,17 @@ class _TripDialogState extends ConsumerState<TripDialog> {
             mainAxisSize: MainAxisSize.min,
             children: [
               ..._facts(t),
+              if (canEdit &&
+                  t.missing.isNotEmpty &&
+                  t.step.isOpen &&
+                  t.booking.stage.alertsLive) ...[
+                const SizedBox(height: AppSpace.sm),
+                OpsNoticeRow(
+                  '${_missingWords(t)}.',
+                  actionLabel: 'Fill in',
+                  onAction: () => showTripFactsDialog(context, t),
+                ),
+              ],
               ..._notes(t, now),
               ..._closedWords(t),
               if (t.reasonTitle.isNotEmpty) ...[
@@ -455,11 +483,13 @@ class _TripDialogState extends ConsumerState<TripDialog> {
     final day = t.day;
     final clock = t.clock;
     final at = t.pickupAt;
+    final open = t.step.isOpen;
     String pickup;
     if (day == null) {
-      pickup = '—';
+      pickup = open ? tripMissingText(TripFact.day) : '—';
     } else if (clock == null) {
-      pickup = '${shortDate(day)}, time not set';
+      pickup = '${shortDate(day)}, '
+          '${t.timeWords.isEmpty ? 'time not set' : t.timeWords}';
     } else {
       pickup = '${shortDate(day)}, $clock, ${t.zone.word} time';
       if (t.zone != OpsZone.sa && at != null) {
@@ -501,18 +531,29 @@ class _TripDialogState extends ConsumerState<TripDialog> {
     final r = t.rescheduledFrom;
     final muted =
         AppType.bodySmall(color: cc.textTertiary).copyWith(fontSize: 12);
+    Widget fact(String label, String value, TripFact f) =>
+        open && t.missing.contains(f)
+            ? OpsDetailRow(label, tripMissingText(f), valueStyle: warn)
+            : DetailRow(label, value.isEmpty ? '—' : value);
     return [
-      DetailRow('Pick-up', pickup),
+      if (open && day == null)
+        OpsDetailRow('Pick-up', pickup, valueStyle: warn)
+      else
+        DetailRow('Pick-up', pickup),
       DetailRow('Drop-off',
           t.dropoffText == null ? 'Not set' : 'about ${t.dropoffText}'),
       DetailRow('From', t.from.isEmpty ? '—' : t.from),
       DetailRow('To', t.to.isEmpty ? '—' : t.to),
-      DetailRow('Route', t.route.isEmpty ? '—' : t.route),
+      fact('Route', t.route, TripFact.route),
       DetailRow('Flight', flight),
       DetailRow('Airport and terminal', airportRow.isEmpty ? '—' : airportRow),
-      DetailRow('Vehicle', t.vehicle.isEmpty ? '—' : t.vehicle),
+      fact('Vehicle', t.vehicle, TripFact.vehicle),
       DetailRow('Passengers',
           n == null ? tripLead(t) : '${tripLead(t)} · $n'),
+      if (t.names.length > 1) DetailRow('Names', t.names.join('\n')),
+      if (t.partyLine.isNotEmpty)
+        DetailRow(t.booking.isB2b ? 'Agent' : 'Customer',
+            t.booking.customerName.trim()),
       driver,
       if (t.driverNameRemoved)
         Padding(
@@ -527,6 +568,15 @@ class _TripDialogState extends ConsumerState<TripDialog> {
           t.line.supplierRef.trim().isEmpty ? 'None yet' : t.line.supplierRef.trim()),
       DetailRow('Status with the company', t.line.status.label),
       DetailRow('Booking', '${t.booking.number} · ${t.booking.stage.label}'),
+      if (t.invoice.isNotEmpty) DetailRow('Invoice', t.invoice),
+      if (t.words.isNotEmpty) DetailRow('On the invoice', t.words),
+      if (t.dayFromWords) ...[
+        const SizedBox(height: AppSpace.sm),
+        Text(
+            'The day is read in the words of the invoice. The voucher does '
+            'not print it until the booking has it.',
+            style: muted),
+      ],
       if (!t.clockFromText && clock != null) ...[
         const SizedBox(height: AppSpace.sm),
         Text(
@@ -552,6 +602,24 @@ class _TripDialogState extends ConsumerState<TripDialog> {
             style: muted),
       ],
     ];
+  }
+
+  /// `Day, time and vehicle not entered`.
+  static String _missingWords(TripView t) {
+    final words = [
+      for (final f in t.missing)
+        switch (f) {
+          TripFact.day => 'day',
+          TripFact.time => 'time',
+          TripFact.route => 'route',
+          TripFact.vehicle => 'vehicle',
+          TripFact.passengers => 'passengers',
+        },
+    ];
+    final said = words.length == 1
+        ? words.single
+        : '${words.sublist(0, words.length - 1).join(', ')} and ${words.last}';
+    return '${said[0].toUpperCase()}${said.substring(1)} not entered';
   }
 
   /// The latest note as a block, then the earlier ones as small lines.
@@ -607,7 +675,10 @@ class _TripDialogState extends ConsumerState<TripDialog> {
         t.booking.stage != BookingStage.cancelled &&
         !boardCancelUndoable(t.booking, t.line, t.ops)) {
       words = t.ops.latestAction('cancel') == null
-          ? 'Cancelled on the booking. Change it there.'
+          // A cancelled invoice stands as the reason already.
+          ? (t.reasonText.isEmpty
+              ? 'Cancelled on the booking. Change it there.'
+              : null)
           : 'The booking was changed after this cancel, so the board cannot '
               'undo it safely. Change it on the booking.';
     }
@@ -909,7 +980,7 @@ class _AssignDriverDialogState extends ConsumerState<AssignDriverDialog> {
           const SizedBox(height: AppSpace.xs),
           Text(
             [
-              t.clock ?? 'Time not set',
+              t.clock ?? tripTimeWords(t),
               tripRouteLine(t),
               ?dayText,
             ].join(' · '),
