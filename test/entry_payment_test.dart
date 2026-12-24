@@ -9,11 +9,14 @@
 // the console's real repository over the in-memory database, and voided through
 // the real windows and the real writer (lib/data/ledger_entry_writer.dart).
 // Made-up names only.
+import 'package:cloud_firestore/cloud_firestore.dart'
+    show FirebaseException, FirebaseFirestore;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mavensfly/data/finance_providers.dart';
 import 'package:mavensfly/data/ledger_entry.dart';
+import 'package:mavensfly/data/ledger_entry_writer.dart';
 import 'package:mavensfly/data/models/cms_models.dart';
 import 'package:mavensfly/data/models/finance_models.dart';
 import 'package:mavensfly/data/payment_rows.dart';
@@ -568,6 +571,44 @@ void main() {
     });
   }
 
+  testWidgets('waiting for approval it is one line of the Vouchers list, and '
+      'Approve there is for all four parts, in one step', (t) async {
+    await _on(
+      t,
+      const VouchersScreen(),
+      () async {
+        final steps = <int>[];
+        store.answerLost = (paths, _) {
+          steps.add(paths.where((p) => p.startsWith('finTxns/')).length);
+          return false;
+        };
+        await press(
+          t,
+          find.byWidgetPredicate(
+            (w) => switch (w.key) {
+              ValueKey(:final String value) => value.startsWith(
+                'voucher-approve-',
+              ),
+              _ => false,
+            },
+          ),
+        );
+        final asked = wordsOf(t, _front);
+        expect(asked, startsWith('Approve $kNoorPaid?'));
+        expect(asked, contains('Rs 240,000'));
+        await _answer(t, 'Approve all 4 lines');
+        await settle(t, 20);
+        expect(_parts().where((p) => !p.approved), isEmpty);
+        expect(steps, [4]);
+      },
+      before: () async {
+        for (final p in _parts()) {
+          store.docs['finTxns/${p.id}']!['approved'] = false;
+        }
+      },
+    );
+  });
+
   testWidgets('voided it is one line of the General Ledger too, and is brought '
       'back from there', (t) async {
     await _on(
@@ -758,6 +799,30 @@ void main() {
         await _answer(t, 'OK');
         expect(books(), gone, reason: 'also who voided it, and when');
       }, before: pay);
+    });
+
+    test('approved in steps as well; one that is refused leaves all of it '
+        'waiting', () async {
+      await FakeServer().run(() async {
+        await _books();
+        await pay();
+        for (final p in parts()) {
+          store.docs['finTxns/${p.id}']!['approved'] = false;
+        }
+        final before = books();
+        Future<void> approve() => FirestoreLedgerEntryWriter(
+          FirebaseFirestore.instance,
+          byEmail: 'accounts@example.test',
+        ).approve([...parts()], logAs: 'Voucher $number approved');
+        takesSeventeen(never: part(25).id);
+        await expectLater(approve(), throwsA(isA<FirebaseException>()));
+        expect(books(), before);
+        takesSeventeen();
+        final steps = stepsOf();
+        await approve();
+        expect(steps, [7, 6, 6, 6, 1]);
+        expect(parts().where((p) => !p.approved), isEmpty);
+      });
     });
 
     testWidgets('the connection goes on the way: it says how much is done, and '
