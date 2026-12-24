@@ -197,11 +197,20 @@ class StaffMember {
     this.createdBy = '',
     this.isTestAccount = false,
     this.notify,
+    this.unknownDepartment,
   });
 
   final String email;
   final String name;
   final Department department;
+
+  /// What the record says when the console knows no such department; ''
+  /// when it says none. [department] then reads Umrah, as it always did;
+  /// whoever asks for a right asks [departmentId]. Null: it is known.
+  final String? unknownDepartment;
+
+  /// The department as the record says it.
+  String get departmentId => unknownDepartment ?? department.id;
   final bool enabled;
   final DateTime? createdAt;
 
@@ -262,7 +271,7 @@ class StaffMember {
 
   Map<String, dynamic> toMap() => {
         'name': name,
-        'department': department.id,
+        if (departmentId.isNotEmpty) 'department': departmentId,
         'enabled': enabled,
         'createdAt': createdAt?.toUtc().toIso8601String() ??
             DateTime.now().toUtc().toIso8601String(),
@@ -308,6 +317,10 @@ class StaffMember {
         notify: m['notify'] is Map
             ? Map<String, dynamic>.from(m['notify'] as Map)
             : null,
+        unknownDepartment:
+            Department.values.any((d) => d.id == m['department'])
+                ? null
+                : '${m['department'] ?? ''}',
       );
 }
 
