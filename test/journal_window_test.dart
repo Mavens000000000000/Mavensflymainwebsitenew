@@ -319,6 +319,9 @@ void main() {
     await _settle(t);
     expect(t.widget<TextField>(_narration).controller!.text,
         'Sample adjustment');
+    // The keys go to the box one is in.
+    await t.tap(_narration);
+    await _settle(t);
     led.hold();
     await _post(t);
     t.view.physicalSize = const Size(390, 844);

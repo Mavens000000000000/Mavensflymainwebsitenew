@@ -101,13 +101,16 @@ String headingWords(WidgetTester t, String id) => [
     (e.widget as Text).data ?? '',
 ].join(' ');
 
-Future<void> reveal(WidgetTester t, String rowKey) => t.scrollUntilVisible(
-  key(rowKey),
-  160,
-  scrollable: find
-      .descendant(of: list, matching: find.byType(Scrollable))
-      .first,
-);
+Future<void> reveal(WidgetTester t, String rowKey) async {
+  await t.scrollUntilVisible(
+    key(rowKey),
+    160,
+    scrollable: find
+        .descendant(of: list, matching: find.byType(Scrollable))
+        .first,
+  );
+  await settle(t, 2);
+}
 
 void main() {
   setUpAll(installDesk);
@@ -366,7 +369,10 @@ void main() {
       expect(at.height, greaterThanOrEqualTo(least), reason: 'list at $at');
       expect(at.right, lessThanOrEqualTo(room.right));
       expect(find.text('Bank Account'), findsOneWidget);
-      await reveal(t, 'journal-option-VN2');
+      // To its end, as a thumb does it.
+      final inList = scrollOf(t);
+      inList.jumpTo(inList.maxScrollExtent);
+      await settle(t, 2);
       final last = t.getRect(key('journal-option-VN2'));
       expect(last.bottom, lessThanOrEqualTo(room.bottom));
       await t.tap(key('journal-option-VN2'));

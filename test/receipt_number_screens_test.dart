@@ -179,6 +179,14 @@ void main() {
       return b;
     }
 
+    /// Cancel, and yes: what is typed is not lost unasked.
+    Future<void> leave(WidgetTester t) async {
+      await _press(t, find.widgetWithText(TextButton, 'Cancel'));
+      expect(key('receive-save'), findsOneWidget);
+      await _press(t, find.text('Close without posting'));
+      expect(key('receive-save'), findsNothing);
+    }
+
     testWidgets('says why in the form, which stays with what was typed '
         'until it is closed: it has steps to follow, with amounts in them',
         (t) async {
@@ -197,8 +205,7 @@ void main() {
         expect(says, isNot(contains('lose this window')));
         await t.pump(const Duration(minutes: 5));
         expect(find.text(says), findsOneWidget);
-        await _press(t, find.widgetWithText(TextButton, 'Cancel'));
-        expect(key('receive-save'), findsNothing);
+        await leave(t);
         expect(find.byType(SnackBar), findsNothing);
         await t.pumpWidget(const SizedBox());
       }
@@ -210,8 +217,7 @@ void main() {
       expect(key('refusal'), findsNothing);
       expect(find.byType(SnackBar), findsNothing);
       _readable(t, 'Payment not recorded. Exception: offline');
-      await _press(t, find.widgetWithText(TextButton, 'Cancel'));
-      expect(key('receive-save'), findsNothing);
+      await leave(t);
     });
 
     testWidgets('and from the invoice\'s own window', (t) async {
@@ -232,8 +238,7 @@ void main() {
       _readable(t, says);
       expect(t.widget<TextField>(key('receive-amount')).controller!.text,
           '50000');
-      await _press(t, find.widgetWithText(TextButton, 'Cancel'));
-      expect(key('receive-save'), findsNothing);
+      await leave(t);
       // Back on the invoice, whose button can be pressed again.
       expect(
           t

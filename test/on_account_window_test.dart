@@ -660,6 +660,7 @@ void main() {
         expect(typed(t, 'combined-amount'), '30000');
         expect(txns(), isEmpty);
         await press(t, find.text('Cancel'));
+        await press(t, find.text('Close without posting'));
         expect(find.byType(CombinedReceiptDialog), findsNothing);
       },
     );
@@ -672,8 +673,7 @@ void main() {
       await type(t, '30000');
       await post(t);
       final first = group();
-      await t.pump(const Duration(seconds: 11));
-      await settle(t);
+      await press(t, key('posted-close'));
       await open(t, row: 'p:AG1');
       await type(t, '30000');
       await press(t, key('combined-post'));

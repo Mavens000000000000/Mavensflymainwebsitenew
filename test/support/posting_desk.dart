@@ -317,6 +317,22 @@ Future<void> seedDesk() async {
     updatedAt: DateTime(2026, 12, 21, 10),
   ).toMap();
   desk.writes.clear();
+  _entries = desk.col('finTxns').length;
+}
+
+/// How many entries the ledger had when the last window was opened.
+int _entries = 0;
+
+/// Waits for the next second once something was posted: the number of an entry
+/// is made from the second, and no clerk posts two in one, as a test does.
+Future<void> nextSecond(WidgetTester t) async {
+  final now = desk.col('finTxns').length;
+  if (now != _entries) {
+    await t.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 1010)),
+    );
+  }
+  _entries = now;
 }
 
 String _id(String path) => path.split('/').last;
@@ -469,6 +485,7 @@ Future<void> openDesk(
 
 /// The door of the Posting Center called [name].
 Future<void> openDoor(WidgetTester t, String name) async {
+  await nextSecond(t);
   final door = key('posting-action-$name');
   if (door.evaluate().isEmpty) {
     await t.scrollUntilVisible(
