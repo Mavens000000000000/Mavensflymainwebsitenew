@@ -845,6 +845,8 @@ class DocStrings {
       'SERVICE': 'سروس',
       'TOUR': 'دورہ',
       'HCN': 'ہوٹل کنفرمیشن نمبر',
+      'MEALS': 'کھانا',
+      'GUESTS': 'مہمان',
     };
     final ur = map[kicker.toUpperCase()];
     return ur == null ? kicker : pick(kicker, ur);

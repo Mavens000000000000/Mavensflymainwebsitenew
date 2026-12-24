@@ -294,20 +294,53 @@ pw.Widget _whoAndWhen(QuotationDocument doc, DocStrings l) {
   );
 }
 
+/// The name of a service, where the reader starts: at the right in Urdu.
+/// Beside it what the section says at a glance ("MAKKAH · 5 NIGHTS"); what
+/// finds no room there goes to a second line.
 pw.Widget _sectionHead(DocumentSection s, DocStrings l) => pw.Row(
-  mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
   crossAxisAlignment: pw.CrossAxisAlignment.end,
   children: rtl([
     _heading(l.urdu ? l.kicker(s.kicker) : s.title, l),
-    if (s.highlights.isNotEmpty)
-      pw.Padding(
+    pw.SizedBox(width: 12),
+    pw.Expanded(
+      child: pw.Padding(
         padding: const pw.EdgeInsets.only(bottom: 6),
-        child: pw.Text(
-          s.highlights.map((h) => l.urdu ? l.rsAuto(h) : h).join('   '),
-          style: l.b(10.5, DocPdfColors.navy, bold: true),
+        child: pw.Wrap(
+          alignment: l.rtl ? pw.WrapAlignment.start : pw.WrapAlignment.end,
+          spacing: 8.7,
+          runSpacing: 2,
+          children: [
+            for (final h in s.highlights)
+              pw.Text(
+                l.urdu ? l.rsAuto(h) : h,
+                style: l.b(10.5, DocPdfColors.navy, bold: true),
+              ),
+          ],
         ),
       ),
+    ),
   ], l),
+);
+
+/// [children] one after the other from the side the reader starts at, the
+/// right one in Urdu. What finds no room goes to the next line, never past
+/// the edge of the paper.
+pw.Widget _fromTheStart(
+  DocStrings l, {
+  required double spacing,
+  required double runSpacing,
+  required List<pw.Widget> children,
+}) => pw.Directionality(
+  textDirection: l.rtl ? pw.TextDirection.rtl : pw.TextDirection.ltr,
+  child: pw.Wrap(
+    spacing: spacing,
+    runSpacing: runSpacing,
+    children: [
+      for (final child in children)
+        // Their words are in drawing order already (see DocStrings).
+        pw.Directionality(textDirection: pw.TextDirection.ltr, child: child),
+    ],
+  ),
 );
 
 /// The facts of a line, labelled: its own, or the section's columns.
@@ -384,22 +417,15 @@ pw.Widget _lineRow(
               if (facts.isNotEmpty)
                 pw.Padding(
                   padding: const pw.EdgeInsets.only(top: 5),
-                  child: l.rtl
-                      ? pw.Row(
-                          mainAxisAlignment: pw.MainAxisAlignment.end,
-                          children: [
-                            for (final f in facts.reversed)
-                              pw.Padding(
-                                padding: const pw.EdgeInsets.only(left: 18),
-                                child: fact(f),
-                              ),
-                          ],
-                        )
-                      : pw.Wrap(
-                          spacing: 20,
-                          runSpacing: 4,
-                          children: [for (final f in facts) fact(f)],
-                        ),
+                  // Urdu begins at the right: there the dates of a hotel with
+                  // a confirmation number and meals used to stand outside the
+                  // sheet.
+                  child: _fromTheStart(
+                    l,
+                    spacing: l.rtl ? 18 : 20,
+                    runSpacing: 4,
+                    children: [for (final f in facts) fact(f)],
+                  ),
                 ),
             ],
           ),

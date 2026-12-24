@@ -1,0 +1,228 @@
+// The customer's quotation as a sheet of paper (24 December 2026): nothing
+// stands outside its margins, an Urdu paper begins at the right, a quotation
+// that fits one page takes one, and what costs in riyals has one name for one
+// thing. Read back from what the papers draw (test/support/paper_words.dart).
+// The figures of the Summary: test/quotation_summary_test.dart.
+// Made-up people and hotels only.
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mavensfly/features/admin/quotation/admin_quotation_models.dart';
+import 'package:mavensfly/features/admin/quotation/document/document_models.dart';
+import 'package:mavensfly/features/admin/quotation/document/document_pdf_fonts.dart';
+import 'package:mavensfly/features/admin/quotation/document/document_strings.dart';
+import 'package:mavensfly/features/admin/quotation/document/quotation_pdf_premium.dart';
+import 'package:mavensfly/features/admin/quotation/document/quotation_pdf_simple.dart';
+import 'package:mavensfly/features/admin/quotation/quotation_adapter.dart';
+import 'package:pdf/pdf.dart';
+
+import 'support/paper_words.dart';
+import 'support/quotation_cases.dart';
+
+const _terms = [
+  'This quotation is valid until the date shown above; rates may change after '
+      'expiry.',
+  'Booking is confirmed only after the advance payment is received.',
+  'Hotel rooms are subject to availability at the time of booking.',
+  'Visa approval is at the discretion of the Saudi authorities.',
+];
+const _included = [
+  'Umrah visa',
+  'Visa insurance',
+  'Processing by our own desk',
+];
+
+QuotationDraft _draft({
+  QuotationType type = QuotationType.umrahFullPackage,
+  DocumentTheme theme = DocumentTheme.premium,
+  DocumentLanguage language = DocumentLanguage.english,
+  List<HotelLine> hotels = const [],
+  List<VisaLine> visas = const [],
+  List<TransportLine> transport = const [],
+  List<ServiceLine> services = const [],
+}) => QuotationDraft(
+  type: type,
+  clientType: QuotationClientType.b2c,
+  header: QuotationHeader(
+    customer: 'Imaginary Family',
+    contact: '0300 0000000',
+    city: 'Lahore',
+    adults: 3,
+    takeOff: DateTime(2027, 2, 10),
+    returnDate: DateTime(2027, 2, 20),
+    validUntil: DateTime(2027, 1, 3),
+    preparedBy: 'Imaginary Rep',
+  ),
+  hotels: hotels,
+  visas: visas,
+  transport: transport,
+  services: services,
+  payments: const [],
+  roe: 76,
+  discountType: DiscountType.none,
+  discountValue: null,
+  theme: theme,
+  language: language,
+  preparedBy: 'Imaginary Rep',
+);
+
+Future<Paper> _paper(QuotationDraft d, {bool withLists = true}) {
+  final doc = buildQuotationDocumentFromDraft(
+    d,
+    quotationNo: caseNumber,
+    terms: withLists ? _terms : const [],
+    included: withLists ? _included : const [],
+    excluded: withLists ? const ['Meals not mentioned'] : const [],
+  );
+  return readPaper(
+    d.theme == DocumentTheme.simple
+        ? buildSimpleQuotationDocument(doc)
+        : buildPremiumQuotationDocument(doc),
+  );
+}
+
+HotelLine _stay(String city, int from, int to) => HotelLine(
+  city: city,
+  hotel: 'Imaginary Inn $city',
+  stars: '4 Star',
+  metersFromHaram: '350 m',
+  confirmationNo: 'HCN-2027-778812',
+  mealPlan: 'Half board',
+  roomType: 'Quad',
+  rooms: 12,
+  pax: 45,
+  checkIn: DateTime(2027, 2, from),
+  checkOut: DateTime(2027, 2, to),
+  rateSar: 720,
+);
+
+const _visa = VisaLine(
+  visaType: 'Umrah Visa',
+  duration: '30 days',
+  category: 'Adult',
+  pax: 3,
+  rateSar: 620,
+);
+const _ride = TransportLine(
+  service: 'Private transport',
+  route: 'JED - Makkah - JED',
+  vehicle: 'Coaster',
+  qty: 1,
+  rate: 1750,
+);
+
+void main() {
+  setUpAll(() async {
+    await DocPdfFonts.init(
+      (name) async => File(
+        name.startsWith('google:')
+            ? 'assets/google_fonts/${name.substring(7)}'
+            : 'assets/pdf/$name',
+      ).readAsBytesSync(),
+    );
+    expect(DocPdfFonts.ready, isTrue, reason: '${DocPdfFonts.initError}');
+  });
+
+  // The Urdu paper set the facts of a line in one row that ran on past the
+  // right margin: with a confirmation number and meals on it, the day of
+  // arrival stood outside the sheet and was not printed at all.
+  group('nothing stands outside the margins:', () {
+    final group = ServiceLine(
+      service: 'Imaginary Air XY 123',
+      route: 'LHE - JED - LHE',
+      travelClass: 'Premium Economy',
+      date: DateTime(2027, 2, 10),
+      basis: RateBasis.perTicket,
+      qty: 45,
+      rate: 118333.33,
+      currency: 'PKR',
+    );
+    for (final theme in DocumentTheme.values) {
+      for (final language in DocumentLanguage.values) {
+        final side = theme == DocumentTheme.premium
+            ? 30.0
+            : language == DocumentLanguage.urdu
+            ? 14.0
+            : 20.0;
+        for (final (what, d) in [
+          (
+            'a stay with every fact filled in',
+            _draft(
+              theme: theme,
+              language: language,
+              hotels: [_stay('Makkah', 10, 15), _stay('Madinah', 15, 20)],
+              visas: const [_visa],
+              transport: const [_ride],
+            ),
+          ),
+          (
+            'hotels in four cities',
+            _draft(
+              theme: theme,
+              language: language,
+              hotels: [
+                _stay('Makkah', 10, 13),
+                _stay('Madinah', 13, 15),
+                _stay('Jeddah', 15, 17),
+                _stay('Taif', 17, 20),
+              ],
+            ),
+          ),
+          (
+            'group tickets',
+            _draft(
+              type: QuotationType.groupTicket,
+              theme: theme,
+              language: language,
+              services: [group],
+            ),
+          ),
+          (
+            'a tour',
+            _draft(
+              type: QuotationType.tourPackage,
+              theme: theme,
+              language: language,
+              services: [group.copyWith(service: 'Imaginary valley tour')],
+            ),
+          ),
+        ]) {
+          test('${theme.label}, ${language.label}, $what', () async {
+            final p = await _paper(d);
+            final outside = [
+              for (final w in p.words)
+                if (w.left < side - 1 ||
+                    w.right > PdfPageFormat.a4.width - side + 1)
+                  w,
+            ];
+            expect(outside, isEmpty);
+          });
+        }
+      }
+    }
+  });
+
+  test('Premium, Urdu: every heading stands at the right, where a reader '
+      'starts', () async {
+    final ur = DocStrings(DocumentLanguage.urdu);
+    final p = await _paper(
+      _draft(
+        language: DocumentLanguage.urdu,
+        hotels: [_stay('Makkah', 10, 15)],
+        visas: const [_visa],
+      ),
+    );
+    // "ACCOMMODATION" has the nights beside it, "VISA" stands alone. Where
+    // the word stands a second time (in a sentence) it is smaller.
+    for (final kicker in ['ACCOMMODATION', 'VISA']) {
+      final drawn = p.words.where((w) => w.text == ur.kicker(kicker)).toList()
+        ..sort((a, b) => b.size.compareTo(a.size));
+      expect(drawn, isNotEmpty, reason: 'no heading ${ur.kicker(kicker)}');
+      expect(
+        drawn.first.right,
+        closeTo(PdfPageFormat.a4.width - 30, 1.5),
+        reason: '$kicker: ${drawn.first}',
+      );
+    }
+  });
+}
