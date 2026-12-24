@@ -261,47 +261,18 @@ class BookingDeadline {
     required this.at,
     this.tzLabel = 'PKT',
     this.note = '',
-    this.quoted = false,
   });
-
-  /// The clock face of [day] read in [tzLabel], kept as the real moment:
-  /// 23:59 in Saudi Arabia is 01:59 the next day in Lahore.
-  factory BookingDeadline.quotedAt(DateTime day,
-          {required DeadlineKind kind, required String tzLabel}) =>
-      BookingDeadline(
-        kind: kind,
-        at: DateTime.utc(day.year, day.month, day.day, day.hour, day.minute)
-            .subtract(Duration(hours: _clocks[tzLabel] ?? 5)),
-        tzLabel: tzLabel,
-        quoted: true,
-      );
-
-  /// Hours ahead of world time, for the clocks the desk can pick.
-  static const _clocks = {'PKT': 5, 'KSA': 3, 'UTC': 0};
 
   final DeadlineKind kind;
   final DateTime at;
   final String tzLabel;
   final String note;
 
-  /// [at] was worked out on the clock [tzLabel] names. A deadline kept
-  /// before this mark holds the desk's own hour whatever clock it names,
-  /// and goes on showing what it always showed.
-  final bool quoted;
-
-  /// The day and hour to show beside [tzLabel].
-  DateTime get shown {
-    if (!quoted) return at.toLocal();
-    final t = at.toUtc().add(Duration(hours: _clocks[tzLabel] ?? 5));
-    return DateTime(t.year, t.month, t.day, t.hour, t.minute);
-  }
-
   Map<String, dynamic> toMap() => {
         'kind': kind.id,
         'at': at.toUtc().toIso8601String(),
         'tzLabel': tzLabel,
         if (note.isNotEmpty) 'note': note,
-        if (quoted) 'quoted': true,
       };
 
   static BookingDeadline? fromMap(Map<dynamic, dynamic> m) {
@@ -312,7 +283,6 @@ class BookingDeadline {
       at: at.toUtc(),
       tzLabel: (m['tzLabel'] as String? ?? 'PKT').trim(),
       note: m['note'] as String? ?? '',
-      quoted: m['quoted'] == true,
     );
   }
 
@@ -388,15 +358,6 @@ class BookingComponent {
   final String tzLabel;
 
   final int pax;
-
-  /// How many people the service is for: [pax], else everybody who is
-  /// counted by age. A hotel stay is counted by age, and has no [pax].
-  int get headCount => pax > 0
-      ? pax
-      : [
-          for (final k in const ['adults', 'children', 'infants'])
-            int.tryParse('${fields[k] ?? ''}'.trim()) ?? 0,
-        ].fold(0, (sum, n) => sum + n);
 
   /// What we pay the supplier and what the customer pays, in rupees.
   ///
@@ -785,7 +746,6 @@ class ConfirmedBooking {
     this.nextDeadlineAt,
     this.vouchers = const {},
     this.ops = const {},
-    this.invoiceStays = const {},
     this.docPasses = const {},
     this.statusPasses = const {},
     this.umrahVoucher = const {},
@@ -871,6 +831,18 @@ class ConfirmedBooking {
   final DateTime? confirmedAt;
   final DateTime? updatedAt;
 
+  /// When this entry was made — the date the desk reads on the board
+  /// (owner, 24 Dec 2026: "Booking CRM mein add ki hui entries ki
+  /// entry date show nahi ho rahi").
+  ///
+  /// `createdAt` is stamped by every creation path. An older entry
+  /// that somehow carries no `createdAt` falls back to `confirmedAt`
+  /// — for a booking made from an invoice that IS the invoice's own
+  /// creation moment — never to `updatedAt`, which moves on every
+  /// edit and would call an old entry new. Neither stored, no date:
+  /// nothing is invented.
+  DateTime? get entryAt => createdAt ?? confirmedAt;
+
   // ── Rolled up from the components. A CACHE, never authoritative. ───
   //
   // `rollUp()` recomputes all three from the components on every write;
@@ -910,12 +882,6 @@ class ConfirmedBooking {
   /// be erased or reverted by any console save — this build's, an older
   /// build's, or a service editor opened an hour ago.
   final Map<String, dynamic> ops;
-
-  /// What each hotel stay of an invoice looked like when the server last
-  /// put it on this booking, keyed by component id (`header` holds the
-  /// party's details). Like [vouchers]: read here, written only by the
-  /// server (functions/invoice-stays.js), and NEVER by [toMap].
-  final Map<String, dynamic> invoiceStays;
 
   /// Required documents the CEO or Admin Manager passed without a
   /// file (`<componentId>|<slot>` -> who, when, why). Like [ops]: read
@@ -961,9 +927,8 @@ class ConfirmedBooking {
 
   // ── Derived. Nothing below is stored. ──────────────────────────────
 
-  /// What the live services sell for; a cancelled one is not billed.
-  num get sellPkr => components.fold<num>(
-      0, (a, c) => a + (c.status == ComponentStatus.cancelled ? 0 : c.sellPkr));
+  num get sellPkr =>
+      components.fold(0, (a, c) => a + c.sellPkr);
   /// Everything this booking cost us: what each leg cost, plus the
   /// costs that belong to no leg.
   num get costPkr =>
@@ -975,7 +940,7 @@ class ConfirmedBooking {
   List<BookingComponent> get unconfirmed =>
       [
         for (final c in components)
-          if (stage.alertsLive && c.status.isOpen && !statusPassed(c.id)) c,
+          if (c.status.isOpen && !statusPassed(c.id)) c,
       ];
 
   /// Components claiming to be confirmed with nothing to prove it.
@@ -985,31 +950,18 @@ class ConfirmedBooking {
           if (c.confirmationUnproven && !statusPassed(c.id)) c,
       ];
 
-  /// Whether this work is still asked for: never of a cancelled service,
-  /// never on a booking that is cancelled, completed or on hold.
-  bool stillAsked(BookingTask t) => stage.alertsLive && !_ofCancelled(t);
-
-  bool _ofCancelled(BookingTask t) => components.any((c) =>
-      c.id == t.componentId && c.status == ComponentStatus.cancelled);
-
   List<BookingTask> get openTasks =>
-      [for (final t in tasks) if (t.isOpen && stillAsked(t)) t];
+      [for (final t in tasks) if (t.isOpen) t];
 
   List<BookingTask> overdueTasks(DateTime now) =>
-      [for (final t in tasks) if (t.isOverdue(now) && stillAsked(t)) t];
+      [for (final t in tasks) if (t.isOverdue(now)) t];
 
   /// Blocking work still outstanding. This — not a percentage — is what
   /// "ready for travel" means.
   List<BookingTask> get blockers =>
-      [for (final t in tasks) if (t.blocking && t.isOpen && stillAsked(t)) t];
+      [for (final t in tasks) if (t.blocking && t.isOpen) t];
 
-  /// Nothing blocking left and every service confirmed. On hold, nothing
-  /// is asked of the desk, but the open work still says "not ready"; a
-  /// cancelled booking never is.
-  bool get isTravelReady =>
-      stage != BookingStage.cancelled &&
-      !tasks.any((t) => t.blocking && t.isOpen && !_ofCancelled(t)) &&
-      !components.any((c) => c.status.isOpen && !statusPassed(c.id));
+  bool get isTravelReady => blockers.isEmpty && unconfirmed.isEmpty;
 
   /// Completion over the tasks that still count: waived ones leave the
   /// denominator rather than joining the numerator.
@@ -1023,9 +975,7 @@ class ConfirmedBooking {
   /// Every deadline across every component, plus the task due dates,
   /// as one list — what the alert engine and the calendar both read.
   List<BookingDeadline> allDeadlines() => [
-        if (stage.alertsLive)
-          for (final c in components)
-            if (c.status != ComponentStatus.cancelled) ...c.deadlines,
+        for (final c in components) ...c.deadlines,
       ];
 
   /// The loudest thing this booking is currently saying.
@@ -1043,7 +993,9 @@ class ConfirmedBooking {
     for (final d in allDeadlines()) {
       raise(d.tierAt(now));
     }
-    if (overdueTasks(now).isNotEmpty) raise(AlertTier.critical);
+    for (final t in tasks) {
+      if (t.isOverdue(now)) raise(AlertTier.critical);
+    }
     // Departing within two days with blocking work open is critical
     // whatever the individual deadlines say — this is the case the
     // whole module exists to catch.
@@ -1100,11 +1052,12 @@ class ConfirmedBooking {
         if (confirmedAt != null)
           'confirmedAt': confirmedAt!.toUtc().toIso8601String(),
         'updatedAt': DateTime.now().toUtc().toIso8601String(),
-        // Written empty too: the save merges, and a date left out would
-        // leave the old one standing.
-        'travelStartAt': travelStartAt?.toUtc().toIso8601String(),
-        'travelEndAt': travelEndAt?.toUtc().toIso8601String(),
-        'nextDeadlineAt': nextDeadlineAt?.toUtc().toIso8601String(),
+        if (travelStartAt != null)
+          'travelStartAt': travelStartAt!.toUtc().toIso8601String(),
+        if (travelEndAt != null)
+          'travelEndAt': travelEndAt!.toUtc().toIso8601String(),
+        if (nextDeadlineAt != null)
+          'nextDeadlineAt': nextDeadlineAt!.toUtc().toIso8601String(),
       };
 
   factory ConfirmedBooking.fromMap(String id, Map<String, dynamic> m) =>
@@ -1164,9 +1117,6 @@ class ConfirmedBooking {
         ops: m['ops'] is Map
             ? Map<String, dynamic>.from(m['ops'] as Map)
             : const {},
-        invoiceStays: m['invoiceStays'] is Map
-            ? Map<String, dynamic>.from(m['invoiceStays'] as Map)
-            : const {},
         umrahVoucher: m['umrahVoucher'] is Map
             ? {
                 for (final e in (m['umrahVoucher'] as Map).entries)
@@ -1215,23 +1165,9 @@ class ConfirmedBooking {
       for (final c in live)
         if (bookingSpecFor(c.kind).travelDefining) c,
     ];
-    // A booking whose travel was cancelled, not removed, keeps the dates
-    // it had (D17): the server's rollUpDates writes no date then, and
-    // Hotel check-ins finds a cancelled stay through its booking's
-    // `travelEndAt`, so a save from here (a note, a task) must not take
-    // it off the board. Live travel decides the dates; none live and
-    // none cancelled: no dates, as before.
-    final cancelledTravel = travel.isEmpty &&
-        components.any((c) =>
-            c.status == ComponentStatus.cancelled &&
-            bookingSpecFor(c.kind).travelDefining);
     return copyWith(
-      travelStartAt: cancelledTravel
-          ? travelStartAt
-          : min(travel.map((c) => c.startAt)),
-      travelEndAt: cancelledTravel
-          ? travelEndAt
-          : max(travel.map((c) => c.endAt ?? c.startAt)),
+      travelStartAt: min(travel.map((c) => c.startAt)),
+      travelEndAt: max(travel.map((c) => c.endAt ?? c.startAt)),
       // A PAST deadline is spent — the ticketing limit that expired
       // cannot be met, and the tier already reports the loss. An
       // overdue TASK can still be done today, so it stays in the
@@ -1318,8 +1254,6 @@ class ConfirmedBooking {
         vouchers: vouchers,
         // Carried the same way: only the boards write it, by field path.
         ops: ops,
-        // And only the server writes this one.
-        invoiceStays: invoiceStays,
         docPasses: docPasses,
         statusPasses: statusPasses,
         umrahVoucher: umrahVoucher,
