@@ -2272,6 +2272,1512 @@
     ]
    ],
    "rate": ""
+  },
+  {
+   "about": "Adults and children pay the same visa: one price per person",
+   "doc": {
+    "number": "MFLY-UMR-2026-8801",
+    "customer": "Imaginary Family",
+    "totalPax": 4,
+    "netTotalPkr": 807880,
+    "theme": "premium",
+    "totalsSource": "client",
+    "quotation": {
+     "typeCode": "UMR",
+     "clientType": "B2C",
+     "customer": {
+      "name": "Imaginary Family"
+     },
+     "trip": {
+      "adults": 2,
+      "children": 2,
+      "infants": 0,
+      "takeOff": "2027-02-10",
+      "return": "2027-02-20",
+      "preparedBy": "Imaginary Rep"
+     },
+     "lines": {
+      "hotels": [
+       {
+        "city": "Makkah",
+        "hotel": "Imaginary Inn Makkah",
+        "stars": "4 Star",
+        "roomType": "Quad",
+        "rooms": 1,
+        "pax": 4,
+        "checkIn": "2027-02-10",
+        "checkOut": "2027-02-15",
+        "rateSar": 720,
+        "basis": "Per Room",
+        "extraBeds": 0,
+        "extraBedRatePerNightSar": 0
+       },
+       {
+        "city": "Madinah",
+        "hotel": "Imaginary Inn Madinah",
+        "stars": "4 Star",
+        "roomType": "Quad",
+        "rooms": 1,
+        "pax": 4,
+        "checkIn": "2027-02-15",
+        "checkOut": "2027-02-20",
+        "rateSar": 560,
+        "basis": "Per Room",
+        "extraBeds": 0,
+        "extraBedRatePerNightSar": 0
+       }
+      ],
+      "visas": [
+       {
+        "visaType": "Umrah Visa",
+        "duration": "30 days",
+        "category": "Adult",
+        "pax": 2,
+        "rateSar": 620
+       },
+       {
+        "visaType": "Umrah Visa",
+        "duration": "30 days",
+        "category": "Child",
+        "pax": 2,
+        "rateSar": 620
+       }
+      ],
+      "transport": [
+       {
+        "service": "Private transport",
+        "route": "JED - Makkah - JED",
+        "vehicle": "Coaster",
+        "date": "2027-02-10",
+        "basis": "Per Vehicle",
+        "qty": 1,
+        "rate": 1750,
+        "currency": "SAR",
+        "category": ""
+       }
+      ],
+      "services": []
+     },
+     "pricing": {
+      "roe": 76,
+      "discountType": "None",
+      "discountValue": null,
+      "discBlank": true,
+      "netTotalPkr": 807880
+     },
+     "payments": []
+    }
+   },
+   "bars": [
+    [
+     "Total amount",
+     "PKR 807,880"
+    ],
+    [
+     "Total per person (4 travellers)",
+     "PKR 201,970"
+    ],
+    [
+     "Total in SAR",
+     "SAR 10,630"
+    ],
+    [
+     "Per person in SAR",
+     "SAR 2,658"
+    ]
+   ],
+   "rate": "1 SAR = PKR 76"
+  },
+  {
+   "about": "The same with an infant nobody charges",
+   "doc": {
+    "number": "MFLY-UMR-2026-8801",
+    "customer": "Imaginary Family",
+    "totalPax": 5,
+    "netTotalPkr": 807880,
+    "theme": "premium",
+    "totalsSource": "client",
+    "quotation": {
+     "typeCode": "UMR",
+     "clientType": "B2C",
+     "customer": {
+      "name": "Imaginary Family"
+     },
+     "trip": {
+      "adults": 2,
+      "children": 2,
+      "infants": 1,
+      "takeOff": "2027-02-10",
+      "return": "2027-02-20",
+      "preparedBy": "Imaginary Rep"
+     },
+     "lines": {
+      "hotels": [
+       {
+        "city": "Makkah",
+        "hotel": "Imaginary Inn Makkah",
+        "stars": "4 Star",
+        "roomType": "Quad",
+        "rooms": 1,
+        "pax": 4,
+        "checkIn": "2027-02-10",
+        "checkOut": "2027-02-15",
+        "rateSar": 720,
+        "basis": "Per Room",
+        "extraBeds": 0,
+        "extraBedRatePerNightSar": 0
+       },
+       {
+        "city": "Madinah",
+        "hotel": "Imaginary Inn Madinah",
+        "stars": "4 Star",
+        "roomType": "Quad",
+        "rooms": 1,
+        "pax": 4,
+        "checkIn": "2027-02-15",
+        "checkOut": "2027-02-20",
+        "rateSar": 560,
+        "basis": "Per Room",
+        "extraBeds": 0,
+        "extraBedRatePerNightSar": 0
+       }
+      ],
+      "visas": [
+       {
+        "visaType": "Umrah Visa",
+        "duration": "30 days",
+        "category": "Adult",
+        "pax": 2,
+        "rateSar": 620
+       },
+       {
+        "visaType": "Umrah Visa",
+        "duration": "30 days",
+        "category": "Child",
+        "pax": 2,
+        "rateSar": 620
+       },
+       {
+        "visaType": "Umrah Visa",
+        "duration": "30 days",
+        "category": "Infant",
+        "pax": 1,
+        "rateSar": 0
+       }
+      ],
+      "transport": [
+       {
+        "service": "Private transport",
+        "route": "JED - Makkah - JED",
+        "vehicle": "Coaster",
+        "date": "2027-02-10",
+        "basis": "Per Vehicle",
+        "qty": 1,
+        "rate": 1750,
+        "currency": "SAR",
+        "category": ""
+       }
+      ],
+      "services": []
+     },
+     "pricing": {
+      "roe": 76,
+      "discountType": "None",
+      "discountValue": null,
+      "discBlank": true,
+      "netTotalPkr": 807880
+     },
+     "payments": []
+    }
+   },
+   "bars": [
+    [
+     "Total amount",
+     "PKR 807,880"
+    ],
+    [
+     "Total per person (4 travellers, infants not counted)",
+     "PKR 201,970"
+    ],
+    [
+     "Total in SAR",
+     "SAR 10,630"
+    ],
+    [
+     "Per person in SAR",
+     "SAR 2,658"
+    ]
+   ],
+   "rate": "1 SAR = PKR 76"
+  },
+  {
+   "about": "The infant pays the adult price too: one price, shared by five",
+   "doc": {
+    "number": "MFLY-UMR-2026-8801",
+    "customer": "Imaginary Family",
+    "totalPax": 5,
+    "netTotalPkr": 855000,
+    "theme": "premium",
+    "totalsSource": "client",
+    "quotation": {
+     "typeCode": "UMR",
+     "clientType": "B2C",
+     "customer": {
+      "name": "Imaginary Family"
+     },
+     "trip": {
+      "adults": 2,
+      "children": 2,
+      "infants": 1,
+      "takeOff": "2027-02-10",
+      "return": "2027-02-20",
+      "preparedBy": "Imaginary Rep"
+     },
+     "lines": {
+      "hotels": [
+       {
+        "city": "Makkah",
+        "hotel": "Imaginary Inn Makkah",
+        "stars": "4 Star",
+        "roomType": "Quad",
+        "rooms": 1,
+        "pax": 4,
+        "checkIn": "2027-02-10",
+        "checkOut": "2027-02-15",
+        "rateSar": 720,
+        "basis": "Per Room",
+        "extraBeds": 0,
+        "extraBedRatePerNightSar": 0
+       },
+       {
+        "city": "Madinah",
+        "hotel": "Imaginary Inn Madinah",
+        "stars": "4 Star",
+        "roomType": "Quad",
+        "rooms": 1,
+        "pax": 4,
+        "checkIn": "2027-02-15",
+        "checkOut": "2027-02-20",
+        "rateSar": 560,
+        "basis": "Per Room",
+        "extraBeds": 0,
+        "extraBedRatePerNightSar": 0
+       }
+      ],
+      "visas": [
+       {
+        "visaType": "Umrah Visa",
+        "duration": "30 days",
+        "category": "Adult",
+        "pax": 2,
+        "rateSar": 620
+       },
+       {
+        "visaType": "Umrah Visa",
+        "duration": "30 days",
+        "category": "Child",
+        "pax": 2,
+        "rateSar": 620
+       },
+       {
+        "visaType": "Umrah Visa",
+        "duration": "30 days",
+        "category": "Infant",
+        "pax": 1,
+        "rateSar": 620
+       }
+      ],
+      "transport": [
+       {
+        "service": "Private transport",
+        "route": "JED - Makkah - JED",
+        "vehicle": "Coaster",
+        "date": "2027-02-10",
+        "basis": "Per Vehicle",
+        "qty": 1,
+        "rate": 1750,
+        "currency": "SAR",
+        "category": ""
+       }
+      ],
+      "services": []
+     },
+     "pricing": {
+      "roe": 76,
+      "discountType": "None",
+      "discountValue": null,
+      "discBlank": true,
+      "netTotalPkr": 855000
+     },
+     "payments": []
+    }
+   },
+   "bars": [
+    [
+     "Total amount",
+     "PKR 855,000"
+    ],
+    [
+     "Total per person (5 travellers)",
+     "PKR 171,000"
+    ],
+    [
+     "Total in SAR",
+     "SAR 11,250"
+    ],
+    [
+     "Per person in SAR",
+     "SAR 2,250"
+    ]
+   ],
+   "rate": "1 SAR = PKR 76"
+  },
+  {
+   "about": "One child without a visa: not everybody pays the same",
+   "doc": {
+    "number": "MFLY-UMR-2026-8801",
+    "customer": "Imaginary Family",
+    "totalPax": 4,
+    "netTotalPkr": 760760,
+    "theme": "premium",
+    "totalsSource": "client",
+    "quotation": {
+     "typeCode": "UMR",
+     "clientType": "B2C",
+     "customer": {
+      "name": "Imaginary Family"
+     },
+     "trip": {
+      "adults": 2,
+      "children": 2,
+      "infants": 0,
+      "takeOff": "2027-02-10",
+      "return": "2027-02-20",
+      "preparedBy": "Imaginary Rep"
+     },
+     "lines": {
+      "hotels": [
+       {
+        "city": "Makkah",
+        "hotel": "Imaginary Inn Makkah",
+        "stars": "4 Star",
+        "roomType": "Quad",
+        "rooms": 1,
+        "pax": 4,
+        "checkIn": "2027-02-10",
+        "checkOut": "2027-02-15",
+        "rateSar": 720,
+        "basis": "Per Room",
+        "extraBeds": 0,
+        "extraBedRatePerNightSar": 0
+       },
+       {
+        "city": "Madinah",
+        "hotel": "Imaginary Inn Madinah",
+        "stars": "4 Star",
+        "roomType": "Quad",
+        "rooms": 1,
+        "pax": 4,
+        "checkIn": "2027-02-15",
+        "checkOut": "2027-02-20",
+        "rateSar": 560,
+        "basis": "Per Room",
+        "extraBeds": 0,
+        "extraBedRatePerNightSar": 0
+       }
+      ],
+      "visas": [
+       {
+        "visaType": "Umrah Visa",
+        "duration": "30 days",
+        "category": "Adult",
+        "pax": 2,
+        "rateSar": 620
+       },
+       {
+        "visaType": "Umrah Visa",
+        "duration": "30 days",
+        "category": "Child",
+        "pax": 1,
+        "rateSar": 620
+       }
+      ],
+      "transport": [
+       {
+        "service": "Private transport",
+        "route": "JED - Makkah - JED",
+        "vehicle": "Coaster",
+        "date": "2027-02-10",
+        "basis": "Per Vehicle",
+        "qty": 1,
+        "rate": 1750,
+        "currency": "SAR",
+        "category": ""
+       }
+      ],
+      "services": []
+     },
+     "pricing": {
+      "roe": 76,
+      "discountType": "None",
+      "discountValue": null,
+      "discBlank": true,
+      "netTotalPkr": 760760
+     },
+     "payments": []
+    }
+   },
+   "bars": [
+    [
+     "Total amount",
+     "PKR 760,760"
+    ],
+    [
+     "Total in SAR",
+     "SAR 10,010"
+    ]
+   ],
+   "rate": "1 SAR = PKR 76"
+  },
+  {
+   "about": "The same visa, but a child pays less for the ticket",
+   "doc": {
+    "number": "MFLY-UMR-2026-8801",
+    "customer": "Imaginary Family",
+    "totalPax": 4,
+    "netTotalPkr": 1220880,
+    "theme": "premium",
+    "totalsSource": "client",
+    "quotation": {
+     "typeCode": "UMR",
+     "clientType": "B2C",
+     "customer": {
+      "name": "Imaginary Family"
+     },
+     "trip": {
+      "adults": 2,
+      "children": 2,
+      "infants": 0,
+      "takeOff": "2027-02-10",
+      "return": "2027-02-20",
+      "preparedBy": "Imaginary Rep"
+     },
+     "lines": {
+      "hotels": [
+       {
+        "city": "Makkah",
+        "hotel": "Imaginary Inn Makkah",
+        "stars": "4 Star",
+        "roomType": "Quad",
+        "rooms": 1,
+        "pax": 4,
+        "checkIn": "2027-02-10",
+        "checkOut": "2027-02-15",
+        "rateSar": 720,
+        "basis": "Per Room",
+        "extraBeds": 0,
+        "extraBedRatePerNightSar": 0
+       },
+       {
+        "city": "Madinah",
+        "hotel": "Imaginary Inn Madinah",
+        "stars": "4 Star",
+        "roomType": "Quad",
+        "rooms": 1,
+        "pax": 4,
+        "checkIn": "2027-02-15",
+        "checkOut": "2027-02-20",
+        "rateSar": 560,
+        "basis": "Per Room",
+        "extraBeds": 0,
+        "extraBedRatePerNightSar": 0
+       }
+      ],
+      "visas": [
+       {
+        "visaType": "Umrah Visa",
+        "duration": "30 days",
+        "category": "Adult",
+        "pax": 2,
+        "rateSar": 620
+       },
+       {
+        "visaType": "Umrah Visa",
+        "duration": "30 days",
+        "category": "Child",
+        "pax": 2,
+        "rateSar": 620
+       }
+      ],
+      "transport": [
+       {
+        "service": "Private transport",
+        "route": "JED - Makkah - JED",
+        "vehicle": "Coaster",
+        "date": "2027-02-10",
+        "basis": "Per Vehicle",
+        "qty": 1,
+        "rate": 1750,
+        "currency": "SAR",
+        "category": ""
+       }
+      ],
+      "services": [
+       {
+        "service": "Imaginary Air, adult",
+        "route": "",
+        "details": "",
+        "travelClass": "",
+        "type": "",
+        "date": "",
+        "basis": "Per Adult",
+        "qty": 2,
+        "rate": 118000,
+        "currency": "PKR",
+        "category": ""
+       },
+       {
+        "service": "Imaginary Air, child",
+        "route": "",
+        "details": "",
+        "travelClass": "",
+        "type": "",
+        "date": "",
+        "basis": "Per Child",
+        "qty": 2,
+        "rate": 88500,
+        "currency": "PKR",
+        "category": ""
+       }
+      ]
+     },
+     "pricing": {
+      "roe": 76,
+      "discountType": "None",
+      "discountValue": null,
+      "discBlank": true,
+      "netTotalPkr": 1220880
+     },
+     "payments": []
+    }
+   },
+   "bars": [
+    [
+     "Total amount",
+     "PKR 1,220,880"
+    ],
+    [
+     "Total in SAR",
+     "SAR 16,064"
+    ]
+   ],
+   "rate": "1 SAR = PKR 76"
+  },
+  {
+   "about": "The same visa and the same ticket, in riyals and in rupees: one price per person",
+   "doc": {
+    "number": "MFLY-UMR-2026-8801",
+    "customer": "Imaginary Family",
+    "totalPax": 4,
+    "netTotalPkr": 1279880,
+    "theme": "premium",
+    "totalsSource": "client",
+    "quotation": {
+     "typeCode": "UMR",
+     "clientType": "B2C",
+     "customer": {
+      "name": "Imaginary Family"
+     },
+     "trip": {
+      "adults": 2,
+      "children": 2,
+      "infants": 0,
+      "takeOff": "2027-02-10",
+      "return": "2027-02-20",
+      "preparedBy": "Imaginary Rep"
+     },
+     "lines": {
+      "hotels": [
+       {
+        "city": "Makkah",
+        "hotel": "Imaginary Inn Makkah",
+        "stars": "4 Star",
+        "roomType": "Quad",
+        "rooms": 1,
+        "pax": 4,
+        "checkIn": "2027-02-10",
+        "checkOut": "2027-02-15",
+        "rateSar": 720,
+        "basis": "Per Room",
+        "extraBeds": 0,
+        "extraBedRatePerNightSar": 0
+       },
+       {
+        "city": "Madinah",
+        "hotel": "Imaginary Inn Madinah",
+        "stars": "4 Star",
+        "roomType": "Quad",
+        "rooms": 1,
+        "pax": 4,
+        "checkIn": "2027-02-15",
+        "checkOut": "2027-02-20",
+        "rateSar": 560,
+        "basis": "Per Room",
+        "extraBeds": 0,
+        "extraBedRatePerNightSar": 0
+       }
+      ],
+      "visas": [
+       {
+        "visaType": "Umrah Visa",
+        "duration": "30 days",
+        "category": "Adult",
+        "pax": 2,
+        "rateSar": 620
+       },
+       {
+        "visaType": "Umrah Visa",
+        "duration": "30 days",
+        "category": "Child",
+        "pax": 2,
+        "rateSar": 620
+       }
+      ],
+      "transport": [
+       {
+        "service": "Private transport",
+        "route": "JED - Makkah - JED",
+        "vehicle": "Coaster",
+        "date": "2027-02-10",
+        "basis": "Per Vehicle",
+        "qty": 1,
+        "rate": 1750,
+        "currency": "SAR",
+        "category": ""
+       }
+      ],
+      "services": [
+       {
+        "service": "Imaginary Air, adult",
+        "route": "",
+        "details": "",
+        "travelClass": "",
+        "type": "",
+        "date": "",
+        "basis": "Per Adult",
+        "qty": 2,
+        "rate": 118000,
+        "currency": "PKR",
+        "category": ""
+       },
+       {
+        "service": "Imaginary Air, child",
+        "route": "",
+        "details": "",
+        "travelClass": "",
+        "type": "",
+        "date": "",
+        "basis": "Per Child",
+        "qty": 2,
+        "rate": 118000,
+        "currency": "PKR",
+        "category": ""
+       }
+      ]
+     },
+     "pricing": {
+      "roe": 76,
+      "discountType": "None",
+      "discountValue": null,
+      "discBlank": true,
+      "netTotalPkr": 1279880
+     },
+     "payments": []
+    }
+   },
+   "bars": [
+    [
+     "Total amount",
+     "PKR 1,279,880"
+    ],
+    [
+     "Total per person (4 travellers)",
+     "PKR 319,970"
+    ],
+    [
+     "Total in SAR",
+     "SAR 16,841"
+    ],
+    [
+     "Per person in SAR",
+     "SAR 4,210"
+    ]
+   ],
+   "rate": "1 SAR = PKR 76"
+  },
+  {
+   "about": "The same visa, but one adult of two takes an extra",
+   "doc": {
+    "number": "MFLY-UMR-2026-8801",
+    "customer": "Imaginary Family",
+    "totalPax": 4,
+    "netTotalPkr": 814720,
+    "theme": "premium",
+    "totalsSource": "client",
+    "quotation": {
+     "typeCode": "UMR",
+     "clientType": "B2C",
+     "customer": {
+      "name": "Imaginary Family"
+     },
+     "trip": {
+      "adults": 2,
+      "children": 2,
+      "infants": 0,
+      "takeOff": "2027-02-10",
+      "return": "2027-02-20",
+      "preparedBy": "Imaginary Rep"
+     },
+     "lines": {
+      "hotels": [
+       {
+        "city": "Makkah",
+        "hotel": "Imaginary Inn Makkah",
+        "stars": "4 Star",
+        "roomType": "Quad",
+        "rooms": 1,
+        "pax": 4,
+        "checkIn": "2027-02-10",
+        "checkOut": "2027-02-15",
+        "rateSar": 720,
+        "basis": "Per Room",
+        "extraBeds": 0,
+        "extraBedRatePerNightSar": 0
+       },
+       {
+        "city": "Madinah",
+        "hotel": "Imaginary Inn Madinah",
+        "stars": "4 Star",
+        "roomType": "Quad",
+        "rooms": 1,
+        "pax": 4,
+        "checkIn": "2027-02-15",
+        "checkOut": "2027-02-20",
+        "rateSar": 560,
+        "basis": "Per Room",
+        "extraBeds": 0,
+        "extraBedRatePerNightSar": 0
+       }
+      ],
+      "visas": [
+       {
+        "visaType": "Umrah Visa",
+        "duration": "30 days",
+        "category": "Adult",
+        "pax": 2,
+        "rateSar": 620
+       },
+       {
+        "visaType": "Umrah Visa",
+        "duration": "30 days",
+        "category": "Child",
+        "pax": 2,
+        "rateSar": 620
+       }
+      ],
+      "transport": [
+       {
+        "service": "Private transport",
+        "route": "JED - Makkah - JED",
+        "vehicle": "Coaster",
+        "date": "2027-02-10",
+        "basis": "Per Vehicle",
+        "qty": 1,
+        "rate": 1750,
+        "currency": "SAR",
+        "category": ""
+       }
+      ],
+      "services": [
+       {
+        "service": "Imaginary wheelchair",
+        "route": "",
+        "details": "",
+        "travelClass": "",
+        "type": "",
+        "date": "",
+        "basis": "Per Adult",
+        "qty": 1,
+        "rate": 90,
+        "currency": "SAR",
+        "category": ""
+       }
+      ]
+     },
+     "pricing": {
+      "roe": 76,
+      "discountType": "None",
+      "discountValue": null,
+      "discBlank": true,
+      "netTotalPkr": 814720
+     },
+     "payments": []
+    }
+   },
+   "bars": [
+    [
+     "Total amount",
+     "PKR 814,720"
+    ],
+    [
+     "Total in SAR",
+     "SAR 10,720"
+    ]
+   ],
+   "rate": "1 SAR = PKR 76"
+  },
+  {
+   "about": "Rooms of three sizes on the same nights: the price per person is an average",
+   "doc": {
+    "number": "MFLY-UMR-2026-8801",
+    "customer": "Imaginary Family",
+    "totalPax": 9,
+    "netTotalPkr": 1869980,
+    "theme": "premium",
+    "totalsSource": "client",
+    "quotation": {
+     "typeCode": "UMR",
+     "clientType": "B2C",
+     "customer": {
+      "name": "Imaginary Family"
+     },
+     "trip": {
+      "adults": 9,
+      "children": 0,
+      "infants": 0,
+      "takeOff": "2027-02-10",
+      "return": "2027-02-20",
+      "preparedBy": "Imaginary Rep"
+     },
+     "lines": {
+      "hotels": [
+       {
+        "city": "Makkah",
+        "hotel": "Imaginary Inn Makkah",
+        "stars": "4 Star",
+        "roomType": "Double",
+        "rooms": 1,
+        "pax": 2,
+        "checkIn": "2027-02-10",
+        "checkOut": "2027-02-15",
+        "rateSar": 540,
+        "basis": "Per Room",
+        "extraBeds": 0,
+        "extraBedRatePerNightSar": 0
+       },
+       {
+        "city": "Makkah",
+        "hotel": "Imaginary Inn Makkah",
+        "stars": "4 Star",
+        "roomType": "Triple",
+        "rooms": 1,
+        "pax": 3,
+        "checkIn": "2027-02-10",
+        "checkOut": "2027-02-15",
+        "rateSar": 640,
+        "basis": "Per Room",
+        "extraBeds": 0,
+        "extraBedRatePerNightSar": 0
+       },
+       {
+        "city": "Makkah",
+        "hotel": "Imaginary Inn Makkah",
+        "stars": "4 Star",
+        "roomType": "Quad",
+        "rooms": 1,
+        "pax": 4,
+        "checkIn": "2027-02-10",
+        "checkOut": "2027-02-15",
+        "rateSar": 720,
+        "basis": "Per Room",
+        "extraBeds": 0,
+        "extraBedRatePerNightSar": 0
+       },
+       {
+        "city": "Madinah",
+        "hotel": "Imaginary Inn Madinah",
+        "stars": "4 Star",
+        "roomType": "Double",
+        "rooms": 1,
+        "pax": 2,
+        "checkIn": "2027-02-15",
+        "checkOut": "2027-02-20",
+        "rateSar": 410,
+        "basis": "Per Room",
+        "extraBeds": 0,
+        "extraBedRatePerNightSar": 0
+       },
+       {
+        "city": "Madinah",
+        "hotel": "Imaginary Inn Madinah",
+        "stars": "4 Star",
+        "roomType": "Triple",
+        "rooms": 1,
+        "pax": 3,
+        "checkIn": "2027-02-15",
+        "checkOut": "2027-02-20",
+        "rateSar": 495,
+        "basis": "Per Room",
+        "extraBeds": 0,
+        "extraBedRatePerNightSar": 0
+       },
+       {
+        "city": "Madinah",
+        "hotel": "Imaginary Inn Madinah",
+        "stars": "4 Star",
+        "roomType": "Quad",
+        "rooms": 1,
+        "pax": 4,
+        "checkIn": "2027-02-15",
+        "checkOut": "2027-02-20",
+        "rateSar": 560,
+        "basis": "Per Room",
+        "extraBeds": 0,
+        "extraBedRatePerNightSar": 0
+       }
+      ],
+      "visas": [
+       {
+        "visaType": "Umrah Visa",
+        "duration": "30 days",
+        "category": "Adult",
+        "pax": 9,
+        "rateSar": 620
+       }
+      ],
+      "transport": [
+       {
+        "service": "Private transport",
+        "route": "JED - Makkah - JED",
+        "vehicle": "Coaster",
+        "date": "2027-02-10",
+        "basis": "Per Vehicle",
+        "qty": 1,
+        "rate": 1750,
+        "currency": "SAR",
+        "category": ""
+       },
+       {
+        "service": "Ziyarat",
+        "route": "JED - Makkah - JED",
+        "vehicle": "Coaster",
+        "date": "2027-02-10",
+        "basis": "Per Vehicle",
+        "qty": 1,
+        "rate": 450,
+        "currency": "SAR",
+        "category": ""
+       }
+      ],
+      "services": []
+     },
+     "pricing": {
+      "roe": 76,
+      "discountType": "None",
+      "discountValue": null,
+      "discBlank": true,
+      "netTotalPkr": 1869980
+     },
+     "payments": []
+    }
+   },
+   "bars": [
+    [
+     "Total amount",
+     "PKR 1,869,980"
+    ],
+    [
+     "Average per person (9 travellers)",
+     "PKR 207,776"
+    ],
+    [
+     "Total in SAR",
+     "SAR 24,605"
+    ],
+    [
+     "Average per person in SAR",
+     "SAR 2,734"
+    ]
+   ],
+   "rate": "1 SAR = PKR 76"
+  },
+  {
+   "about": "Two room sizes and an infant nobody charges: an average over six",
+   "doc": {
+    "number": "MFLY-UMR-2026-8801",
+    "customer": "Imaginary Family",
+    "totalPax": 7,
+    "netTotalPkr": 478800,
+    "theme": "premium",
+    "totalsSource": "client",
+    "quotation": {
+     "typeCode": "UMR",
+     "clientType": "B2C",
+     "customer": {
+      "name": "Imaginary Family"
+     },
+     "trip": {
+      "adults": 6,
+      "children": 0,
+      "infants": 1,
+      "takeOff": "2027-02-10",
+      "return": "2027-02-20",
+      "preparedBy": "Imaginary Rep"
+     },
+     "lines": {
+      "hotels": [
+       {
+        "city": "Makkah",
+        "hotel": "Imaginary Inn Makkah",
+        "stars": "4 Star",
+        "roomType": "Double",
+        "rooms": 1,
+        "pax": 2,
+        "checkIn": "2027-02-10",
+        "checkOut": "2027-02-15",
+        "rateSar": 540,
+        "basis": "Per Room",
+        "extraBeds": 0,
+        "extraBedRatePerNightSar": 0
+       },
+       {
+        "city": "Makkah",
+        "hotel": "Imaginary Inn Makkah",
+        "stars": "4 Star",
+        "roomType": "Quad",
+        "rooms": 1,
+        "pax": 4,
+        "checkIn": "2027-02-10",
+        "checkOut": "2027-02-15",
+        "rateSar": 720,
+        "basis": "Per Room",
+        "extraBeds": 0,
+        "extraBedRatePerNightSar": 0
+       }
+      ],
+      "visas": [],
+      "transport": [],
+      "services": []
+     },
+     "pricing": {
+      "roe": 76,
+      "discountType": "None",
+      "discountValue": null,
+      "discBlank": true,
+      "netTotalPkr": 478800
+     },
+     "payments": []
+    }
+   },
+   "bars": [
+    [
+     "Total amount",
+     "PKR 478,800"
+    ],
+    [
+     "Average per person (6 travellers, infants not counted)",
+     "PKR 79,800"
+    ],
+    [
+     "Total in SAR",
+     "SAR 6,300"
+    ],
+    [
+     "Average per person in SAR",
+     "SAR 1,050"
+    ]
+   ],
+   "rate": "1 SAR = PKR 76"
+  },
+  {
+   "about": "A quad in Makkah, then two doubles in Madinah: everybody moves, one price",
+   "doc": {
+    "number": "MFLY-UMR-2026-8801",
+    "customer": "Imaginary Family",
+    "totalPax": 4,
+    "netTotalPkr": 585200,
+    "theme": "premium",
+    "totalsSource": "client",
+    "quotation": {
+     "typeCode": "UMR",
+     "clientType": "B2C",
+     "customer": {
+      "name": "Imaginary Family"
+     },
+     "trip": {
+      "adults": 4,
+      "children": 0,
+      "infants": 0,
+      "takeOff": "2027-02-10",
+      "return": "2027-02-20",
+      "preparedBy": "Imaginary Rep"
+     },
+     "lines": {
+      "hotels": [
+       {
+        "city": "Makkah",
+        "hotel": "Imaginary Inn Makkah",
+        "stars": "4 Star",
+        "roomType": "Quad",
+        "rooms": 1,
+        "pax": 4,
+        "checkIn": "2027-02-10",
+        "checkOut": "2027-02-15",
+        "rateSar": 720,
+        "basis": "Per Room",
+        "extraBeds": 0,
+        "extraBedRatePerNightSar": 0
+       },
+       {
+        "city": "Madinah",
+        "hotel": "Imaginary Inn Madinah",
+        "stars": "4 Star",
+        "roomType": "Double",
+        "rooms": 2,
+        "pax": 4,
+        "checkIn": "2027-02-15",
+        "checkOut": "2027-02-20",
+        "rateSar": 410,
+        "basis": "Per Room",
+        "extraBeds": 0,
+        "extraBedRatePerNightSar": 0
+       }
+      ],
+      "visas": [],
+      "transport": [],
+      "services": []
+     },
+     "pricing": {
+      "roe": 76,
+      "discountType": "None",
+      "discountValue": null,
+      "discBlank": true,
+      "netTotalPkr": 585200
+     },
+     "payments": []
+    }
+   },
+   "bars": [
+    [
+     "Total amount",
+     "PKR 585,200"
+    ],
+    [
+     "Total per person (4 travellers)",
+     "PKR 146,300"
+    ],
+    [
+     "Total in SAR",
+     "SAR 7,700"
+    ],
+    [
+     "Per person in SAR",
+     "SAR 1,925"
+    ]
+   ],
+   "rate": "1 SAR = PKR 76"
+  },
+  {
+   "about": "One size under three names: a double, a twin and a double room",
+   "doc": {
+    "number": "MFLY-UMR-2026-8801",
+    "customer": "Imaginary Family",
+    "totalPax": 6,
+    "netTotalPkr": 608000,
+    "theme": "premium",
+    "totalsSource": "client",
+    "quotation": {
+     "typeCode": "UMR",
+     "clientType": "B2C",
+     "customer": {
+      "name": "Imaginary Family"
+     },
+     "trip": {
+      "adults": 6,
+      "children": 0,
+      "infants": 0,
+      "takeOff": "2027-02-10",
+      "return": "2027-02-20",
+      "preparedBy": "Imaginary Rep"
+     },
+     "lines": {
+      "hotels": [
+       {
+        "city": "Makkah",
+        "hotel": "Imaginary Inn Makkah",
+        "stars": "4 Star",
+        "roomType": "Double",
+        "rooms": 1,
+        "pax": 2,
+        "checkIn": "2027-02-10",
+        "checkOut": "2027-02-15",
+        "rateSar": 540,
+        "basis": "Per Room",
+        "extraBeds": 0,
+        "extraBedRatePerNightSar": 0
+       },
+       {
+        "city": "Makkah",
+        "hotel": "Imaginary Inn Makkah",
+        "stars": "4 Star",
+        "roomType": "Twin sharing",
+        "rooms": 1,
+        "pax": 2,
+        "checkIn": "2027-02-10",
+        "checkOut": "2027-02-15",
+        "rateSar": 560,
+        "basis": "Per Room",
+        "extraBeds": 0,
+        "extraBedRatePerNightSar": 0
+       },
+       {
+        "city": "Makkah",
+        "hotel": "Imaginary Inn Makkah",
+        "stars": "4 Star",
+        "roomType": " double room ",
+        "rooms": 1,
+        "pax": 2,
+        "checkIn": "2027-02-10",
+        "checkOut": "2027-02-15",
+        "rateSar": 500,
+        "basis": "Per Room",
+        "extraBeds": 0,
+        "extraBedRatePerNightSar": 0
+       }
+      ],
+      "visas": [],
+      "transport": [],
+      "services": []
+     },
+     "pricing": {
+      "roe": 76,
+      "discountType": "None",
+      "discountValue": null,
+      "discBlank": true,
+      "netTotalPkr": 608000
+     },
+     "payments": []
+    }
+   },
+   "bars": [
+    [
+     "Total amount",
+     "PKR 608,000"
+    ],
+    [
+     "Total per person (6 travellers)",
+     "PKR 101,333"
+    ],
+    [
+     "Total in SAR",
+     "SAR 8,000"
+    ],
+    [
+     "Per person in SAR",
+     "SAR 1,333"
+    ]
+   ],
+   "rate": "1 SAR = PKR 76"
+  },
+  {
+   "about": "A suite beside a double, only one night in common: an average",
+   "doc": {
+    "number": "MFLY-UMR-2026-8801",
+    "customer": "Imaginary Family",
+    "totalPax": 4,
+    "netTotalPkr": 547200,
+    "theme": "premium",
+    "totalsSource": "client",
+    "quotation": {
+     "typeCode": "UMR",
+     "clientType": "B2C",
+     "customer": {
+      "name": "Imaginary Family"
+     },
+     "trip": {
+      "adults": 4,
+      "children": 0,
+      "infants": 0,
+      "takeOff": "2027-02-10",
+      "return": "2027-02-20",
+      "preparedBy": "Imaginary Rep"
+     },
+     "lines": {
+      "hotels": [
+       {
+        "city": "Makkah",
+        "hotel": "Imaginary Inn Makkah",
+        "stars": "4 Star",
+        "roomType": "Double",
+        "rooms": 1,
+        "pax": 2,
+        "checkIn": "2027-02-10",
+        "checkOut": "2027-02-15",
+        "rateSar": 540,
+        "basis": "Per Room",
+        "extraBeds": 0,
+        "extraBedRatePerNightSar": 0
+       },
+       {
+        "city": "Makkah",
+        "hotel": "Imaginary Inn Makkah",
+        "stars": "4 Star",
+        "roomType": "Suite",
+        "rooms": 1,
+        "pax": 2,
+        "checkIn": "2027-02-14",
+        "checkOut": "2027-02-19",
+        "rateSar": 900,
+        "basis": "Per Room",
+        "extraBeds": 0,
+        "extraBedRatePerNightSar": 0
+       }
+      ],
+      "visas": [],
+      "transport": [],
+      "services": []
+     },
+     "pricing": {
+      "roe": 76,
+      "discountType": "None",
+      "discountValue": null,
+      "discBlank": true,
+      "netTotalPkr": 547200
+     },
+     "payments": []
+    }
+   },
+   "bars": [
+    [
+     "Total amount",
+     "PKR 547,200"
+    ],
+    [
+     "Average per person (4 travellers)",
+     "PKR 136,800"
+    ],
+    [
+     "Total in SAR",
+     "SAR 7,200"
+    ],
+    [
+     "Average per person in SAR",
+     "SAR 1,800"
+    ]
+   ],
+   "rate": "1 SAR = PKR 76"
+  },
+  {
+   "about": "A room type nobody typed, or a room without a price, says nothing about the size",
+   "doc": {
+    "number": "MFLY-UMR-2026-8801",
+    "customer": "Imaginary Family",
+    "totalPax": 4,
+    "netTotalPkr": 205200,
+    "theme": "premium",
+    "totalsSource": "client",
+    "quotation": {
+     "typeCode": "UMR",
+     "clientType": "B2C",
+     "customer": {
+      "name": "Imaginary Family"
+     },
+     "trip": {
+      "adults": 4,
+      "children": 0,
+      "infants": 0,
+      "takeOff": "2027-02-10",
+      "return": "2027-02-20",
+      "preparedBy": "Imaginary Rep"
+     },
+     "lines": {
+      "hotels": [
+       {
+        "city": "Makkah",
+        "hotel": "Imaginary Inn Makkah",
+        "stars": "4 Star",
+        "roomType": "Double",
+        "rooms": 1,
+        "pax": 2,
+        "checkIn": "2027-02-10",
+        "checkOut": "2027-02-15",
+        "rateSar": 540,
+        "basis": "Per Room",
+        "extraBeds": 0,
+        "extraBedRatePerNightSar": 0
+       },
+       {
+        "city": "Makkah",
+        "hotel": "Imaginary Inn Makkah",
+        "stars": "4 Star",
+        "roomType": "",
+        "rooms": 1,
+        "pax": 2,
+        "checkIn": "2027-02-10",
+        "checkOut": "2027-02-15",
+        "rateSar": 0,
+        "basis": "Per Room",
+        "extraBeds": 0,
+        "extraBedRatePerNightSar": 0
+       },
+       {
+        "city": "Makkah",
+        "hotel": "Imaginary Inn Makkah",
+        "stars": "4 Star",
+        "roomType": "Quad",
+        "rooms": 1,
+        "pax": 2,
+        "checkIn": "2027-02-10",
+        "checkOut": "2027-02-15",
+        "rateSar": 0,
+        "basis": "Per Room",
+        "extraBeds": 0,
+        "extraBedRatePerNightSar": 0
+       }
+      ],
+      "visas": [],
+      "transport": [],
+      "services": []
+     },
+     "pricing": {
+      "roe": 76,
+      "discountType": "None",
+      "discountValue": null,
+      "discBlank": true,
+      "netTotalPkr": 205200
+     },
+     "payments": []
+    }
+   },
+   "bars": [
+    [
+     "Total amount",
+     "PKR 205,200"
+    ],
+    [
+     "Total per person (4 travellers)",
+     "PKR 51,300"
+    ],
+    [
+     "Total in SAR",
+     "SAR 2,700"
+    ],
+    [
+     "Per person in SAR",
+     "SAR 675"
+    ]
+   ],
+   "rate": "1 SAR = PKR 76"
   }
  ]
 }

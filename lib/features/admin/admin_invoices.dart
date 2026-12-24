@@ -39,7 +39,12 @@ import '../../data/invoice_cancel.dart';
 import '../../data/invoice_costs.dart';
 import '../../data/invoice_money_move.dart';
 import '../../data/invoice_payment.dart'
-    show invoiceNumberFromReceipt, partOfPaymentText, receiptDeleteWords;
+    show
+        invoiceNumberFromReceipt,
+        paidOnOf,
+        partOfPaymentText,
+        receiptDeleteWords,
+        voidPartOfPaymentText;
 import '../../data/finance_providers.dart'
     show
         docSettingsProvider,
@@ -184,7 +189,7 @@ class _AdminInvoicesSectionState
           '${d.taxPkr}', '${d.totalPkr}', '${d.paidPkr}',
           '${d.balancePkr}', d.status,
           d.createdAt == null ? '' : _fmt.format(d.createdAt!),
-          d.paidAt == null ? '' : _fmt.format(d.paidAt!),
+          if (paidOnOf(d) case final on?) _fmt.format(on) else '',
         ]
     ];
     return csv
@@ -1593,8 +1598,13 @@ class _InvoiceDetailDialogState
                 InvoiceDaysTags(doc),
                 const SizedBox(height: AppSpace.sm),
               ],
-              if (isReceipt && !isVoidReceipt(doc))
-                ReadFirst(partOfPaymentText(doc, otherParts(ref, doc)),
+              if (isReceipt)
+                ReadFirst(
+                    isVoidReceipt(doc)
+                        ? voidPartOfPaymentText(
+                            doc, otherParts(ref, doc, gone: true),
+                            stands: otherParts(ref, doc))
+                        : partOfPaymentText(doc, otherParts(ref, doc)),
                     key: const ValueKey('receipt-part-of')),
               DetailRow('Number', doc.number),
               DetailRow('Type',
@@ -1609,8 +1619,8 @@ class _InvoiceDetailDialogState
               DetailRow('Service details', doc.serviceCategory),
               DetailRow('Created',
                   _fmt.format(doc.createdAt ?? DateTime.now())),
-              if (doc.paidAt != null)
-                DetailRow('Paid on', _fmt.format(doc.paidAt!)),
+              if (paidOnOf(doc) case final on?)
+                DetailRow('Paid on', _fmt.format(on)),
               DetailRow('Payment method', doc.paymentMethod ?? ''),
               if (isReceipt && doc.currency != 'PKR' && doc.totalFx > 0)
                 DetailRow('Received in',

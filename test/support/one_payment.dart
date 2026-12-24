@@ -19,6 +19,7 @@ library;
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:mavensfly/data/finance_providers.dart';
 import 'package:mavensfly/data/invoice_costs.dart';
+import 'package:mavensfly/data/invoice_money_move.dart';
 import 'package:mavensfly/data/models/cms_models.dart';
 import 'package:mavensfly/data/models/finance_models.dart';
 import 'package:mavensfly/data/vendor_payables.dart';
@@ -114,11 +115,66 @@ Future<List<InvoiceDoc>> payExample({
   onAccount: onAccount > 0 ? (account: alNoor, amountPkr: onAccount) : null,
 );
 
+/// What the database's rules ask of a ledger entry that is written: it stands
+/// on the department of its invoice, as the invoice is before the write
+/// (`invoiceDeptAgrees`), and it is of no closed month, neither as it was nor
+/// as it is to be (`booksOpen`). For [MemStore.rules].
+bool ledgerRules(
+  String path,
+  Map<String, dynamic>? was,
+  Map<String, dynamic>? next,
+) {
+  if (!path.startsWith('finTxns/')) return true;
+  final until = '${store.docs['settings/books']?['closedUntilIso'] ?? ''}';
+  for (final e in [was, next]) {
+    if (e != null && '${e['date'] ?? ''}'.compareTo(until) < 0) return false;
+  }
+  final invoice = store.docs['invoices/${next?['invoiceId'] ?? ''}'];
+  return next == null || invoice == null || invoice['dept'] == next['dept'];
+}
+
 /// The live receipts of the ledger, the parts of the payment among them.
 List<FinTxn> noorReceipts() => [
   for (final t in txns())
     if (t.voucher == VoucherType.receipt && !t.voided) t,
 ];
+
+/// The invoice [number] goes to the account of [to], and its money with it: the
+/// invoice window as the CEO has it, answered "Move the money too".
+Future<void> moveNoorInvoice(String number, Party to) async {
+  final ceo = AdminRepo(
+    const StaffMember(
+      email: 'ceo@example.test',
+      name: 'CEO',
+      department: Department.superAdmin,
+    ),
+  );
+  final d = noorInvoice(number);
+  final goes = InvoiceDoc.fromMap(d.id, {
+    ...d.toMap(),
+    'agentId': to.id,
+    'customerName': to.name,
+    'agencyName': to.name,
+    'phone': to.phone,
+  });
+  final money = (await ceo.moneyOnMovedInvoice(d, goes))!;
+  await ceo.saveInvoiceWithMoney(
+    money.invoiceAfter(goes, InvoiceMoneyAnswer.move),
+    money: money,
+    answer: InvoiceMoneyAnswer.move,
+  );
+}
+
+/// The part of [amountPkr] as "Edit receipt" left it until 23 December 2026:
+/// its words were written afresh, without the number of the payment. Its paper
+/// kept the number.
+void loseTheNumber(num amountPkr) {
+  final t = noorReceipts().singleWhere((t) => t.amountPkr == amountPkr);
+  store.docs['finTxns/${t.id}']!['description'] = t.description.replaceFirst(
+    RegExp(r' · Receipt MF-CRV-[0-9-]+'),
+    '',
+  );
+}
 
 const haramRooms = Party(
   id: 'VE9',
@@ -193,4 +249,31 @@ Future<void> oweAndPayRooms() async {
   oweRooms(kNoorB, 110880, 4);
   oweRooms(kNoorC, 90000, 3);
   await payRooms({kNoorA: 15250, kNoorB: 110880, kNoorC: 73870});
+}
+
+/// His bill for the rooms of [invoice] is corrected to [amountPkr] the day
+/// after the payment, as "Costs and vendors" does it: the bill that stands is
+/// taken back by an entry of its own and a new one comes in its place.
+void correctRooms(String invoice, num amountPkr, {int daysAgo = 1}) {
+  final old = txns().singleWhere((t) => t.refNo == roomsBill(invoice));
+  final back = buildCostReversal(
+    old,
+    by: 'accounts@example.test',
+    approved: true,
+    now: _ago(daysAgo),
+  );
+  final anew = buildCostBill(
+    invoice: noorInvoice(invoice),
+    n: 2,
+    vendorId: haramRooms.id,
+    vendorName: haramRooms.name,
+    service: 'hotels',
+    amountPkr: amountPkr,
+    by: 'accounts@example.test',
+    approved: true,
+    now: _ago(daysAgo),
+  );
+  for (final t in [back, anew]) {
+    store.docs['finTxns/${costDocId(t.refNo)}'] = t.toMap();
+  }
 }

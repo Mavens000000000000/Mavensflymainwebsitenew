@@ -82,13 +82,6 @@ console.log('\n2. the words a customer reads');
   const inv = de.defaultMessage('invoice', { amountText: 'Rs 1', dueText: 'Rs 1' });
   check('an invoice says its total and its balance, and a missing name is Customer',
     inv.startsWith('Dear Customer,') && inv.includes('Invoice total: Rs 1.') && inv.includes('Balance due: Rs 1.'));
-  // Word for word what lib/data/document_email.dart writes.
-  const quote = de.defaultMessage('quotation', { customerName: 'Tariq Mahmood',
-    amountText: 'Total amount: PKR 1,250,000\nExchange rate: 1 SAR = PKR 76' });
-  check('a quotation says its Summary, a figure a line, in a paragraph of its own',
-    quote === 'Dear Tariq Mahmood,\n\nPlease find your quotation attached.\n\n'
-      + 'Total amount: PKR 1,250,000\nExchange rate: 1 SAR = PKR 76\n\n'
-      + 'If you have any question, reply to this email and our team will help you.', quote);
   const rem = de.defaultMessage('paymentReminder', { customerName: 'Tariq Mahmood',
     amountText: 'PKR 185,000', dueText: 'PKR 85,000' });
   check('a payment reminder is courteous, states the balance, and allows for a payment already made',

@@ -346,8 +346,17 @@ async function postInvoiceSaleOnce(db, id, who) {
   // a receipt has already settled (a payment received later, in rupees
   // or in the invoice's currency) is not an advance: only the rest is,
   // as InvoiceDoc.advanceGiven counts it in the console.
-  const settled = (await db.collection("finTxns")
-    .where("invoiceId", "==", snap.id).get()).docs
+  const own = (await db.collection("finTxns")
+    .where("invoiceId", "==", snap.id).get()).docs;
+  // The other entries of the invoice follow it to its department, as its
+  // sale did above: what was received on it, what its vendors billed. The
+  // database holds each of them against the department of its invoice, and
+  // one that stayed behind could be neither ticked nor voided any more
+  // (AdminRepo._entriesFollow does the same for Accounts).
+  await Promise.all(own
+    .filter((d) => String((d.data() || {}).dept || "") !== dept)
+    .map((d) => d.ref.update({ dept })));
+  const settled = own
     .map((d) => d.data() || {})
     .filter((x) => x.voucher === "receipt" && x.voided !== true &&
       String(x.refNo || "") !== `${number}-ADV`)

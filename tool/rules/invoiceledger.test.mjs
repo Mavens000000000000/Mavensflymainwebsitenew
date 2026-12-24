@@ -158,6 +158,33 @@ await given({ voided: true });
 r = await post(SALES, 'inv20');
 check('a voided receipt holds nothing back', r.status === 200
   && (await of20())[0] === 'INV-20261214-0020 agentS 490000', JSON.stringify(await of20()));
+console.log('\nAn invoice whose department is corrected after it was paid');
+// The database holds every entry against the department of its invoice
+// (invoiceDeptAgrees): the receipt and the vendor's bill that stayed on the
+// old one could be neither ticked nor voided any more, by anybody.
+await db.doc('invoices/inv30').set({ ...invoice, number: 'MF-INV-20261214-0030' });
+await post(SALES, 'inv30');
+await db.doc('finTxns/r30').set({ ...receipt, refNo: 'MF-RCP-20261214-0030-P20000',
+  partyId: 'x', invoiceId: 'inv30', dept: 'umrah', reconciled: true });
+await db.doc('finTxns/b30').set({ voucher: 'bill', refNo: 'MF-INV-20261214-0030-COST-1',
+  amountPkr: 9000, date: '2026-12-15T06:00:00.000Z', debitAccountId: 'cos_umrah',
+  creditAccountId: 'ap', partyId: 'v', invoiceId: 'inv30', dept: 'umrah',
+  voided: false, approved: false });
+await db.doc('finTxns/other30').set({ ...receipt, refNo: 'MF-RCP-20261214-0031',
+  invoiceId: 'inv31', dept: 'umrah' });
+const all30 = async () => (await txns()).filter((x) => x.invoiceId === 'inv30');
+const without = (rows) => JSON.stringify(rows.map(({ dept, ...rest }) => rest));
+const were = without(await all30());
+await db.doc('invoices/inv30').set({ ...invoice, number: 'MF-INV-20261214-0030',
+  dept: 'visas' });
+r = await post(SALES, 'inv30');
+check('its sale, its tax, its receipt and its vendor\'s bill follow it', r.status === 200
+  && JSON.stringify((await all30()).map((x) => x.dept)) === JSON.stringify(
+    ['visas', 'visas', 'visas', 'visas']), JSON.stringify((await all30()).map((x) => x.dept)));
+check('nothing else of the receipt and the bill changes, and no other entry',
+  without((await all30()).slice(2)) === JSON.stringify(JSON.parse(were).slice(2))
+  && (await db.doc('finTxns/other30').get()).data().dept === 'umrah');
+
 // ── Money applied with Excess Amount (21 December 2026, LINK-01) ─────
 //
 // It raises the invoice's Paid and is in the ledger since the day it came

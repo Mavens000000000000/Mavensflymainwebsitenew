@@ -236,6 +236,7 @@ Future<bool> voidEntry(
     refundStands: _refundStands(entry, ledger),
     names: entryNamesOf(ref),
     shares: found.shares,
+    paperHidden: found.paperHidden,
   );
   return _carryOut(
     context,
@@ -332,6 +333,7 @@ Future<bool> unvoidEntry(
     canEditInvoices: canEditInvoicesFor(ref.read(staffSelfProvider).value),
     names: entryNamesOf(ref),
     shares: found.shares,
+    paperHidden: found.paperHidden,
   );
   return _carryOut(
     context,
@@ -706,7 +708,7 @@ List<FinTxn> entryDisplayOrder(Iterable<FinTxn> lines) =>
 
 /// The entry with its documents read (C-2 step 2); null when a read failed
 /// and the refusal was shown, with [titleOf] the action's title.
-Future<({LedgerEntry entry, Map<String, ShareDocs> shares})?> _resolved(
+Future<EntryDocs?> _resolved(
   BuildContext context,
   WidgetRef ref,
   FinTxn pressed,
@@ -725,7 +727,7 @@ Future<({LedgerEntry entry, Map<String, ShareDocs> shares})?> _resolved(
     );
     return null;
   }
-  return (entry: docs.entry, shares: docs.shares);
+  return docs;
 }
 
 String _claimedNumber(LedgerEntry e) {
@@ -887,7 +889,7 @@ Future<bool> _keyedConfirm(
 /// The posted card after a void: L-1's sentence for a receipt whose
 /// invoice's Paid moved, or what is off the account; of a payment of several
 /// parts the payment once, and then what each of its invoices shows now.
-/// Else the activity line.
+/// Else the activity line. Money that waited for approval was on no account.
 String _voidedWords(EntryGo go) {
   final paid = [
     for (final c in go.receipts)
@@ -895,9 +897,10 @@ String _voidedWords(EntryGo go) {
   ];
   final left = [
     for (final t in go.lines)
-      if (t.moneyOnAccount) t,
+      if (t.moneyOnAccount && t.approved) t,
   ];
-  if (paid.length + left.length == 1) {
+  final receipts = go.lines.where((t) => t.voucher == VoucherType.receipt);
+  if (receipts.length == 1 && paid.length + left.length == 1) {
     return left.isEmpty
         ? EntryWords.receiptVoided(
             _lineOf(go, paid.single).refNo,

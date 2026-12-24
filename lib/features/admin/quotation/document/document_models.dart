@@ -173,7 +173,12 @@ class DocumentSection {
     this.footnotes = const <String>[],
     this.layout = 'table',
     this.highlights = const <String>[],
+    this.roomsDiffer = false,
   });
+
+  /// True on the hotels of a group that sleeps in rooms of different sizes
+  /// on one night (roomsDifferInSize): what one person pays is an average.
+  final bool roomsDiffer;
 
   /// 'table', 'cards' (one card a line) or 'flightCards' (the sector
   /// leads). Cards are drawn for up to three lines; more fall back to
@@ -390,6 +395,10 @@ class QuotationDocument {
   int? get tripDays => takeOff != null && returnDate != null
       ? calendarDaysBetween(takeOff!, returnDate!)
       : null;
+
+  /// True when the group sleeps in rooms of different sizes on one night:
+  /// a "per person" figure is then an average.
+  bool get roomsDiffer => sections.any((s) => s.roomsDiffer);
 
   /// Builds a display document from builder models. Pure mapping — no
   /// pricing invented here; subtotals come from the pricing passed in.

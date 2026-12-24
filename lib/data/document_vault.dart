@@ -132,6 +132,29 @@ class DocSummary {
         count = (m['count'] as num?)?.toInt() ?? 0,
         verification = '${m['verification'] ?? ''}';
 
+  /// The files of several records as one tag, by the rule the server has for
+  /// one (`summaryOf`, functions/document-vault.js): verified when all of them
+  /// are, uploaded once any file is in Drive, else the worst news first.
+  static DocSummary together(List<DocSummary> all) {
+    final held = [
+      for (final s in all)
+        if (s.count > 0) s,
+    ];
+    if (held.length < 2) return held.firstOrNull ?? all.first;
+    DocSummary? of(String key) => held.where((s) => s.key == key).firstOrNull;
+    final count = held.fold<int>(0, (n, s) => n + s.count);
+    final up = of('uploaded'), verified = of('verified');
+    if (verified != null && held.every((s) => s.key == 'verified')) {
+      return DocSummary('verified', verified.label, count);
+    }
+    if (up != null || verified != null) {
+      return DocSummary('uploaded', up?.label ?? 'Receipt Uploaded', count,
+          up?.verification ?? 'Verification Pending');
+    }
+    final worst = of('pending') ?? held.first;
+    return DocSummary(worst.key, worst.label, count);
+  }
+
   /// none | uploaded | verified | pending | failed
   final String key, label, verification;
   final int count;

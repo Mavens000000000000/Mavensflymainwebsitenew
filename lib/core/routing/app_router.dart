@@ -797,16 +797,19 @@ class _DeferredLoadError extends StatelessWidget {
 ///
 /// A window, a page over the console or one part of a screen that cannot be
 /// built says so in its own place ([BrokenPart]) and the console behind it
-/// stands; this page is for a fault that leaves no screen to stand on.
+/// stands; this page is for a fault that leaves no screen to stand on. What
+/// a window cannot lay out or paint leaves a hole in that window only, and
+/// the log has the fault.
 ///
 /// The load-failure guard in [DeferredRoute] catches loadLibrary() failures
 /// only. If the loaded screen's own build throws — as /admin did on
 /// 18 Nov 2026 (load completed, sign-in form never appeared, plain grey
 /// box) — the FutureBuilder completes successfully and the grey
 /// placeholder appears with no message. This boundary makes that throw
-/// visible: the exception text plus the stack trace (which names the
-/// throwing widget — the exception message alone usually does not), and a
-/// Try again button that re-attempts the child's build.
+/// visible: the kind of the fault plus the places in the code (which name
+/// the throwing widget — the exception message alone usually does not), and
+/// a Try again button that re-attempts the child's build. Not the message
+/// itself: it can hold a value out of the record.
 ///
 /// Scoped to the /admin route only: the boundary is mounted inside the
 /// route's `loaded:` builder, so it exists only while the console is on
@@ -855,6 +858,7 @@ class _AdminErrorBoundaryState extends State<AdminErrorBoundary> {
               .contains(details.library)) {
         return;
       }
+      if (!_breaksOwnScreen(details)) return;
       // The handler runs inside the failed build; defer the rebuild
       // until the frame is done.
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -863,6 +867,26 @@ class _AdminErrorBoundaryState extends State<AdminErrorBoundary> {
         }
       });
     };
+  }
+
+  /// Whether what failed stands in the console's own screen. A window, a
+  /// menu or a page over it is drawn beside it, not in it: a drawing that
+  /// fails there took the whole console away until 24 Dec 2026, with the work
+  /// typed on the page behind.
+  bool _breaksOwnScreen(FlutterErrorDetails details) {
+    final screen = context.findRenderObject();
+    final named = details.informationCollector?.call() ?? const [];
+    for (final node in named) {
+      final failed = node.value;
+      if (screen == null || failed is! RenderObject) continue;
+      RenderObject? at = failed;
+      while (at != null && !identical(at, screen)) {
+        at = at.parent;
+      }
+      return at != null;
+    }
+    // A fault in building names no place; [BrokenPart] knows where it was.
+    return true;
   }
 
   @override
@@ -876,7 +900,7 @@ class _AdminErrorBoundaryState extends State<AdminErrorBoundary> {
   Widget build(BuildContext context) {
     final error = _error;
     if (error == null) return ConsoleScreen(child: widget.child);
-    final stack = error.stack;
+    final places = BrokenPart.placesOf(error.stack);
     return Scaffold(
       backgroundColor: AppColors.paper,
       body: Center(
@@ -895,16 +919,16 @@ class _AdminErrorBoundaryState extends State<AdminErrorBoundary> {
                 Text('The console failed to render',
                     style: AppType.h3(color: AppColors.textPrimary)),
                 const SizedBox(height: 8),
-                SelectableText('${error.exception}',
+                SelectableText(BrokenPart.kindOf(error.exception),
                     textAlign: TextAlign.center,
                     style: AppType.bodySmall(
                         color: AppColors.textSecondary)),
-                if (stack != null) ...[
+                if (places.isNotEmpty) ...[
                   const SizedBox(height: 12),
                   SizedBox(
                     height: 200,
                     child: SingleChildScrollView(
-                      child: SelectableText('$stack',
+                      child: SelectableText(places,
                           style: const TextStyle(
                               fontSize: 11,
                               fontFamily: 'monospace',

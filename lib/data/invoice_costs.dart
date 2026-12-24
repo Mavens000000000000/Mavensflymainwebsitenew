@@ -137,6 +137,58 @@ bool isReversedCostPair(FinTxn t, Set<String> reversalRefs) {
       reversalRefs.contains(costReversalRef(t.refNo));
 }
 
+/// The bills of a vendor that an entry of their own took back, among
+/// [entries], those of his account that count. `reversals` are these entries,
+/// `takenBack` the bill each of them takes back, both by the number of the
+/// reversal: none for one whose bill was voided by hand, which still counts.
+///
+/// `leftOut` are the pairs that stand on no line of his statement
+/// ([isReversedCostPair]): the two cancel, on one side of the first day on
+/// show ([from]). A bill of last month corrected this month was owed when last
+/// month closed: it is in this opening, and its reversal is a row. What is
+/// dated from [until] on is not looked at.
+///
+/// The one rule for the statement and for the windows that say a balance as the
+/// statement has it.
+({
+  Map<String, FinTxn> reversals,
+  Map<String, FinTxn> takenBack,
+  Set<String> leftOut,
+}) reversedCostPairs(Iterable<FinTxn> entries,
+    {DateTime? from, DateTime? until}) {
+  final inTime = [
+    for (final t in entries)
+      if (until == null || t.date.isBefore(until)) t,
+  ];
+  final reversals = {
+    for (final t in inTime)
+      if (t.voucher == VoucherType.journal &&
+          t.refNo.endsWith('-REV') &&
+          t.refNo.contains('-COST-'))
+        t.refNo: t,
+  };
+  final takenBack = {
+    for (final t in inTime)
+      if (t.voucher == VoucherType.bill &&
+          reversals.containsKey(costReversalRef(t.refNo)))
+        costReversalRef(t.refNo): t,
+  };
+  bool before(FinTxn t) => from != null && t.date.isBefore(from);
+  return (
+    reversals: reversals,
+    takenBack: takenBack,
+    leftOut: {
+      for (final MapEntry(key: ref, value: bill) in takenBack.entries)
+        if (reversals[ref]! case final back
+            when before(bill) == before(back) &&
+                bill.amountPkr == back.amountPkr &&
+                bill.currency == back.currency &&
+                bill.amountFx == back.amountFx)
+          ref,
+    },
+  );
+}
+
 /// What a cost's note starts with when it is for line [index] (from 0)
 /// of the invoice, so the cost can be shown under that line again.
 String costLineTag(int index, String title) => 'Line ${index + 1}: $title';
