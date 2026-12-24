@@ -194,3 +194,30 @@ Future<void> oweAndPayRooms() async {
   oweRooms(kNoorC, 90000, 3);
   await payRooms({kNoorA: 15250, kNoorB: 110880, kNoorC: 73870});
 }
+
+/// His bill for the rooms of [invoice] is corrected to [amountPkr] the day
+/// after the payment, as "Costs and vendors" does it: the bill that stands is
+/// taken back by an entry of its own and a new one comes in its place.
+void correctRooms(String invoice, num amountPkr, {int daysAgo = 1}) {
+  final old = txns().singleWhere((t) => t.refNo == roomsBill(invoice));
+  final back = buildCostReversal(
+    old,
+    by: 'accounts@example.test',
+    approved: true,
+    now: _ago(daysAgo),
+  );
+  final anew = buildCostBill(
+    invoice: noorInvoice(invoice),
+    n: 2,
+    vendorId: haramRooms.id,
+    vendorName: haramRooms.name,
+    service: 'hotels',
+    amountPkr: amountPkr,
+    by: 'accounts@example.test',
+    approved: true,
+    now: _ago(daysAgo),
+  );
+  for (final t in [back, anew]) {
+    store.docs['finTxns/${costDocId(t.refNo)}'] = t.toMap();
+  }
+}

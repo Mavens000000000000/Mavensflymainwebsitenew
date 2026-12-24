@@ -61,6 +61,11 @@ class LedgerLine {
   /// Running balance in the account's normal direction; null when
   /// several accounts are shown together.
   final num? balance;
+
+  /// [balance] where the ledger is that of a customer, an agent or a vendor:
+  /// what its window calls "Balance after". The balance of a bank is another
+  /// thing.
+  num? get partyBalance => accountId.startsWith('party:') ? balance : null;
 }
 
 /// One row per voucher, in the order the lines arrive: the debit and
@@ -931,7 +936,7 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
           key: ValueKey('gl-row-$i'),
           cols: _colsCompact,
           faded: t.voided,
-          onTap: () => _open(l.row, accounts, parties),
+          onTap: () => _open(l.row, accounts, parties, balance: l.partyBalance),
           below: tagsUnder(l.row),
           cells: [
             small(_d(t.date), c: cc.textPrimary),
@@ -1002,7 +1007,7 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
         key: ValueKey('gl-row-$i'),
         cols: _cols,
         faded: t.voided,
-        onTap: () => _open(l.row, accounts, parties),
+        onTap: () => _open(l.row, accounts, parties, balance: l.partyBalance),
         below: tagsUnder(l.row),
         cells: [
           small(_d(t.date), c: cc.textPrimary),
@@ -1703,7 +1708,7 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
                                   final t = l.txn;
                                   final words = wordsOf(l.row);
                                   void open() =>
-                                      _open(l.row, accounts, parties);
+                                      _open(l.row, accounts, parties, balance: l.partyBalance);
                                   return LineWithBelow(
                                     key: ValueKey('gl-row-$i'),
                                     onTap: open,
@@ -1769,19 +1774,28 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
 
   /// A payment opens as one, with its invoices and its receipt; any other
   /// entry as it always did.
+  /// [balance] is the party's beside the line, in the ledger of a party.
   void _open(
     pay.LedgerRow row,
     Map<String, FinAccount> accounts,
-    Map<String, String> parties,
-  ) => row.isShared
-      ? showPaymentEntry(context, ref, row, from: EntryWords.fromGeneralLedger)
-      : _detail(row.first, accounts, parties);
+    Map<String, String> parties, {
+    num? balance,
+  }) => row.isShared
+      ? showPaymentEntry(
+          context,
+          ref,
+          row,
+          from: EntryWords.fromGeneralLedger,
+          balance: balance,
+        )
+      : _detail(row.first, accounts, parties, balance: balance);
 
   void _detail(
     FinTxn t,
     Map<String, FinAccount> accounts,
-    Map<String, String> parties,
-  ) {
+    Map<String, String> parties, {
+    num? balance,
+  }) {
     // Owner, 22 Dec: an entry clicked in the General Ledger opens
     // the whole invoice/voucher/receipt/journal, as from a
     // statement. Release 3 (P12): a voided or waiting entry, and an
@@ -1790,7 +1804,11 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
     // (transaction id, date, status, both sides, currency, party,
     // department, invoice, narration, who entered it and when) the
     // window shows too.
-    if (!t.voided && t.approved && showLedgerEntry(context, ref, t)) return;
+    if (!t.voided &&
+        t.approved &&
+        showLedgerEntry(context, ref, t, balance: balance)) {
+      return;
+    }
     showVoucherDetail(context, t, from: EntryWords.fromGeneralLedger);
   }
 }
