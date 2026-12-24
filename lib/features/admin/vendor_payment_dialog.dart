@@ -18,14 +18,22 @@ import '../../data/models/cms_models.dart';
 import '../../data/models/finance_models.dart';
 import '../../data/vendor_payables.dart';
 import 'admin_providers.dart';
+import 'posted_card.dart' show PostedEntry, PostedKind, PostedPlace;
 import 'service_entry_dialog.dart' show showVendorInvoiceDialog;
+import 'widgets/admin_ui.dart' show rs;
 import 'widgets/entry_shell.dart';
+import 'widgets/unsaved_work.dart' show TypedWindow;
 
-Future<void> showVendorPayment(BuildContext context, {String vendorId = ''}) =>
-    showDialog<void>(
-        context: context,
-        barrierDismissible: false,
-        builder: (_) => VendorPaymentDialog(vendorId: vendorId));
+/// What was paid is said on a card, which this waits for.
+Future<void> showVendorPayment(BuildContext context,
+    {String vendorId = ''}) async {
+  final place = PostedPlace.of(context);
+  final posted = await showDialog<PostedEntry>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => VendorPaymentDialog(vendorId: vendorId));
+  if (posted != null) await place.show(posted);
+}
 
 class VendorPaymentRefused implements Exception {
   const VendorPaymentRefused(this.message);
@@ -188,6 +196,10 @@ class _State extends ConsumerState<VendorPaymentDialog> {
   TextEditingController _ctl(String id) =>
       _share.putIfAbsent(id, TextEditingController.new);
 
+  /// A reference or a remark, which closing would throw away.
+  bool get _typedBeside =>
+      _reference.text.trim().isNotEmpty || _remarks.text.trim().isNotEmpty;
+
   /// Shares the amount over the ticked bills, oldest first.
   void _spread(List<VendorPayable> ticked) {
     final shares = allocateInOrder(
@@ -277,7 +289,6 @@ class _State extends ConsumerState<VendorPaymentDialog> {
       reference: _reference.text,
       remarks: _remarks.text,
     );
-    final messenger = ScaffoldMessenger.of(context);
     try {
       await ref.read(vendorPaymentWriterProvider).post(vendor.id, vouchers,
           logAs: 'Vendor payment $group: $cur ${_amt(amount)} to '
@@ -285,13 +296,21 @@ class _State extends ConsumerState<VendorPaymentDialog> {
               '${live.length == 1 ? '' : 's'}: '
               '${[for (final s in live) '${s.bill.bill.refNo} ${_amt(s.amount)}'].join(', ')}');
       if (!mounted) return;
-      Navigator.pop(context);
-      messenger.showSnackBar(SnackBar(
-        duration: const Duration(seconds: 8),
-        content: Text('$cur ${_amt(amount)} paid to ${vendor.name} from '
-            '${account.name}, shared over ${live.length} bill'
-            '${live.length == 1 ? '' : 's'}. Payment $group.'),
-      ));
+      Navigator.pop(
+          context,
+          PostedEntry(
+            kind: PostedKind.vendorPayment,
+            number: group,
+            by: perms.email,
+            rows: vouchers,
+            says: [
+              for (final v in vouchers)
+                if (v.voucher == VoucherType.journal)
+                  '${v.debitAccountId == kFxLossId ? 'Exchange loss' : 'Exchange gain'} '
+                      'of ${rs(v.amountPkr)} is posted.',
+            ],
+            again: showVendorPayment,
+          ));
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -656,7 +675,11 @@ class _State extends ConsumerState<VendorPaymentDialog> {
       ],
     ]);
 
-    return EntryDialogShell(
+    return TypedWindow(
+      typed: () => _picked.isNotEmpty || _manual || _typedBeside,
+      busy: _busy,
+      what: 'payment',
+      child: EntryDialogShell(
       icon: Icons.account_balance_wallet_outlined,
       title: 'Pay a vendor',
       subtitle: vendor == null
@@ -711,7 +734,7 @@ class _State extends ConsumerState<VendorPaymentDialog> {
           ),
         ],
         TextButton(
-            onPressed: _busy ? null : () => Navigator.pop(context),
+            onPressed: _busy ? null : () => Navigator.maybePop(context),
             child: const Text('Cancel')),
         if (vendor != null && open.isNotEmpty)
           FilledButton.icon(
@@ -885,6 +908,7 @@ class _State extends ConsumerState<VendorPaymentDialog> {
                   ),
                 ],
               ]),
+      ),
       ),
     );
   }

@@ -429,10 +429,10 @@ void main() {
         expect(otherWords(t), isEmpty);
         await press(t, key('combined-confirm'));
         expect(
-          bar(t),
+          posted(t),
           startsWith(
-            'Rs 80,000 received into Bank Account: Rs 50,000 on 1 invoice '
-            'and Rs 30,000 on account.',
+            'Payment received | Rs 80,000 | received into Bank Account: '
+            'Rs 50,000 on 1 invoice and Rs 30,000 on account | ',
           ),
         );
       });
@@ -461,11 +461,11 @@ void main() {
       );
     });
 
-    /// On how many lines [words] stands in the message.
+    /// On how many lines [words] stands on the card.
     int linesOf(WidgetTester t, String words) {
       final p = t.renderObject<RenderParagraph>(
         find.descendant(
-          of: find.byType(SnackBar),
+          of: key('posted-card'),
           matching: find.byWidgetPredicate(
             (w) => w is RichText && w.text.toPlainText().contains(words),
           ),
@@ -495,64 +495,53 @@ void main() {
     for (final (where, size, scale) in [
       ('phone', phone, 1.0),
       ('the smallest phone at large text', const Size(360, 640), 1.3),
+      ('laptop', laptop, 1.0),
     ]) {
-      testWidgets('$where: the message takes the width of its bar, the number '
-          'stands whole, and the button goes under the words', (t) async {
+      testWidgets('$where: the card stands whole on the screen, the number in '
+          'one piece, and its buttons are in reach', (t) async {
         await onBooks(t, size, textScale: scale, () async {
           await post(t, '80000');
           expect(t.takeException(), isNull);
-          final box = t.getRect(find.byType(SnackBar));
-          final said = t.getRect(find.textContaining('received into'));
-          final button = t.getRect(find.text('Print receipt'));
-          // The bar stands 15 px from the sides, its words 16 px inside it.
-          expect(said.width, greaterThan(size.width - 70));
+          final screen = Offset.zero & size;
+          bool inside(Rect r) =>
+              r.left >= screen.left &&
+              r.right <= screen.right &&
+              r.top >= screen.top &&
+              r.bottom <= screen.bottom;
+          expect(inside(t.getRect(key('posted-card'))), isTrue);
           expect(linesOf(t, number()), 1);
-          final last = t.getRect(
-            find.descendant(
-              of: find.byType(SnackBar),
-              matching: find.textContaining('Receipt MF-CRV-'),
-            ),
-          );
-          expect(last.left, greaterThanOrEqualTo(box.left + 15));
-          expect(last.right, lessThanOrEqualTo(size.width - 15));
-          expect(button.top, greaterThanOrEqualTo(last.bottom - 1));
-          expect(button.right, lessThanOrEqualTo(size.width - 15));
-          expect(button.bottom, lessThanOrEqualTo(size.height));
+          for (final k in ['print', 'back', 'forward', 'another', 'close']) {
+            await t.ensureVisible(key('posted-$k'));
+            await t.pump();
+            final at = t.getRect(key('posted-$k'));
+            expect(inside(at), isTrue, reason: 'posted-$k at $at');
+          }
         });
       });
     }
 
-    testWidgets('laptop: one line, and the button beside it', (t) async {
-      await onBooks(t, laptop, () async {
-        await post(t, '80000');
-        final said = t.getRect(find.textContaining('received into'));
-        final whole = t.getRect(find.textContaining('Receipt MF-CRV-'));
-        final button = t.getRect(find.text('Print receipt'));
-        expect(whole.center.dy, closeTo(said.center.dy, 2));
-        expect(button.center.dy, closeTo(said.center.dy, 2));
-        expect(button.left, greaterThan(whole.right));
-        expect(linesOf(t, number()), 1);
-      });
-    });
-
-    testWidgets('the message of the next payment takes the place of the last '
+    testWidgets('the card of the next payment takes the place of the last '
         'one, whose receipt it would have printed', (t) async {
       await onBooks(t, laptop, () async {
         await post(t, '80000');
-        expect(bar(t), startsWith('Rs 80,000 received'));
+        expect(posted(t), startsWith('Payment received | Rs 80,000 |'));
         // A payment's number is made from the second it is asked in, and what
         // the same login sends under the same number is the same payment sent
         // again. A fast machine comes here within that second.
         await t.runAsync(
           () => Future<void>.delayed(const Duration(milliseconds: 1010)),
         );
-        await press(t, find.text('Open it'));
+        await press(t, key('posted-another'));
+        expect(posted(t), '(no card)');
         await press(t, key('combined-account-p:AG1'));
         await type(t, '7000');
         await press(t, key('combined-post'));
         await press(t, key('combined-confirm'));
-        expect(find.byType(SnackBar), findsOneWidget);
-        expect(bar(t), startsWith('Rs 7,000 received'));
+        expect(key('posted-card'), findsOneWidget);
+        expect(posted(t), startsWith('Payment received | Rs 7,000 |'));
+        await press(t, key('posted-close'));
+        expect(posted(t), '(no card)');
+        expect(find.byType(SnackBar), findsNothing);
       });
     });
   });

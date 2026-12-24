@@ -207,6 +207,11 @@ String bar(WidgetTester t) => find.byType(SnackBar).evaluate().isEmpty
     ? '(no bar)'
     : wordsOf(t, find.byType(SnackBar).last);
 
+/// The card that stands after a posting, word for word, or '(no card)'.
+String posted(WidgetTester t) => key('posted-card').evaluate().isEmpty
+    ? '(no card)'
+    : wordsOf(t, key('posted-card'));
+
 /// The second invoice of Gill Travel: Rs 300,000, unpaid.
 Future<String> secondInvoice({
   String number = 'MF-INV-261220-0002',

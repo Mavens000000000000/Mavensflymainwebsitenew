@@ -22,7 +22,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/design/console_palette.dart';
 import '../../core/design/typography.dart';
-import '../../core/utils/export/invoice_pdf.dart';
 import '../../core/utils/format.dart';
 import '../../data/dept_scope.dart' show viewScopeOf;
 import '../../data/finance_providers.dart';
@@ -35,29 +34,46 @@ import 'admin_finance.dart' show showPartyDialog;
 import 'admin_providers.dart';
 import 'excess_allocation_dialog.dart' show booksFetchProvider;
 import 'invoice_posting_queue.dart' show canPostLedger;
+import 'posted_card.dart' show PostedEntry, PostedPlace, postedPayment;
 import 'receive_payment_dialog.dart' show InvoicePayment;
 import 'widgets/admin_responsive.dart';
 import 'widgets/admin_ui.dart' show confirmDialog, deniedWords, failureText, rs;
 import 'widgets/entry_shell.dart';
 import 'widgets/fx_convert.dart';
+import 'widgets/unsaved_work.dart' show TypedWindow;
 
 /// Opens the window, on [startWith]'s account with that invoice ticked and
 /// [typed] filled in when they are given. Answers the receipts it posted: none
 /// when it was closed without posting, and those of a payment that was left
 /// half posted.
 ///
+/// What was posted is said on a card, on the page the window was opened from.
+/// A window that opened it and has more to do first takes it with [onPosted]
+/// and shows it itself.
+///
 /// [number] is the payment's number when whoever opens it may open it again
 /// for the same money ([newPaymentNumber]).
 Future<List<InvoiceDoc>> showCombinedReceipt(BuildContext context,
-        {InvoiceDoc? startWith,
-        InvoicePayment? typed,
-        String number = ''}) async =>
-    await showDialog<List<InvoiceDoc>>(
-        context: context,
-        barrierDismissible: false,
-        builder: (_) => CombinedReceiptDialog(
-            startWith: startWith, typed: typed, number: number)) ??
-    const [];
+    {InvoiceDoc? startWith,
+    InvoicePayment? typed,
+    String number = '',
+    void Function(PostedEntry posted)? onPosted}) async {
+  final place = PostedPlace.of(context);
+  PostedEntry? posted;
+  final receipts = await showDialog<List<InvoiceDoc>>(
+          context: context,
+          barrierDismissible: false,
+          builder: (_) => CombinedReceiptDialog(
+              startWith: startWith,
+              typed: typed,
+              number: number,
+              onPosted: (entry) => posted = entry)) ??
+      const <InvoiceDoc>[];
+  if (posted case final entry?) {
+    onPosted == null ? unawaited(place.show(entry)) : onPosted(entry);
+  }
+  return receipts;
+}
 
 /// The number of a payment that is made now, from the time of day down to the
 /// hundredth of a second. Two desks press Post payment in one second now and
@@ -373,47 +389,6 @@ String nothingThisTimeText(
       '$reason. Record only that ${rs(leftPkr)} later.';
 }
 
-/// What the bar at the foot of the page says of a payment that is posted. Its
-/// words take the whole bar and the receipt's number stands in one piece. The
-/// button is beside them where there is room, else under them: a bar's own
-/// button leaves two fifths of it empty on a phone.
-class _PostedWords extends StatelessWidget {
-  const _PostedWords(
-      {required this.went,
-      required this.number,
-      required this.waits,
-      required this.onPrint});
-  final String went, number, waits;
-  final VoidCallback onPrint;
-
-  @override
-  Widget build(BuildContext context) =>
-      LayoutBuilder(builder: (context, bar) {
-        final beside = bar.maxWidth >= 560;
-        final words = Padding(
-          padding: EdgeInsets.fromLTRB(0, 14, 8, beside ? 14 : 0),
-          child: Wrap(spacing: 4, children: [
-            Text(went),
-            FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text('Receipt $number.', softWrap: false)),
-            if (waits.isNotEmpty) Text(waits),
-          ]),
-        );
-        final button =
-            SnackBarAction(label: 'Print receipt', onPressed: onPrint);
-        return beside
-            ? Row(children: [Expanded(child: words), button])
-            : Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                    words,
-                    Align(alignment: Alignment.centerRight, child: button),
-                  ]);
-      });
-}
-
 /// One payment as it was asked for: who paid, its shares, and what of it is
 /// on no invoice.
 typedef _Payment = ({
@@ -584,7 +559,11 @@ Party partyOfInvoice(InvoiceDoc d) => Party(
 
 class CombinedReceiptDialog extends ConsumerStatefulWidget {
   const CombinedReceiptDialog(
-      {super.key, this.startWith, this.typed, this.number = ''});
+      {super.key,
+      this.startWith,
+      this.typed,
+      this.number = '',
+      this.onPosted});
 
   /// Opens on this invoice's account with the invoice ticked.
   final InvoiceDoc? startWith;
@@ -594,6 +573,9 @@ class CombinedReceiptDialog extends ConsumerStatefulWidget {
 
   /// The payment's number, or '' for a new one.
   final String number;
+
+  /// Told what was posted, as the card says it, before the window closes.
+  final void Function(PostedEntry posted)? onPosted;
 
   @override
   ConsumerState<CombinedReceiptDialog> createState() => _State();
@@ -689,6 +671,19 @@ class _State extends ConsumerState<CombinedReceiptDialog> {
     }
     final t = widget.typed;
     if (t == null) return;
+    _fill(t);
+    _openedWith = _words;
+  }
+
+  /// What is typed in the boxes, and what was when the window opened: only
+  /// what came since is lost with it.
+  String get _words => [_amount, _reference, _payer, _remarks]
+      .map((c) => c.text.trim())
+      .join('\n');
+  String _openedWith = '\n\n\n';
+  bool get _typed => _manual || _words != _openedWith;
+
+  void _fill(InvoicePayment t) {
     _amount.text = money(t.amountPkr);
     _reference.text = t.reference;
     _payer.text = t.payerName;
@@ -1009,7 +1004,6 @@ class _State extends ConsumerState<CombinedReceiptDialog> {
       _busy = true;
       _error = '';
     });
-    final messenger = ScaffoldMessenger.of(context);
     try {
       final receipts = await ref.read(adminRepoProvider).recordCombinedPayment(
             p.shares,
@@ -1027,25 +1021,9 @@ class _State extends ConsumerState<CombinedReceiptDialog> {
                 ? (account: p.from, amountPkr: p.onAccountPkr)
                 : null,
           );
-      final waits = !ref.read(adminRepoProvider).canApprovePostings;
       if (!mounted) return;
+      widget.onPosted?.call(_postedAs(p, receipts));
       Navigator.pop(context, receipts);
-      final paper = combinedReceiptDoc(_numberOf(receipts, p), receipts);
-      messenger
-        // In place of the last payment's, whose button prints that one: at
-        // once, not after it has faded out and what waits behind it was shown.
-        ..clearSnackBars()
-        ..removeCurrentSnackBar()
-        ..showSnackBar(SnackBar(
-          duration: const Duration(seconds: 10),
-          padding: const EdgeInsets.only(left: 16, right: 8),
-          content: _PostedWords(
-              went: '${rs(p.amountPkr)}${_cameIn(p)} received into '
-                  '${p.account.name}${_wentWhere(p)}.',
-              number: paper.number,
-              waits: waits ? _waitsText : '',
-              onPrint: () => printInvoicePdf(paper)),
-        ));
     } catch (e) {
       final words = await _notPostedWords(p, e);
       if (!mounted) return;
@@ -1076,6 +1054,30 @@ class _State extends ConsumerState<CombinedReceiptDialog> {
 
   static const _waitsText = 'It waits for approval. It counts in the balance '
       'once it is approved.';
+
+  /// [receipts] of [p] for the card: one payment, a part for each of them.
+  PostedEntry _postedAs(_Payment p, List<InvoiceDoc> receipts) {
+    final left = money2(
+        p.amountPkr - receipts.fold<num>(0, (s, r) => s + r.paidPkr));
+    return postedPayment(
+      receipts,
+      number: combinedReceiptDoc(_numberOf(receipts, p), receipts).number,
+      by: ref.read(finPermsProvider).email,
+      approved: ref.read(adminRepoProvider).canApprovePostings,
+      accountId: p.account.id,
+      accountName: p.account.name,
+      from: (id: p.from.id, name: p.from.name),
+      warns: [
+        if (left > 0)
+          _unanswered && !_refused
+              ? 'It is not known whether the other ${rs(left)} of '
+                  '${rs(p.amountPkr)} was posted: the connection failed. Look '
+                  'on the account first.'
+              : 'Only part of it is posted. ${rs(left)} of '
+                  '${rs(p.amountPkr)} is not: record it later.',
+      ],
+    );
+  }
 
   static String _unreadText(String name) => 'The older invoices of $name could '
       'not be read. One of them may still be unpaid.';
@@ -1150,15 +1152,6 @@ class _State extends ConsumerState<CombinedReceiptDialog> {
       ? ''
       : ' (${p.currency} ${fxAmountText(amountInCurrency(p.amountPkr, p.fxRate))} '
           'at ${fxRateText(p.fxRate)})';
-
-  /// Where a payment went, after "… received into Bank Account".
-  static String _wentWhere(_Payment p) => p.onAccountPkr <= 0
-      ? ' and shared over ${_invoices(p.shares.length)}'
-      : p.shares.isEmpty
-          ? ' and kept on account of ${_name(p)}'
-          : ': ${rs(money2(p.amountPkr - p.onAccountPkr))} on '
-              '${_invoices(p.shares.length)} and '
-              '${rs(p.onAccountPkr)} on account';
 
   /// The receipts of the same account that look like [p], from what the
   /// console has loaded, and the vouchers of money received that have no
@@ -1294,44 +1287,52 @@ class _State extends ConsumerState<CombinedReceiptDialog> {
         confirmLabel: 'Close window',
         maxWidth: 420);
     // Part of it is posted: whoever opened the window is told so.
-    if (sure && mounted) Navigator.pop(context, _posted);
+    if (!sure || !mounted) return;
+    widget.onPosted?.call(_postedAs(p, _posted));
+    Navigator.pop(context, _posted);
   }
 
   @override
   Widget build(BuildContext context) {
     final half = _halfPosted;
+    if (half == null) {
+      return TypedWindow(
+          typed: () => _typed,
+          busy: _busy,
+          what: 'payment',
+          unanswered: _unanswered,
+          child: _form(context));
+    }
     return PopScope(
-      canPop: !_busy && half == null,
+      canPop: false,
       onPopInvokedWithResult: (closed, _) {
-        if (!closed && !_busy && half != null) _leave(half);
+        if (!closed && !_busy) _leave(half);
       },
-      child: half == null
-          ? _form(context)
-          : EntryDialogShell(
-              icon: Icons.payments_outlined,
-              title: 'Receive payment',
-              subtitle: '${_name(half)}  ·  ${_posted.length} of '
-                  '${half.onAccountPkr > 0 ? '${half.shares.length + 1} parts' : _invoices(half.shares.length)} '
-                  'posted',
-              maxWidth: 760,
-              error: _error,
-              canClose: !_busy,
-              actions: [
-                TextButton(
-                    onPressed: _busy ? null : () => _leave(half),
-                    child: const Text('Cancel')),
-                FilledButton.icon(
-                  key: const ValueKey('combined-post'),
-                  onPressed: _busy ? null : () => _send(half),
-                  icon: const Icon(Icons.check, size: 18),
-                  label: Text(_busy ? 'Posting…' : 'Post payment'),
-                ),
-              ],
-              body: SingleChildScrollView(
-                child: EntrySection('THIS PAYMENT', Icons.payments_outlined,
-                    _paymentInWords(half)),
-              ),
-            ),
+      child: EntryDialogShell(
+        icon: Icons.payments_outlined,
+        title: 'Receive payment',
+        subtitle: '${_name(half)}  ·  ${_posted.length} of '
+            '${half.onAccountPkr > 0 ? '${half.shares.length + 1} parts' : _invoices(half.shares.length)} '
+            'posted',
+        maxWidth: 760,
+        error: _error,
+        canClose: !_busy,
+        actions: [
+          TextButton(
+              onPressed: _busy ? null : () => _leave(half),
+              child: const Text('Cancel')),
+          FilledButton.icon(
+            key: const ValueKey('combined-post'),
+            onPressed: _busy ? null : () => _send(half),
+            icon: const Icon(Icons.check, size: 18),
+            label: Text(_busy ? 'Posting…' : 'Post payment'),
+          ),
+        ],
+        body: SingleChildScrollView(
+          child: EntrySection('THIS PAYMENT', Icons.payments_outlined,
+              _paymentInWords(half)),
+        ),
+      ),
     );
   }
 
@@ -1765,7 +1766,7 @@ class _State extends ConsumerState<CombinedReceiptDialog> {
               onPressed: _busy ? null : () => _choose(null),
               child: const Text('Change account')),
         TextButton(
-            onPressed: _busy ? null : () => Navigator.pop(context),
+            onPressed: _busy ? null : () => Navigator.maybePop(context),
             child: const Text('Cancel')),
         if (account != null)
           FilledButton.icon(

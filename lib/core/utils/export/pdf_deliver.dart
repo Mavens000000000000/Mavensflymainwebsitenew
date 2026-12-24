@@ -416,7 +416,7 @@ class _Preparing {
   /// whatever is up, for at most 20 seconds — and returns its handle,
   /// or null when there is no messenger to show it on.
   static _Preparing? show(String message) {
-    final messenger = rootMessengerKey.currentState;
+    final messenger = frontMessenger;
     if (messenger == null) return null;
     final preparing = _Preparing._(messenger);
     messenger

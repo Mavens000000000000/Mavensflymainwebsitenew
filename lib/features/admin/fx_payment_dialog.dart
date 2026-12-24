@@ -18,20 +18,29 @@ import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../data/fx_api.dart';
 import '../../data/models/cms_models.dart';
+import 'admin_providers.dart' show finPermsProvider;
+import 'posted_card.dart' show PostedEntry, PostedPlace, postedPayment;
 import 'widgets/admin_ui.dart';
 import 'widgets/console_components.dart';
 import 'widgets/fx_convert.dart';
+import 'widgets/unsaved_work.dart' show TypedWindow;
 
 final _n = MoneyFormat();
 
-/// True when a payment was posted.
-Future<bool> showForeignPayment(BuildContext context, InvoiceDoc doc) async =>
-    await showDialog<bool>(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => _ForeignPayment(doc),
-    ) ??
-    false;
+/// Receives a payment on [doc]. What was posted is said on a card, which this
+/// waits for; a window that has to close first takes it with [onPosted] and
+/// shows it itself.
+Future<void> showForeignPayment(BuildContext context, InvoiceDoc doc,
+    {void Function(PostedEntry posted)? onPosted}) async {
+  final place = PostedPlace.of(context);
+  final posted = await showDialog<PostedEntry>(
+    context: context,
+    barrierDismissible: false,
+    builder: (_) => _ForeignPayment(doc),
+  );
+  if (posted == null) return;
+  onPosted == null ? await place.show(posted) : onPosted(posted);
+}
 
 class _ForeignPayment extends ConsumerStatefulWidget {
   const _ForeignPayment(this.doc);
@@ -67,11 +76,9 @@ class _State extends ConsumerState<_ForeignPayment> {
   /// One press of Post payment, as the server knows it. The same payment
   /// pressed again after a lost answer sends the same key, and the server
   /// answers with the receipt it posted the first time instead of posting
-  /// a second one. A posted payment starts a new series, so another
-  /// payment of the same amount from this window is a new press.
-  String _series = _freshSeries();
-  static String _freshSeries() =>
-      '${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}'
+  /// a second one. The window closes once it has posted, so another payment
+  /// of the same amount is a new press.
+  final _series = '${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}'
       '${Random().nextInt(1 << 30).toRadixString(36)}';
   String _pressKey(num units) => [
         _series,
@@ -87,7 +94,16 @@ class _State extends ConsumerState<_ForeignPayment> {
   FxStamp? _stamp;
   bool _busy = false;
   String? _error;
-  String? _done;
+
+  /// The last press never got its answer: the money may be posted.
+  bool _unanswered = false;
+
+  /// Something is typed that closing would throw away. The rupees follow the
+  /// amount, and the amount the rupees.
+  bool get _typed =>
+      _amount.text != '${widget.doc.balanceFx}' ||
+      _rate.text.trim().isNotEmpty ||
+      _reason.text.trim().isNotEmpty;
 
   @override
   void initState() {
@@ -185,27 +201,78 @@ class _State extends ConsumerState<_ForeignPayment> {
             date: _day,
             pressKey: _pressKey(units),
           );
-      // Posted (or answered with the receipt of this very press): the next
-      // press is a new payment.
-      _series = _freshSeries();
-      final diff = (m['differencePkr'] as num?) ?? 0;
-      final left = (m['remainingFx'] as num?) ?? 0;
-      setState(
-        () => _done =
-            'Receipt ${m['receipt']} is posted: $cur '
-            '${_n.format(units)} at ${m['rate']} = Rs '
-            '${_n.format((m['actualPkr'] as num?) ?? 0)}.'
-            '${diff == 0 ? '' : ' Exchange ${diff > 0 ? 'gain' : 'loss'} of '
-                      'Rs ${_n.format(diff.abs())} is posted.'}'
-            '${left > 0 ? ' $cur ${_n.format(left)} is still owed.' : ' The invoice is paid.'}',
-      );
+      // Posted, or answered with the receipt of this very press.
+      if (!mounted) return;
+      Navigator.pop(context, _postedAs(m, units));
+      return;
     } on FxFailure catch (e) {
       setState(() {
         _error = e.message;
+        _unanswered = e.unanswered;
         if (e.message.contains('why the rate')) _reasonDemanded = true;
       });
     }
     if (mounted) setState(() => _busy = false);
+  }
+
+  /// What the server answered, for the card. The receipt is as it wrote it,
+  /// until the list has it.
+  PostedEntry _postedAs(Map<String, dynamic> m, num units) {
+    final doc = widget.doc;
+    final cur = doc.currency;
+    final diff = (m['differencePkr'] as num?) ?? 0;
+    final left = (m['remainingFx'] as num?) ?? 0;
+    final book =
+        (m['bookPkr'] as num?) ?? money2(units * doc.fxRateValue);
+    final by = ref.read(finPermsProvider).email;
+    final receipt = InvoiceDoc(
+      number: '${m['receipt'] ?? ''}',
+      kind: 'receipt',
+      partyType: doc.partyType,
+      agentId: doc.agentId,
+      customerName: doc.customerName,
+      agencyName: doc.agencyName,
+      phone: doc.phone,
+      email: doc.email,
+      dept: doc.dept,
+      serviceCategory: doc.serviceCategory,
+      items: [
+        InvoiceItem(
+          title: 'Payment against ${doc.number}: $cur ${_n.format(units)}, '
+              'cleared at the invoice rate of 1 $cur = PKR ${doc.fxRate}',
+          unitPkr: book,
+        ),
+      ],
+      paidPkr: book,
+      status: 'paid',
+      createdBy: by,
+      createdAt: _paidOn,
+      paidAt: _paidOn,
+      paymentMethod: _method,
+      relatedNumber: doc.number,
+      currency: cur,
+      fxRate: doc.fxRate,
+      totalFx: units,
+      rateSource: 'invoice',
+    );
+    return postedPayment(
+      [receipt],
+      number: receipt.number,
+      by: by,
+      // The server posts it as one that counts.
+      approved: true,
+      accountId: _accountId,
+      from: (id: doc.agentId, name: doc.customerName),
+      says: [
+        'Receipt ${m['receipt']} is posted: $cur '
+            '${_n.format(units)} at ${m['rate']} = Rs '
+            '${_n.format((m['actualPkr'] as num?) ?? 0)}.'
+            '${diff == 0 ? '' : ' Exchange ${diff > 0 ? 'gain' : 'loss'} of '
+                  'Rs ${_n.format(diff.abs())} is posted.'}'
+            '${left > 0 ? ' $cur ${_n.format(left)} is still owed.' : ' The invoice is paid.'}',
+      ],
+      saysKey: const ValueKey('fx-payment-done'),
+    );
   }
 
   @override
@@ -216,19 +283,17 @@ class _State extends ConsumerState<_ForeignPayment> {
     final book = money2(units * doc.fxRateValue);
     final actual = money2(units * _today);
     final diff = actual - book;
-    final done = _done;
-    return AlertDialog(
+    return TypedWindow(
+      typed: () => _typed,
+      busy: _busy,
+      what: 'payment',
+      unanswered: _unanswered,
+      child: AlertDialog(
       key: const ValueKey('fx-payment-dialog'),
-      title: Text(done == null ? 'Receive payment in $cur' : 'Payment posted'),
+      title: Text('Receive payment in $cur'),
       content: SingleChildScrollView(child: SizedBox(
         width: dialogWidth(context, 460),
-        child: done != null
-            ? Text(
-                done,
-                key: const ValueKey('fx-payment-done'),
-                style: AppType.body(color: cc.textSecondary),
-              )
-            : Column(
+        child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -373,24 +438,18 @@ class _State extends ConsumerState<_ForeignPayment> {
                 ],
               ),
       )),
-      actions: done != null
-          ? [
-              FilledButton(
-                onPressed: () => Navigator.pop(context, true),
-                child: const Text('Done'),
-              ),
-            ]
-          : [
-              TextButton(
-                onPressed: _busy ? null : () => Navigator.pop(context, false),
-                child: const Text('Cancel'),
-              ),
-              FilledButton(
-                key: const ValueKey('fx-payment-post'),
-                onPressed: _busy || _stamp == null ? null : _post,
-                child: Text(_busy ? 'Posting…' : 'Post payment'),
-              ),
-            ],
+      actions: [
+        TextButton(
+          onPressed: _busy ? null : () => Navigator.maybePop(context),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          key: const ValueKey('fx-payment-post'),
+          onPressed: _busy || _stamp == null ? null : _post,
+          child: Text(_busy ? 'Posting…' : 'Post payment'),
+        ),
+      ],
+      ),
     );
   }
 }

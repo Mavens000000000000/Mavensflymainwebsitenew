@@ -14,7 +14,7 @@ import 'package:mavensfly/core/design/console_palette.dart';
 import 'package:mavensfly/core/theme/app_theme.dart';
 import 'package:mavensfly/data/finance_providers.dart';
 import 'package:mavensfly/data/models/finance_models.dart';
-import 'package:mavensfly/features/admin/admin_journal.dart';
+import 'package:mavensfly/features/admin/posted_card.dart';
 import 'package:mavensfly/features/admin/widgets/recent_entries.dart';
 
 import 'support/test_output.dart';
@@ -107,28 +107,28 @@ void main() {
     t.view.physicalSize = const Size(1100, 760);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
-    const chain = <PostedVoucher>[
-      (
-        ref: 'JV-1',
-        narration: 'Test Agent Ltd adjustment',
+    const chain = [
+      PostedView(
+        title: 'Journal JV-1 posted',
+        sentence: '2 lines · PKR 45,000 balanced',
+        facts: [('Narration', 'Test Agent Ltd adjustment')],
         lines: ['Dr Test Agent Ltd — PKR 45,000', 'Cr Loss — PKR 45,000'],
-        total: 'PKR 45,000'
       ),
-      (
-        ref: 'JV-2',
-        narration: 'Vendor payment set-off',
+      PostedView(
+        title: 'Journal JV-2 posted',
+        sentence: '2 lines · PKR 50,000 balanced',
+        facts: [('Narration', 'Vendor payment set-off')],
         lines: ['Dr ZZ Test Vendor — PKR 50,000', 'Cr UBL Bank — PKR 50,000'],
-        total: 'PKR 50,000'
       ),
-      (
-        ref: 'JV-3',
-        narration: 'Refund booked',
+      PostedView(
+        title: 'Journal JV-3 posted',
+        sentence: '2 lines · PKR 10,000 balanced',
+        facts: [('Narration', 'Refund booked')],
         lines: ['Dr Sales — PKR 10,000', 'Cr Test Agent Ltd — PKR 10,000'],
-        total: 'PKR 10,000'
       ),
     ];
     var index = 2;
-    var edited = '';
+    var opened = '';
     var added = 0;
     await t.pumpWidget(RepaintBoundary(
       key: const ValueKey('shot'),
@@ -137,15 +137,18 @@ void main() {
         theme: consoleTheme(ConsolePalette.light, AppTheme.console),
         home: Scaffold(
           body: StatefulBuilder(
-            builder: (context, set) => JournalPostedCard(
-              chain: chain,
-              index: index,
-              fallbackRef: 'JV-3',
-              fallbackSummary: '',
-              onBack: () => set(() => index--),
-              onForward: () => set(() => index++),
-              onAddAnother: () => added++,
-              onEdit: (ref) => edited = ref,
+            builder: (context, set) => Center(
+              child: PostedCard(
+                view: chain[index],
+                place: 'voucher ${index + 1} of ${chain.length} this sitting',
+                onBack: index == 0 ? null : () => set(() => index--),
+                onForward: index == chain.length - 1
+                    ? null
+                    : () => set(() => index++),
+                onAnother: () => added++,
+                viewLabel: 'Open this voucher',
+                onView: () => opened = chain[index].title,
+              ),
             ),
           ),
         ),
@@ -154,19 +157,19 @@ void main() {
     expect(find.text('Journal JV-3 posted'), findsOneWidget);
     expect(find.textContaining('voucher 3 of 3'), findsOneWidget);
     await _shot(t, '01-posted-card-chain.png');
-    await t.tap(find.byKey(const ValueKey('journal-chain-back')));
+    await t.tap(find.byKey(const ValueKey('posted-back')));
     await t.pump();
     expect(find.text('Journal JV-2 posted'), findsOneWidget);
-    await t.tap(find.byKey(const ValueKey('journal-chain-back')));
+    await t.tap(find.byKey(const ValueKey('posted-back')));
     await t.pump();
     expect(find.text('Journal JV-1 posted'), findsOneWidget);
-    // Edit opens the voucher being shown, not the latest.
-    await t.tap(find.byKey(const ValueKey('journal-chain-edit')));
-    expect(edited, 'JV-1');
-    await t.tap(find.byKey(const ValueKey('journal-chain-forward')));
+    // It opens the voucher being shown, not the latest.
+    await t.tap(find.byKey(const ValueKey('posted-view')));
+    expect(opened, 'Journal JV-1 posted');
+    await t.tap(find.byKey(const ValueKey('posted-forward')));
     await t.pump();
     expect(find.text('Journal JV-2 posted'), findsOneWidget);
-    await t.tap(find.byKey(const ValueKey('journal-add-another')));
+    await t.tap(find.byKey(const ValueKey('posted-another')));
     expect(added, 1);
   });
 

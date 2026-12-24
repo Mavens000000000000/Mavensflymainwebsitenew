@@ -1,14 +1,54 @@
 import 'package:flutter/material.dart';
 
-/// The one `ScaffoldMessenger` for the whole app, wired into
-/// `MaterialApp.router` in `main.dart`.
+/// The `ScaffoldMessenger` of the page, wired into `MaterialApp.router` in
+/// `main.dart`.
 ///
-/// Nothing in this project nests its own `ScaffoldMessenger`, so the messenger
-/// MaterialApp builds is already the one every `ScaffoldMessenger.of(context)`
-/// resolves to — this key just makes it reachable from code that has no
-/// `BuildContext`, which is exactly the situation of a document generator
-/// called from twenty different `onPressed` handlers.
+/// This key makes it reachable from code that has no `BuildContext`, which is
+/// exactly the situation of a document generator called from twenty different
+/// `onPressed` handlers.
 final rootMessengerKey = GlobalKey<ScaffoldMessengerState>();
+
+/// The messengers of the windows that show messages themselves
+/// ([MessagesOnTop]), the one in front last.
+final _onTop = <GlobalKey<ScaffoldMessengerState>>[];
+
+/// Where [showRootSnack] speaks: on the window in front when it shows messages
+/// itself, else on the page.
+ScaffoldMessengerState? get frontMessenger =>
+    _onTop.lastOrNull?.currentState ?? rootMessengerKey.currentState;
+
+/// A window that shows messages on itself. On the page behind it they stand
+/// dimmed, and their button cannot be pressed.
+class MessagesOnTop extends StatefulWidget {
+  const MessagesOnTop({super.key, required this.child});
+  final Widget child;
+
+  @override
+  State<MessagesOnTop> createState() => _MessagesOnTopState();
+}
+
+class _MessagesOnTopState extends State<MessagesOnTop> {
+  final _key = GlobalKey<ScaffoldMessengerState>();
+
+  @override
+  void initState() {
+    super.initState();
+    _onTop.add(_key);
+  }
+
+  @override
+  void dispose() {
+    _onTop.remove(_key);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => ScaffoldMessenger(
+        key: _key,
+        child:
+            Scaffold(backgroundColor: Colors.transparent, body: widget.child),
+      );
+}
 
 /// The app's root `Navigator` (wired into the router in
 /// `app_router.dart`), for the one dialog that has to open from code
@@ -26,7 +66,7 @@ void showRootSnack(String message,
     Duration? duration,
     String? actionLabel,
     VoidCallback? onAction}) {
-  final messenger = rootMessengerKey.currentState;
+  final messenger = frontMessenger;
   if (messenger == null) return;
   messenger
     ..hideCurrentSnackBar()

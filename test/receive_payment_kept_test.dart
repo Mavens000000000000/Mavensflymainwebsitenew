@@ -226,7 +226,7 @@ void main() {
             if (reason.evaluate().isNotEmpty) {
               debugPrint(
                 'SECOND PRESS SAID: ${t.widget<Text>(reason).data}; '
-                'bar: ${bar(t)}; fault: ${t.takeException()}',
+                'card: ${posted(t)}; fault: ${t.takeException()}',
               );
             }
             expect(key('receive-amount'), findsNothing);
@@ -299,6 +299,7 @@ void main() {
           );
           expect(inv(id).paidPkr, 250000);
           await press(t, find.widgetWithText(TextButton, 'Cancel'));
+          await press(t, find.text('Close window'));
           expect(key('receive-amount'), findsNothing);
           // Back on the invoice window, whose buttons are on again.
           expect(find.text('Recording…'), findsNothing);
