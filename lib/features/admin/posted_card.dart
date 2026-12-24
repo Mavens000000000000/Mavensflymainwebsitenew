@@ -35,8 +35,7 @@ import '../../data/models/cms_models.dart';
 import '../../data/models/finance_models.dart';
 import '../../data/payment_rows.dart' show LedgerRow;
 import '../../data/repositories.dart' show paymentSettingsProvider;
-import 'admin_finance.dart'
-    show editVoucherEntry, printVoucherEntry, showVoucherDetail;
+import 'admin_finance.dart' show printVoucherEntry, showVoucherDetail;
 import 'admin_invoices.dart';
 import 'admin_providers.dart';
 import 'combined_receipt_dialog.dart'
