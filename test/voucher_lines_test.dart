@@ -458,6 +458,7 @@ _randomQuotation(int seed, _Look look) {
           service: '${look.pick('Private car', 'نجی گاڑی')} R-$i',
           route: 'JED - Makkah',
           vehicle: const ['GMC', 'Coaster', 'Staria'][r.nextInt(3)],
+          date: r.nextInt(4) == 0 ? null : day(),
           basis: basis(),
           qty: 1 + r.nextInt(4),
           rate: price(),
@@ -467,6 +468,7 @@ _randomQuotation(int seed, _Look look) {
           t.service,
           t.route,
           t.vehicle,
+          if (t.date != null) _day(t.date!),
           t.basis.label,
           '${t.qty}',
         ]);
@@ -693,6 +695,63 @@ void main() {
           expect(said, isNot(contains(l.previewBandText)));
         }
       }
+    });
+
+    // A quotation knows the day of a ride and no paper said it: of ten rides
+    // the driver could not see which one is today's.
+    test('${look.name}: a ride says its day, and its time when that is known; '
+        'the quotation keeps its own words', () async {
+      final rides = [
+        for (final (i, day) in [
+          DateTime(2027, 2, 11),
+          DateTime(2027, 2, 12, 14, 5),
+          null,
+        ].indexed)
+          TransportLine(
+            service: '${look.pick('Private car', 'نجی گاڑی')} ${_key('R', i)}',
+            route: 'JED - Makkah',
+            vehicle: 'GMC',
+            date: day,
+            qty: 1,
+            rate: 3301,
+          ),
+      ];
+      final p = await readPaper(
+        buildVoucherDocument(_voucher(look, transport: rides)),
+      );
+      final rows = _rows(p, 'R');
+      expect(rows, hasLength(3));
+      // The words of a line as they stand on the paper, from the left.
+      String said(int i, Pattern word) {
+        final row = rows[i].row;
+        final of = row.where((w) => w.text.contains(word)).firstOrNull;
+        if (of == null) return '';
+        final line = [
+          for (final w in row)
+            if ((w.y - of.y).abs() < 1) w,
+        ]..sort((a, b) => a.left.compareTo(b.left));
+        return line.map((w) => w.text).join(' ');
+      }
+
+      expect(said(0, 'Feb'), contains('11 Feb 2027'));
+      expect(said(0, 'Feb'), isNot(contains(':')));
+      expect(said(1, 'Feb'), contains('12 Feb 2027, 14:05'));
+      expect(said(2, RegExp('Feb|2027|:')), isEmpty);
+      for (var i = 0; i < 3; i++) {
+        expect(said(i, 'JED'), contains('JED - Makkah'));
+        expect(said(i, 'GMC'), isNotEmpty);
+      }
+
+      final quoted = buildQuotationSections(
+        hotels: const [],
+        visas: const [],
+        transport: rides,
+        services: const [],
+        roe: 75,
+      ).single.lines;
+      expect([
+        for (final line in quoted) '${line.subtitle}, ${line.detail}',
+      ], everyElement('JED - Makkah, GMC'));
     });
 
     // Under every hotel stood "SAR 300 × 2 rooms × 5 nights = SAR 3000", over

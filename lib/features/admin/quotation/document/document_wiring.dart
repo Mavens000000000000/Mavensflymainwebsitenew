@@ -594,6 +594,15 @@ DocumentPriceSummary buildQuotationPricing({
   );
 }
 
+/// The day of a ride, and its time when one is known. A quotation asks for the
+/// day only, so midnight is a day without a time; a clock in UTC is a server's
+/// and not the ride's. A time is never made up.
+String _when(DateTime? d) {
+  if (d == null || d.isUtc || d.hour + d.minute == 0) return _date(d);
+  String two(int n) => '$n'.padLeft(2, '0');
+  return '${_date(d)}, ${two(d.hour)}:${two(d.minute)}';
+}
+
 /// The services of a voucher, in the order of the quotation, each line built
 /// from what was typed for it. Not from the priced line of the quotation: its
 /// words hold the sum ("SAR 300 × 2 rooms × 5 nights = SAR 3000"), and that
@@ -672,7 +681,7 @@ List<DocumentSection> buildVoucherSections({
           for (final t in transport)
             DocumentLine(
               title: t.service.isEmpty ? 'Transport' : t.service,
-              subtitle: t.route,
+              subtitle: said([_when(t.date), t.route]),
               detail: t.vehicle,
               columns: [t.basis.label, '${t.qty}'],
             ),
