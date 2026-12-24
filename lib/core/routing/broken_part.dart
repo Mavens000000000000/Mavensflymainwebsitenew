@@ -39,6 +39,42 @@ class BrokenPart extends StatelessWidget {
   /// console shows its error page instead of the screen.
   static bool shown(FlutterErrorDetails details) => _shown[details] ?? false;
 
+  static final _kinds = RegExp(
+    r"type '[^'\n]*' is not a subtype of type '[^'\n]*'",
+  );
+  static final _name = RegExp(
+    r'^(?:\w*(?:Error|Exception)\b|Null check operator used on a null value'
+    r'|Bad state(?:: No element|: Too many elements)?|Invalid argument'
+    r'|Unsupported operation|Concurrent modification during iteration'
+    r'|Assertion failed)',
+  );
+
+  /// What kind of fault it was, for whoever repairs it, and never a value out
+  /// of the record. The published page writes the value itself into the text
+  /// of the fault (`"ZZ0000001": type 'String' is not a subtype of type
+  /// 'int'`): a passport, a phone or a cost would stand on the screen, and in
+  /// the picture these words ask for.
+  static String kindOf(Object fault) {
+    final text = '$fault';
+    return _kinds.allMatches(text).lastOrNull?[0] ??
+        _name.stringMatch(text) ??
+        'Unknown fault';
+  }
+
+  /// A line of a stack as Chrome, Safari and the tests write it.
+  static final _place = RegExp(
+    r'^(?:\s*at .*:\d+:\d+\)?|\S*@\S+:\d+:\d+|#\d+ .*)$',
+    multiLine: true,
+  );
+
+  /// Where it happened: the lines of [stack] that name a place in the code.
+  /// A browser begins the stack with the text of the fault, value and all.
+  static String placesOf(StackTrace? stack) {
+    final text = '${stack ?? ''}';
+    final first = text.indexOf(_place);
+    return first < 0 ? '' : text.substring(first);
+  }
+
   @override
   Widget build(BuildContext context) {
     if (context.findAncestorWidgetOfExactType<BrokenPart>() != null) {
@@ -65,8 +101,7 @@ class BrokenPart extends StatelessWidget {
 
   static const _line = 'This part could not be shown.';
 
-  /// The first line of the fault, for whoever repairs it.
-  String get _cause => '${details.exception}'.split('\n').first;
+  String get _cause => kindOf(details.exception);
 
   Widget _words(String what) => Column(
     mainAxisSize: MainAxisSize.min,
@@ -93,7 +128,7 @@ class BrokenPart extends StatelessWidget {
   Widget _copy() => TextButton(
     onPressed: () async {
       await Clipboard.setData(
-        ClipboardData(text: '${details.exception}\n\n${details.stack}'),
+        ClipboardData(text: '$_cause\n\n${placesOf(details.stack)}'),
       );
       showRootSnack('Details copied.');
     },

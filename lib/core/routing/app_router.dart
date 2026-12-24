@@ -806,9 +806,10 @@ class _DeferredLoadError extends StatelessWidget {
 /// 18 Nov 2026 (load completed, sign-in form never appeared, plain grey
 /// box) — the FutureBuilder completes successfully and the grey
 /// placeholder appears with no message. This boundary makes that throw
-/// visible: the exception text plus the stack trace (which names the
-/// throwing widget — the exception message alone usually does not), and a
-/// Try again button that re-attempts the child's build.
+/// visible: the kind of the fault plus the places in the code (which name
+/// the throwing widget — the exception message alone usually does not), and
+/// a Try again button that re-attempts the child's build. Not the message
+/// itself: it can hold a value out of the record.
 ///
 /// Scoped to the /admin route only: the boundary is mounted inside the
 /// route's `loaded:` builder, so it exists only while the console is on
@@ -899,7 +900,7 @@ class _AdminErrorBoundaryState extends State<AdminErrorBoundary> {
   Widget build(BuildContext context) {
     final error = _error;
     if (error == null) return ConsoleScreen(child: widget.child);
-    final stack = error.stack;
+    final places = BrokenPart.placesOf(error.stack);
     return Scaffold(
       backgroundColor: AppColors.paper,
       body: Center(
@@ -918,16 +919,16 @@ class _AdminErrorBoundaryState extends State<AdminErrorBoundary> {
                 Text('The console failed to render',
                     style: AppType.h3(color: AppColors.textPrimary)),
                 const SizedBox(height: 8),
-                SelectableText('${error.exception}',
+                SelectableText(BrokenPart.kindOf(error.exception),
                     textAlign: TextAlign.center,
                     style: AppType.bodySmall(
                         color: AppColors.textSecondary)),
-                if (stack != null) ...[
+                if (places.isNotEmpty) ...[
                   const SizedBox(height: 12),
                   SizedBox(
                     height: 200,
                     child: SingleChildScrollView(
-                      child: SelectableText('$stack',
+                      child: SelectableText(places,
                           style: const TextStyle(
                               fontSize: 11,
                               fontFamily: 'monospace',

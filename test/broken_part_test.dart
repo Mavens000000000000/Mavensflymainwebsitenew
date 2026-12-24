@@ -1,6 +1,7 @@
 // A part of the console that cannot be built says so, and the rest stands
 // (owner, 23 Dec 2026: a lead was opened and the screen went blank).
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mavensfly/core/design/console_palette.dart';
 import 'package:mavensfly/core/routing/app_router.dart';
@@ -35,6 +36,21 @@ class _BadPaint extends CustomPainter {
   void paint(Canvas canvas, Size size) => throw StateError('No such colour');
   @override
   bool shouldRepaint(_BadPaint old) => false;
+}
+
+/// A fault that says of itself what the published page would say.
+class _Says implements Exception {
+  const _Says(this.text);
+  final String text;
+  @override
+  String toString() => text;
+}
+
+class _Throws extends StatelessWidget {
+  const _Throws(this.fault);
+  final Object fault;
+  @override
+  Widget build(BuildContext context) => throw fault;
 }
 
 Widget _console(Widget Function(BuildContext) screen, {bool dark = false}) =>
@@ -382,5 +398,129 @@ void main() {
       FlutterError.onError = report;
     }
     expect((before, after), (0, 1));
+  });
+
+  test(
+    'the technical line names the kinds and never a value of the record',
+    () {
+      // Left: the first line of the fault as the published page writes it (a
+      // program compiled as the page is, 24 Dec 2026), with made-up values.
+      const said = {
+        'TypeError: "ZZ0000001": type \'String\' is not a subtype of type '
+                '\'int\'':
+            "type 'String' is not a subtype of type 'int'",
+        'TypeError: "Paid 180,500\nto Bilal": type \'String\' is not a '
+                'subtype of type \'List<dynamic>\'':
+            "type 'String' is not a subtype of type 'List<dynamic>'",
+        "type 'int' is not a subtype of type 'String' in type cast":
+            "type 'int' is not a subtype of type 'String'",
+        'FormatException: 0300 0000000': 'FormatException',
+        'FormatException: SyntaxError: Unexpected token \'P\', "Paid 180,5"... '
+                'is not valid JSON':
+            'FormatException',
+        'Invalid argument (name): No enum value with that name: "Bilal"':
+            'Invalid argument',
+        'Bad state: MF-INV-20261224-0001 of Bilal Aslam': 'Bad state',
+        'Bad state: No element': 'Bad state: No element',
+        'Null check operator used on a null value':
+            'Null check operator used on a null value',
+        'RangeError (end): Invalid value: Not in inclusive range 0..9: 40':
+            'RangeError',
+        'Exception: No booking of Bilal Aslam': 'Exception',
+        'Bilal Aslam: no passport': 'Unknown fault',
+        'Refused: ZZ0000001 is not known': 'Unknown fault',
+      };
+      expect({
+        for (final text in said.keys) text: BrokenPart.kindOf(_Says(text)),
+      }, said);
+    },
+  );
+
+  test('the places in the code, without the text a browser puts before them', () {
+    String places(String stack) =>
+        BrokenPart.placesOf(StackTrace.fromString(stack));
+    expect(
+      places(
+        'TypeError: "Paid 180,500\nat the desk by Bilal": type \'String\' is not '
+        'a subtype of type \'int\'\n'
+        '    at Object.b (https://example.test/main.dart.js:1:2345)\n'
+        '    at aQ.gA (https://example.test/main.dart.js:2:16)',
+      ),
+      '    at Object.b (https://example.test/main.dart.js:1:2345)\n'
+      '    at aQ.gA (https://example.test/main.dart.js:2:16)',
+    );
+    // Safari and Firefox give the places alone.
+    const safari =
+        'b@https://example.test/main.dart.js:1:2345\n'
+        '@https://example.test/main.dart.js:2:16';
+    expect(places(safari), safari);
+    expect(
+      places('#0      Row.build (package:x/x.dart:7:9)'),
+      startsWith('#0'),
+    );
+    expect(places('Bilal Aslam, ZZ0000001'), '');
+    expect(BrokenPart.placesOf(null), '');
+  });
+
+  testWidgets('neither the window, the page behind nor "Copy details" shows a '
+      'value of the record', (t) async {
+    const fault = _Says(
+      'TypeError: "ZZ0000001": type \'String\' is not a subtype of type '
+      '\'int\'',
+    );
+    var copied = '';
+    t.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copied = (call.arguments as Map)['text'] as String;
+        }
+        return null;
+      },
+    );
+    addTearDown(
+      () => t.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        null,
+      ),
+    );
+    await t.pumpWidget(
+      _console(
+        (_) => _screen(
+          part: const _Throws(fault),
+          onOpen: (context) => showDialog<void>(
+            context: context,
+            builder: (_) => const _Throws(fault),
+          ),
+        ),
+      ),
+    );
+    await _wait(t);
+    await _expectFault(t, 'ZZ0000001');
+    await t.tap(find.text('Open the lead'));
+    await _wait(t);
+    await _expectFault(t, 'ZZ0000001');
+    expect(find.textContaining('ZZ0000001'), findsNothing);
+    expect(find.textContaining('is not a subtype of type'), findsNWidgets(2));
+    await t.tap(find.text('Copy details'));
+    await _wait(t);
+    expect(copied, contains("type 'String' is not a subtype of type 'int'"));
+    expect(copied, contains('_Throws.build'));
+    expect(copied, isNot(contains('ZZ0000001')));
+  });
+
+  testWidgets('nor does the error page', (t) async {
+    await t.pumpWidget(
+      _console(
+        (_) => const _Throws(
+          _Says('Exception: no passport of Bilal Aslam, ZZ0000001'),
+        ),
+      ),
+    );
+    await _wait(t);
+    await _expectFault(t, 'ZZ0000001');
+    expect(find.text('The console failed to render'), findsOneWidget);
+    expect(find.text('Exception'), findsOneWidget);
+    expect(find.textContaining('ZZ0000001'), findsNothing);
   });
 }
