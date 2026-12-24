@@ -200,13 +200,22 @@ Future<String?> _askReason(BuildContext context,
   );
 }
 
-/// Whether [s] could open and work [leads] once they were theirs: what the
+/// Why [s] could not work [leads] once they were theirs, or null: what the
 /// database asks of a login that holds one. A lead given to anybody else
 /// would stand in nobody's list but the managers'.
-bool canWorkLeads(StaffMember s, Iterable<Lead> leads) => leads.every((l) =>
-    l.kind == LeadKind.booking
-        ? staffCan(s, 'bookings.view') && staffCan(s, 'bookings.update')
-        : staffCan(s, 'crm.view') && staffCan(s, 'crm.edit'));
+String? cannotHandle(StaffMember s, Iterable<Lead> leads) {
+  final inquiries = staffCan(s, 'crm.view') && staffCan(s, 'crm.edit');
+  final bookings =
+      staffCan(s, 'bookings.view') && staffCan(s, 'bookings.update');
+  if (leads.every((l) => l.kind == LeadKind.booking ? bookings : inquiries)) {
+    return null;
+  }
+  return inquiries
+      ? 'Cannot handle website bookings'
+      : bookings
+          ? 'Cannot handle inquiries'
+          : 'Cannot handle leads';
+}
 
 /// The logins that are switched on, by name, for a window that gives leads
 /// to one of them. The list is watched here, by the window itself: one that
@@ -241,22 +250,19 @@ class LeadPeople extends ConsumerWidget {
   }
 }
 
-/// One person in a list of names: name and department, and in grey that a
+/// One person in a list of names: name and department, and in grey why a
 /// lead cannot go to them.
 class _PersonLine extends StatelessWidget {
-  const _PersonLine(this.person, this.leads);
+  const _PersonLine(this.person, this.why);
   final StaffMember person;
-  final Iterable<Lead> leads;
+  final String? why;
 
   @override
-  Widget build(BuildContext context) => canWorkLeads(person, leads)
-      ? Text('${staffShown(person)} · ${person.department.label}',
-          overflow: TextOverflow.ellipsis)
-      : Text(
-          '${staffShown(person)} · ${person.department.label}, '
-          'cannot open leads',
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(color: cc.textTertiary));
+  Widget build(BuildContext context) => Text(
+      '${staffShown(person)} · ${person.department.label}'
+      '${why == null ? '' : ' · $why'}',
+      overflow: TextOverflow.ellipsis,
+      style: why == null ? null : TextStyle(color: cc.textTertiary));
 }
 
 /// How a colleague reads in a list of names.
@@ -309,8 +315,9 @@ class LeadOwnershipBar extends ConsumerWidget {
                             if (s.email.toLowerCase() != lead.owner)
                               DropdownMenuItem(
                                   value: s.email,
-                                  enabled: canWorkLeads(s, [lead]),
-                                  child: _PersonLine(s, [lead])),
+                                  enabled: cannotHandle(s, [lead]) == null,
+                                  child: _PersonLine(
+                                      s, cannotHandle(s, [lead]))),
                         ],
                         onChanged: (v) => to = v,
                       ),

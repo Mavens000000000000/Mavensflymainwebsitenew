@@ -2319,7 +2319,7 @@ Future<({String email, String name})?> _pickStaff(
                     AppSpace.lg, AppSpace.sm, AppSpace.lg, AppSpace.sm),
                 child: note),
           for (final s in people)
-            _staffOption(context, s, able: canWorkLeads(s, leads)),
+            _staffOption(context, s, cannotHandle(s, leads)),
         ],
       ),
     ),
@@ -2327,15 +2327,14 @@ Future<({String email, String name})?> _pickStaff(
 }
 
 /// One name to press; one a lead cannot go to stands in grey and says why.
-Widget _staffOption(BuildContext context, StaffMember s,
-        {required bool able}) =>
+Widget _staffOption(BuildContext context, StaffMember s, String? why) =>
     SimpleDialogOption(
-      onPressed: able
+      onPressed: why == null
           ? () => Navigator.pop(context, (email: s.email, name: s.name))
           : null,
       child: Row(children: [
         Icon(Icons.person_outline,
-            size: 18, color: able ? cc.ink500 : cc.textTertiary),
+            size: 18, color: why == null ? cc.ink500 : cc.textTertiary),
         const SizedBox(width: AppSpace.sm),
         Expanded(
           child: Column(
@@ -2343,10 +2342,10 @@ Widget _staffOption(BuildContext context, StaffMember s,
               children: [
                 Text('${staffShown(s)} · ${s.department.label}',
                     style: AppType.body(
-                        color: able ? cc.textPrimary : cc.textTertiary)),
-                if (!able)
-                  Text('Cannot open leads',
-                      style: AppType.bodySmall(color: cc.textTertiary)),
+                        color:
+                            why == null ? cc.textPrimary : cc.textTertiary)),
+                if (why != null)
+                  Text(why, style: AppType.bodySmall(color: cc.textTertiary)),
               ]),
         ),
       ]),
