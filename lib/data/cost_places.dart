@@ -38,10 +38,35 @@ import 'models/finance_models.dart';
 /// that it is never taken for the cost of one.
 const kWholeInvoiceNote = 'For the whole invoice';
 
-/// What is said of a cost of [amountPkr] that is for no one service.
-String wholeInvoiceWords(num amountPkr) =>
-    '${moneyPkr(amountPkr)} is posted '
-    'for the whole invoice, not for one service';
+/// What is said of the standing cost [bill] that is for no service of its
+/// invoice.
+String onNoServiceWords(FinTxn bill) {
+  final title = costTitleOf(bill);
+  return '${moneyPkr(bill.amountPkr)} is posted for '
+      '${title.isEmpty ? 'the whole invoice, not for one service' : '“$title”, which is not on this invoice now'}';
+}
+
+/// The title the service of cost bill [t] had when it was posted, as the
+/// bill says it; '' when it names no service.
+String costTitleOf(FinTxn t) {
+  final words = t.description;
+  final tags = [..._tag.allMatches(words)];
+  if (tags.isEmpty && !_fromPostingCenter(t)) return '';
+  // Costs and vendors: `… — <vendor> — Line 2: <title> — <working>`. The
+  // Posting Center has the vendor after the title, and until 22 December
+  // 2026 no number: `Cost of invoice <number> — <title> — <vendor> — …`.
+  final first = words.indexOf(' — ');
+  final start = tags.isEmpty ? first + 3 : tags.first.end;
+  var end = tags.length > 1 ? tags[1].start : words.length;
+  final working = costWorkingWords(t);
+  final at = working.isEmpty ? -1 : words.indexOf(' — $working', start);
+  if (at >= 0 && at < end) end = at;
+  final said = words.substring(start, end).trim();
+  final vendor = said.lastIndexOf(' — ');
+  return vendor > 0 && (tags.isEmpty || tags.first.start == first)
+      ? said.substring(0, vendor)
+      : said;
+}
 
 /// What is said of the standing [bills] of one service, which takes one:
 /// `2 costs stand on this service: PKR 77 and PKR 36,100.`
@@ -51,13 +76,22 @@ String twiceWords(List<FinTxn> bills, {String on = 'this service'}) =>
 
 final _tag = RegExp(r' — Line (\d+): ');
 
-bool _saysWhole(FinTxn t) => t.description.contains(' — $kWholeInvoiceNote');
+/// True when cost bill [t] says that it belongs to no service.
+bool saysWholeInvoice(FinTxn t) =>
+    t.description.contains(' — $kWholeInvoiceNote');
 
 /// What stands after `-COST-`: a number, or E and the moment for a cost
 /// that was changed in the Posting Center.
 String _suffix(FinTxn t) => t.refNo.split('-COST-').last;
 
 bool _fromPostingCenter(FinTxn t) => _suffix(t).startsWith('E');
+
+/// True when cost bill [t] says nothing of its service: neither its line, nor
+/// its title, nor that it belongs to none.
+bool _unsaid(FinTxn t) =>
+    !_tag.hasMatch(t.description) &&
+    !_fromPostingCenter(t) &&
+    !saysWholeInvoice(t);
 
 /// Bills in the order they were posted, the changed ones last.
 int _inOrder(InvoiceCostLine a, InvoiceCostLine b) {
@@ -124,16 +158,12 @@ class _Named {
   ) {
     final n = said.n;
     if (n < 0 || n >= titles.length) return -1;
-    final service = costServiceOf(bill);
-    final kind = costServiceForLine(said.words.split(' — ').first);
-    return service.isEmpty && kind.isEmpty ||
-            costChoicesForLine(
-              titles[n],
-              fallback: dept,
-            ).services.contains(service) ||
-            kind.isNotEmpty && kind == costServiceForLine(titles[n])
-        ? n
-        : -1;
+    final kinds = {
+      costServiceOf(bill),
+      costServiceForLine(said.words.split(' — ').first),
+    }..remove('');
+    final takes = costChoicesForLine(titles[n], fallback: dept).services;
+    return kinds.isEmpty || kinds.any(takes.contains) ? n : -1;
   }
 }
 
@@ -217,7 +247,7 @@ class CostPlaces {
     if (titles.length == 1) {
       final takes = costChoicesForLine(titles.single, fallback: dept).services;
       for (final c in named) {
-        if (c.line >= 0 || c.n >= 0 || _saysWhole(c.bill)) continue;
+        if (c.line >= 0 || c.n >= 0 || saysWholeInvoice(c.bill)) continue;
         // What the Posting Center posts is always the cost of a service.
         if (!_fromPostingCenter(c.bill) && !takes.contains(c.service)) continue;
         if (free(0, c)) c.line = 0;
@@ -246,12 +276,23 @@ class CostPlaces {
   /// of the whole invoice.
   List<int> linesOf(String ref) => _on[ref] ?? const [];
 
-  /// True when the bill of reference [ref] names line [i] itself: by its
-  /// number and, with [title], by the title that line has now. A cost can be
-  /// for a line without that: then all of them together tell it.
-  bool says(String ref, int i, {bool title = false}) => _named.any(
-    (c) => c.bill.refNo == ref && c.n == i && (!title || c.fit.contains(i)),
-  );
+  /// True when the bill of reference [ref] is for one line and says the very
+  /// title that only line [i] has: it can mean no other, whatever was taken
+  /// off the invoice or added to it. A cost can be for a line without that:
+  /// then all of them together tell it.
+  bool names(String ref, int i) {
+    final said = _named.where((c) => c.bill.refNo == ref);
+    final own = titles[i].trim();
+    return own.isNotEmpty &&
+        said.length == 1 &&
+        costTitleOf(said.single.bill) == own &&
+        titles.where((t) => t.trim() == own).length == 1;
+  }
+
+  /// True when the bill of reference [ref] says nothing of its service: it
+  /// stands on the only one there is, for want of another.
+  bool unsaid(String ref) =>
+      _named.any((c) => c.bill.refNo == ref && c.line >= 0 && _unsaid(c.bill));
 
   /// The standing costs of line [i].
   List<InvoiceCostLine> onLine(int i) => [
@@ -271,6 +312,39 @@ class CostPlaces {
       if (onLine(i).isEmpty) i,
   ];
 
+  /// True when the costs of the whole invoice can be the costs of all these
+  /// [lines] that have none, one for each. Only a cost that says nothing of
+  /// its service can be that of any: not one that names another, nor one
+  /// entered as belonging to none. A complete package is the cost of all when
+  /// the invoice sells its parts one by one, a hotel and visas, and none of
+  /// them has a cost of its own.
+  bool mayCover(Iterable<int> lines) {
+    bool package(String service) => service == 'umrah' || service == 'tours';
+    final takes = [
+      for (final t in titles) costChoicesForLine(t, fallback: dept).services,
+    ];
+    final left = [for (final l in whole) l.bill];
+    if (left.any((t) => package(costServiceOf(t))) &&
+        lines.length == titles.length &&
+        {for (final t in titles) costServiceForLine(t)}.length > 1 &&
+        !takes.any((services) => services.any(package))) {
+      return true;
+    }
+    final costs = left.where(_unsaid).toList();
+    // One cost for each line: a line that finds its cost given to another
+    // takes it when that one can have a different cost.
+    final has = <FinTxn, int>{};
+    bool give(int line, Set<FinTxn> asked) => costs.any((t) {
+      if (!takes[line].contains(costServiceOf(t)) || !asked.add(t)) {
+        return false;
+      }
+      if (has[t] case final other? when !give(other, asked)) return false;
+      has[t] = line;
+      return true;
+    });
+    return lines.every((i) => give(i, {}));
+  }
+
   /// The lines a cost [l] of the whole invoice can be put on: those that
   /// take its service. One that has such a cost already is not free.
   List<({int line, bool free})> linesFor(InvoiceCostLine l) {
@@ -288,11 +362,11 @@ class CostPlaces {
     ];
   }
 
-  /// The standing costs of one service of which one may have been entered
-  /// twice, service by service: two of one vendor, or any beside a bill that
-  /// names no line, for Costs and vendors did not show that one and asked
-  /// for it again. One costing is entered for a service (of a package, for
-  /// each part). Two vendors who shared a service are nothing to look at.
+  /// The standing costs of one service of which one may be too many, service
+  /// by service: one costing is entered for each. Of a package it is one for
+  /// each part, but two vendors may share a part, the hotels of two cities:
+  /// there it is two of one vendor, or any beside a bill that names no line,
+  /// for Costs and vendors did not show that one and asked for it again.
   List<List<InvoiceCostLine>> get twice => [
     for (var i = 0; i < titles.length; i++) ...twiceOn(i),
   ];
@@ -301,7 +375,8 @@ class CostPlaces {
   List<List<InvoiceCostLine>> twiceOn(int i) => [
     for (final part in _parts(i))
       if (part.length > 1 &&
-          (part.any((c) => !_tag.hasMatch(c.bill.description)) ||
+          (costChoicesForLine(titles[i], fallback: dept).services.length == 1 ||
+              part.any((c) => !_tag.hasMatch(c.bill.description)) ||
               {for (final c in part) c.bill.partyId}.length < part.length))
         part,
   ];
@@ -337,7 +412,7 @@ class CostPlaces {
         (n: (int.tryParse(m[1]!) ?? 0) - 1, words: words.substring(m.end)),
     ];
     if (tags.isNotEmpty) return tags;
-    if (_saysWhole(t)) return const [];
+    if (saysWholeInvoice(t)) return const [];
     final old = asked.contains(t.refNo) ? null : _before(t, all);
     final was = old == null
         ? const <_Said>[]
@@ -374,7 +449,9 @@ class CostPlaces {
     final old = t.replacesRef.isEmpty || t.replacesRef == t.refNo
         ? null
         : all.where((c) => c.bill.refNo == t.replacesRef).firstOrNull?.bill;
-    return old == null || _tag.hasMatch(old.description) || _saysWhole(old)
+    return old == null ||
+            _tag.hasMatch(old.description) ||
+            saysWholeInvoice(old)
         ? null
         : old;
   }

@@ -34,7 +34,7 @@ const short = (ref) => ref.slice(N.length + 1);
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 console.log('1. the shared table, by the rule itself');
-check('the table has its cases', cases.length >= 50, `${cases.length}`);
+check('the table has its cases', cases.length >= 62, `${cases.length}`);
 for (const c of cases) {
   const { invoice, txns } = world(c);
   const r = places.invoiceCosts(invoice, places.costsByInvoice(txns).get(N));

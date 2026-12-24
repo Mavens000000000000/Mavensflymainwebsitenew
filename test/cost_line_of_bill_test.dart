@@ -97,7 +97,7 @@ String _short(String ref) => ref.substring(_n.length + 1);
 
 void main() {
   test('the table has its cases', () {
-    expect(_cases.length, greaterThanOrEqualTo(50));
+    expect(_cases.length, greaterThanOrEqualTo(62));
   });
 
   for (final c in _cases) {

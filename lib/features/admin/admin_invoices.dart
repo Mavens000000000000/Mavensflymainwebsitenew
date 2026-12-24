@@ -1275,7 +1275,7 @@ List<AppColumn<InvoiceDoc>> invoiceColumns(
                   : '${state.meaning}. ${p.done} of ${p.of} services '
                       'on this invoice have a vendor cost.${[
                       for (final l in places!.whole)
-                        ' ${wholeInvoiceWords(l.bill.amountPkr)}.',
+                        ' ${onNoServiceWords(l.bill)}.',
                     ].join()}',
               child: Row(mainAxisSize: MainAxisSize.min, children: [
                 Flexible(child: StatusPill(
@@ -1329,11 +1329,10 @@ List<AppColumn<InvoiceDoc>> invoiceColumns(
                 : weak
                     ? cc.warning
                     : cc.success;
-            // A cost of the whole invoice may be all of it, or a part.
-            final whole = p.partial &&
-                CostPlaces(d, costBills?[d.number] ?? const [])
-                    .whole
-                    .isNotEmpty;
+            // The costs of the whole invoice may be those of all the
+            // services that have none.
+            final places = CostPlaces(d, costBills?[d.number] ?? const []);
+            final whole = p.partial && places.mayCover(places.noCost);
             return Tooltip(
               message: 'Sale ${formatPkr(d.revenuePkr)} less vendor cost '
                   '${formatPkr(d.revenuePkr - p.pkr)}'

@@ -35,6 +35,8 @@ const SERVICES = ["ticketing", "hotels", "transport", "visas", "umrah",
   "tours"];
 /** The services a package is bought in, each from its own vendor. */
 const PARTS = ["hotels", "visas", "transport", "ticketing"];
+/** Those of a complete package. */
+const PACKAGES = ["umrah", "tours"];
 /** Said on a cost entered as belonging to no service of its invoice. */
 const WHOLE_INVOICE = "For the whole invoice";
 
@@ -192,9 +194,10 @@ function costPlaces(titles, dept, costs) {
    * service its words name. A bill that tells neither says the number. */
   const ownLine = ({ b, n, words }) => {
     if (n < 0 || n >= titles.length) return -1;
-    const kind = namedService(words.split(" — ")[0]);
-    return (!kind && !b.service) || takes(title(n), dept, b.service) ||
-      (kind && kind === namedService(title(n))) ? n : -1;
+    const kinds = [b.service, namedService(words.split(" — ")[0])]
+      .filter(Boolean);
+    return !kinds.length || kinds.some((s) => takes(title(n), dept, s))
+      ? n : -1;
   };
 
   // What every bill names, and the line it is for; one that names none
@@ -258,15 +261,17 @@ function costPlaces(titles, dept, costs) {
     [ref, [...at].sort((x, y) => x - y)]));
 }
 
+const titlesOf = (invoice) => (Array.isArray((invoice || {}).items)
+  ? invoice.items : []).map((x) => (x || {}).title);
+
 /**
  * How [invoice] stands with its [costs] (costsByInvoice): the lines each
  * bill is for ([on]), the lines (from 0) no standing cost is for
  * ([noCost]) and the standing costs of the whole invoice ([whole]).
  */
 function invoiceCosts(invoice, costs = []) {
-  const items = Array.isArray((invoice || {}).items) ? invoice.items : [];
-  const on = costPlaces(items.map((x) => (x || {}).title),
-    String((invoice || {}).dept || ""), costs);
+  const titles = titlesOf(invoice);
+  const on = costPlaces(titles, String((invoice || {}).dept || ""), costs);
   const done = new Set();
   const whole = [];
   for (const { t, stands } of costs) {
@@ -275,8 +280,39 @@ function invoiceCosts(invoice, costs = []) {
     if (at.length) at.forEach((i) => done.add(i)); else whole.push(t);
   }
   return { on, whole,
-    noCost: items.map((_, i) => i).filter((i) => !done.has(i)) };
+    noCost: titles.map((_, i) => i).filter((i) => !done.has(i)) };
+}
+
+/**
+ * Whether [whole], the standing costs of the whole [invoice], can be the
+ * costs of all its [lines] (from 0) that have none, one for each. Only a
+ * cost that says nothing of its service can be that of any: not one that
+ * names another, nor one entered as belonging to none. A complete package is
+ * the cost of all when the invoice sells its parts one by one, a hotel and
+ * visas, and none of them has a cost of its own.
+ */
+function mayCover(invoice, lines, whole) {
+  const dept = String((invoice || {}).dept || "");
+  const titles = titlesOf(invoice);
+  const of = (t) => (s) => takes(String(t || ""), dept, s);
+  const kinds = new Set(titles.map((t) => namedService(String(t || ""))));
+  if (whole.some((t) => PACKAGES.includes(serviceOf(t))) &&
+      lines.length === titles.length && kinds.size > 1 &&
+      !titles.some((t) => PACKAGES.some(of(t)))) return true;
+  const costs = whole.filter((t) => !wordsOf(t).match(TAG) &&
+    !fromPostingCenter(t) && !wordsOf(t).includes(` — ${WHOLE_INVOICE}`));
+  // One cost for each line: a line that finds its cost given to another
+  // takes it when that one can have a different cost.
+  const has = new Map();
+  const give = (line, asked) => costs.some((t) => {
+    if (asked.has(t) || !of(titles[line])(serviceOf(t))) return false;
+    asked.add(t);
+    if (has.has(t) && !give(has.get(t), asked)) return false;
+    has.set(t, line);
+    return true;
+  });
+  return lines.every((i) => give(i, new Set()));
 }
 
 module.exports = { WHOLE_INVOICE, costsByInvoice, costPlaces, invoiceCosts,
-  invoiceOf, namesItsLine };
+  invoiceOf, mayCover, namesItsLine };

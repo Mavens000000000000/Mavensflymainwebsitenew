@@ -85,26 +85,29 @@ void main() {
       inv('B', [a1]),
       // C: its only line is costed by a vendor bill linked on the booking.
       inv('C', [a1]),
-      // D: a cost no visa line takes, so it is for the whole invoice: not
-      // missing as if nothing was entered ("Costs to look at" has it).
+      // D: a cost no visa line takes. The visa is still without one.
       inv('D', [a1]),
       // E: no lines at all.
       inv('E', const []),
+      // F: a visa and a hotel, and the cost of a complete package: not
+      // missing as if nothing was entered ("Costs to look at" has it).
+      inv('F', [a1, a2]),
     ];
     final txns = [
       bill('A-COST-1', 'Cost of invoice A — Line 1: Umrah visa — V', 25000),
       bill('B-COST-1', 'Cost of invoice B — Line 1: Umrah visa — V', 25000,
           approved: false),
       bill('D-COST-1', 'Cost of invoice D — whole — V', 25000),
+      bill('F-COST-1', 'Cost of invoice F — whole — V', 70000),
     ];
     final linked = {
       'C': {0},
     };
     final tab = uncostedInvoices(invoices, txns, linked);
-    expect([for (final r in tab) r.invoice.number], ['A']);
+    expect([for (final r in tab) r.invoice.number], ['A', 'D']);
     expect([
       for (final c in costsToCheck(invoices, txns, linked)) c.invoice.number
-    ], ['D']);
+    ], ['F']);
     final f = CeoFigures(
         invoices: invoices,
         txns: txns,
@@ -112,7 +115,7 @@ void main() {
         now: DateTime(2026, 12, 18),
         linked: linked);
     expect(f.uncostedSales, tab.length);
-    expect(f.uncostedSales, 1);
+    expect(f.uncostedSales, 2);
     // Without the booking links C counts too, as it did on the Accounts
     // dashboard before.
     expect(
@@ -122,7 +125,7 @@ void main() {
                 accounts: const [],
                 now: DateTime(2026, 12, 18))
             .uncostedSales,
-        2);
+        3);
   });
 
   test('weak deals: this month, costed, at a loss or under 5%, worst first',

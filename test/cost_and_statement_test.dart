@@ -523,6 +523,7 @@ void main() {
         await _settle(t);
         await t.tap(find.text('Saudia').last);
         await _settle(t);
+        await t.ensureVisible(find.byKey(const ValueKey('cost-service')));
         await t.tap(find.byKey(const ValueKey('cost-service')));
         await _settle(t);
         await t.tap(find.text('Air ticket').last);
@@ -822,21 +823,23 @@ void main() {
         InvoiceDoc(
             id: n, number: n, customerName: 'C $n', phone: '', dept: 'umrah',
             status: status, items: items, createdBy: 'x');
+    const hotel = InvoiceItem(title: 'Hotel: Fajar', unitPkr: 400000);
+    const visa = InvoiceItem(title: 'Visa: Umrah', unitPkr: 40000);
+    // The cost of the hotel (line 0) or of the visa (line 1).
     FinTxn cost(String n, int k, int line, {bool voided = false}) => FinTxn(
         id: '$n-COST-$k',
         voucher: VoucherType.bill,
         date: _now,
-        debitAccountId: 'cos_hotels',
+        debitAccountId: line == 0 ? 'cos_hotels' : 'cos_visas',
         creditAccountId: kAccountsPayableId,
         amountPkr: 1000,
         partyId: 'VE2',
         invoiceId: n,
-        description: 'Cost of invoice $n — Hotel — H — ${costLineTag(line, 'x')}',
+        description: 'Cost of invoice $n — ${line == 0 ? 'Hotel' : 'Visa'} — H '
+            '— ${costLineTag(line, (line == 0 ? hotel : visa).title)}',
         refNo: '$n-COST-$k',
         voided: voided,
         approved: true);
-    const hotel = InvoiceItem(title: 'Hotel: Fajar', unitPkr: 400000);
-    const visa = InvoiceItem(title: 'Visa: Umrah', unitPkr: 40000);
     final invoices = [
       inv('A', const [hotel, visa]), // hotel costed, visa not
       inv('B', const [hotel, visa]), // both costed

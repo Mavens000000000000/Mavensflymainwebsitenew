@@ -9,9 +9,10 @@ let pass = 0, fail = 0;
 const check = (name, cond, extra = '') => { if (cond) { pass++; console.log(`  ok    ${name}`); } else { fail++; console.log(`  FAIL  ${name} ${extra}`); } };
 
 const inv = (number, items, extra = {}) => ({ number, kind: 'invoice', customerName: `Cust ${number}`, status: 'unpaid', createdAt: '2026-12-01T05:00:00.000Z', items, ...extra });
-// A bill says the number and the title its line had that day.
+// A bill says the number and the title of its line: the bill of a hotel is not the cost of the ticket that stands there now.
+const TITLES = { A: ['Hotel', 'Visa'], B: ['Ticket'], C: ['Tour'], G: ['Umrah'] };
 const bill = (number, line, extra = {}) => ({ voucher: 'bill', refNo: `${number}-COST-${line}`,
-  description: `${number} — Line ${line}: ${number === 'A' && line === 2 ? 'Visa' : 'Hotel'}`, amountPkr: 100, ...extra });
+  description: `${number} — Line ${line}: ${TITLES[number][line - 1] || 'Hotel'}`, amountPkr: 100, ...extra });
 const invoices = [
   inv('A', [{ title: 'Hotel', qty: 2, unitPkr: 50000 }, { title: 'Visa', unitPkr: 30000 }]),
   inv('B', [{ title: 'Ticket', qty: 1, unitPkr: 90000 }], { createdAt: '2026-11-20T05:00:00.000Z' }),

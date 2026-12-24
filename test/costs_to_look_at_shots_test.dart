@@ -1,7 +1,9 @@
 // The pictures of the vendor cost that names no service, on a laptop and on
 // a phone, by day, by night and with large letters: the owner's invoice
 // whose cost was changed in the Posting Center, the list of missing costs,
-// a cost that is for the whole invoice, and two costs on one service.
+// a cost that is for the whole invoice, one that names a service the invoice
+// does not have any more, an old one that says nothing, and two costs on one
+// service.
 //
 // It is a test like the others: nothing runs over its edge, and the words
 // are really on the screen. The pictures are kept only when a folder is
@@ -46,6 +48,12 @@ const _hotelVendor = Party(
   type: 'vendor',
   services: ['hotels'],
 );
+const _ticketVendor = Party(
+  id: 'V3',
+  name: 'Sample Ticket Vendor',
+  type: 'vendor',
+  services: ['ticketing'],
+);
 
 InvoiceDoc _invoice(
   String number,
@@ -67,6 +75,8 @@ InvoiceDoc _invoice(
 
 const _visaNo = 'MF-INV-20261215-0007';
 const _twoNo = 'MF-INV-20261216-0008';
+const _pairNo = 'MF-INV-20261216-0009';
+const _swapNo = 'MF-INV-20261216-0010';
 const _moment = '2026-12-22T12:02:47.120Z';
 
 /// The invoice of the owner: one visa, sold for 37,345.
@@ -92,6 +102,29 @@ final _two = _invoice(_twoNo, 'Al Noor Travels', [
   ('Umrah Visa — Test Traveller One', 37345),
   ('Umrah Visa — Test Traveller Two', 37345),
 ], dept: 'visas');
+
+/// Two more, each with a cost that does not say for which it is.
+final _pair = _invoice(_pairNo, 'Sample Agency Two', [
+  ('Umrah Visa — Test Traveller Three', 37345),
+  ('Umrah Visa — Test Traveller Four', 37345),
+], dept: 'visas');
+final _pairCosts = [
+  _bill('$_pairNo-COST-1', 'Visa — Sample Visa Vendor', 36100),
+  _bill('$_pairNo-COST-2', 'Visa — Sample Visa Vendor', 36200),
+];
+
+/// A ticket was taken off this one, and a hotel stands in its place.
+final _swap = _invoice(_swapNo, 'Sample Agency Two', [
+  ('Hotel · Sample Tower Hotel, Makkah, Triple · 5 nights', 180000),
+]);
+final _ticketCost = _bill(
+  '$_swapNo-COST-1',
+  'Air ticket — Sample Ticket Vendor — Line 1: Air ticket LHE to JED — Test '
+      'Traveller One — PKR 185,000 per person × 1 person = PKR 185,000',
+  185000,
+  vendor: _ticketVendor,
+  service: 'ticketing',
+);
 
 FinTxn _bill(
   String ref,
@@ -187,7 +220,8 @@ Future<void> _console(
           (ref) => Stream.value([for (final d in invoices) _sale(d), ...txns]),
         ),
         partiesProvider.overrideWith(
-          (ref) => Stream.value(const [_visaVendor, _hotelVendor]),
+          (ref) =>
+              Stream.value(const [_visaVendor, _hotelVendor, _ticketVendor]),
         ),
         confirmedBookingsProvider.overrideWith(
           (ref) => Stream.value(const <ConfirmedBooking>[]),
@@ -313,19 +347,64 @@ void main() {
         t,
         const ServiceCostingScreen(),
         size,
-        invoices: [_visa, _two],
-        txns: [...twice, _wholeCost],
+        invoices: [_visa, _two, _pair, _swap],
+        txns: [...twice, _wholeCost, ..._pairCosts, _ticketCost],
         night: night,
         letters: letters,
       );
-      await t.ensureVisible(_key('costs-to-check-$_visaNo'));
-      await t.pumpAndSettle();
+      // The cards below the edge are drawn when the list comes to them.
+      Future<void> scrollTo(String key) => t.scrollUntilVisible(
+        _key(key),
+        200,
+        scrollable: find
+            .descendant(
+              of: _key('costing-missing-list'),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+
+      // One cost for two visas, and a hotel beside the cost of a ticket.
+      expect(find.text('Missing costs (2)'), findsOneWidget);
+      await shoot(t, 'missing-with-a-cost-$way');
+      await scrollTo('uncosted-whole-$_swapNo-COST-1');
+      expect(
+        find.textContaining('which is not on this invoice now.'),
+        findsOneWidget,
+      );
+      await scrollTo('uncosted-whole-$_twoNo-COST-1');
       expect(find.textContaining('for the whole invoice'), findsWidgets);
+      await scrollTo('costs-to-check-$_visaNo');
+      // The first card stands at the top now; back by the height of the
+      // heading over it.
+      await t.drag(
+        _key('costing-missing-list'),
+        Offset(0, t.getSize(_key('costs-to-check')).height),
+      );
+      await t.pumpAndSettle();
       expect(find.textContaining('2 costs stand on one'), findsOneWidget);
+      expect(find.text('No cost of their own:'), findsOneWidget);
       await shoot(t, 'to-look-at-$way');
       await _press(t, _key('costs-open-$_visaNo'));
       expect(_key('cost-line-twice-0-visas'), findsOneWidget);
       await shoot(t, 'twice-window-$way');
+    });
+
+    testShots('$way: an old cost that says nothing, on the only service', (
+      t,
+    ) async {
+      await _console(
+        t,
+        InvoiceCostsDialog(invoice: _visa),
+        size,
+        invoices: [_visa],
+        txns: [_bill('$_visaNo-COST-1', 'Visa — Sample Visa Vendor', 36100)],
+        night: night,
+        letters: letters,
+      );
+      expect(find.text('1 of 1'), findsOneWidget);
+      expect(_key('cost-line-unsaid-0'), findsOneWidget);
+      await shoot(t, 'old-window-$way');
     });
   }
 }

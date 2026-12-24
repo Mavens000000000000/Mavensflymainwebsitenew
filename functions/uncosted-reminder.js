@@ -10,7 +10,8 @@
  * Nothing is written but the one notification, and the day's document
  * id makes it once a day however often this runs.
  */
-const { costsByInvoice, invoiceCosts } = require("./cost-places.js");
+const { costsByInvoice, invoiceCosts, mayCover } =
+  require("./cost-places.js");
 
 const PK_OFFSET_MS = 5 * 3600 * 1000;
 /** Not before 09:00 in Pakistan. */
@@ -41,9 +42,10 @@ function linkedLines(bookings, costs) {
 
 /**
  * Live invoices with at least one line no standing cost is for, nor one of
- * [linked] (linkedLines). One whose only costs are of the whole invoice is
- * not among them: something is entered for it, and the console shows it
- * under a heading of its own.
+ * [linked] (linkedLines). One where each such line can have a cost of the
+ * whole invoice (mayCover) is not among them: its costs are entered, they
+ * only do not say for which service, and the console shows it under a
+ * heading of its own.
  */
 function uncostedInvoices(invoices, txns, linked = new Map()) {
   const costs = costsByInvoice(txns);
@@ -54,11 +56,10 @@ function uncostedInvoices(invoices, txns, linked = new Map()) {
         !items.length) continue;
     const number = String(d.number || d.id || "");
     const { noCost, whole } = invoiceCosts(d, costs.get(number));
-    const missing = noCost
-      .filter((i) => !(linked.get(number) || new Set()).has(i))
-      .map((i) => items[i]);
-    if (!missing.length ||
-        (whole.length && missing.length === items.length)) continue;
+    const open = noCost
+      .filter((i) => !(linked.get(number) || new Set()).has(i));
+    if (!open.length || mayCover(d, open, whole)) continue;
+    const missing = open.map((i) => items[i]);
     out.push({ number, customer: String(d.customerName || ""),
       createdAt: String(d.createdAt || ""), lines: missing.length,
       missingSalePkr: missing.reduce((s, i) =>

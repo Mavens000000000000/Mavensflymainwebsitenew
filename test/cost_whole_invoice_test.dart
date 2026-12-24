@@ -24,6 +24,7 @@ import 'package:mavensfly/data/safeguards_api.dart';
 import 'package:mavensfly/features/admin/admin_invoices.dart'
     show invoiceColumns;
 import 'package:mavensfly/features/admin/booking_costing.dart';
+import 'package:mavensfly/features/admin/dashboard/ceo_overview.dart';
 import 'package:mavensfly/features/admin/invoice_costs_dialog.dart';
 import 'package:mavensfly/features/admin/uncosted_report.dart';
 import 'package:mavensfly/features/admin/widgets/search_picker.dart';
@@ -156,6 +157,8 @@ void main() {
       expect(words('Add cost'), findsNothing);
       expect(words('no cost'), findsNothing);
       expect(words('whole invoice'), findsNothing);
+      // The Posting Center only changes the cost of a service.
+      expect(has(ceo, 'cost-line-unsaid-0'), isFalse);
     });
 
     testWidgets('Service Costing lists no missing cost', (t) async {
@@ -279,6 +282,12 @@ void main() {
     await desk(t, inv);
     await costsWindow(t, ceo, inv);
     expect(said(t, 'cost-progress'), '1 of 1');
+    expect(
+      said(t, 'cost-line-unsaid-0'),
+      '$_n-COST-1 does not say which service it was for. If it is an extra '
+      'and not the cost of this service, press Edit, then “A cost not listed '
+      'above”.',
+    );
     await press(t, ceo, 'cost-line-edit-0');
     await press(t, ceo, 'cost-other');
     await press(t, ceo, 'cost-post');
@@ -287,6 +296,10 @@ void main() {
     expect(owed(), 5000);
     expect(said(t, 'cost-progress'), '0 of 1');
     expect(words('Add cost'), findsOneWidget);
+    expect(has(ceo, 'cost-line-unsaid-0'), isFalse);
+    // The visa has no cost, and the list says so.
+    await missingCosts(t, ceo);
+    expect(words('Missing costs (1)'), findsOneWidget);
   });
 
   testWidgets('"A cost not listed above" says so in the bill, and is never '
@@ -703,7 +716,7 @@ void main() {
 
     testWidgets('a cost of the whole invoice is said to be one', (t) async {
       final inv = invoice('0001', [_visa, _second]);
-      put(inv, '1', 36100, line: null);
+      _wordless(inv, '1', 36100);
       final (progress, meaning) = await cell(
         t,
         inv,
@@ -717,32 +730,68 @@ void main() {
           'PKR 36,100 is posted for the whole invoice, not for one service.',
         ),
       );
-      final (profit, worth) = await cell(
-        t,
-        inv,
-        'profit',
-        'invoice-profit-$_n',
-      );
+      // One cost for two services: at least one of them has none.
+      var (profit, worth) = await cell(t, inv, 'profit', 'invoice-profit-$_n');
+      expect(profit, endsWith(' / cost incomplete'));
+      expect(worth, contains('Some services have no cost yet'));
+      // One for each: they may all be there.
+      _wordless(inv, '2', 36100);
+      (profit, worth) = await cell(t, inv, 'profit', 'invoice-profit-$_n');
       expect(profit, endsWith(' / whole invoice cost'));
       expect(worth, contains('it is not known whether every service has'));
     });
   });
 
   group('Service Costing', () {
-    testWidgets('an invoice whose cost is for the whole of it stands under '
-        '"Costs to look at", and is put right from there', (t) async {
+    // The review of this list: 3,000 for a pick-up took an invoice of five
+    // services, none of them costed, off the list, both dashboards and the
+    // morning notice.
+    testWidgets('five services without a cost, and 3,000 for a pick-up: all '
+        'five are still missing', (t) async {
+      const five = [
+        InvoiceItem(title: 'Hotel Madinah, ZZ Test Plaza', unitPkr: 344000),
+        InvoiceItem(title: 'Hotel Makkah, ZZ Test Tower', unitPkr: 178600),
+        _visa,
+        InvoiceItem(title: 'Transport · Jeddah to Makkah', unitPkr: 45000),
+        InvoiceItem(title: 'Air ticket LHE to JED', unitPkr: 245000),
+      ];
+      final inv = invoice('0001', five, dept: 'umrah');
+      await desk(t, inv);
+      await costsWindow(t, ceo, inv);
+      await fill(t, ceo, 'cost-other', '3000');
+      await press(t, ceo, 'cost-post');
+      expect(await yes(t, ceo), startsWith('Post this cost?'));
+      await missingCosts(t, ceo);
+      expect(words('Missing costs (1)'), findsOneWidget);
+      expect(words('0 of 5 costed'), findsOneWidget);
+      expect(words('PKR 849,945 not costed'), findsOneWidget);
+      for (final i in five) {
+        expect(words('• ${i.title}'), findsOneWidget);
+      }
+      expect(
+        words('PKR 3,000 is posted for the whole invoice'),
+        findsOneWidget,
+      );
+      expect(has(ceo, 'costs-to-check'), isFalse, reason: 'said once');
+      expect(
+        CeoFigures(
+          invoices: [inv],
+          txns: txns(),
+          accounts: const [],
+          now: DateTime(2026, 12, 23),
+        ).uncostedSales,
+        1,
+      );
+    });
+
+    testWidgets('two visas and one cost that says nothing: one of them is '
+        'missing, and it is put right from the list', (t) async {
       final inv = invoice('0001', [_visa, _second]);
-      put(inv, '1', 36100, line: null);
+      _wordless(inv, '1', 36100);
       await desk(t, inv);
       await missingCosts(t, ceo);
-      expect(words('Missing costs (0)'), findsOneWidget);
-      expect(words('No missing costs.'), findsOneWidget);
-      expect(
-        words('Every service on every invoice has'),
-        findsNothing,
-        reason: 'that is not known',
-      );
-      expect(words('Costs to look at (1)'), findsOneWidget);
+      expect(words('Missing costs (1)'), findsOneWidget);
+      expect(words('0 of 2 costed'), findsOneWidget);
       expect(
         words(
           'PKR 36,100 is posted for the whole invoice, not for one '
@@ -751,6 +800,7 @@ void main() {
         findsOneWidget,
       );
       expect(words('${vendorA.name} · $_n-COST-1'), findsOneWidget);
+      expect(has(ceo, 'costs-to-check'), isFalse, reason: 'said once');
 
       // The window opens on the question itself.
       await press(t, ceo, 'costs-say-which-$_n-COST-1');
@@ -766,7 +816,47 @@ void main() {
       // Of two visas one has its cost now: the other is a missing cost.
       expect(words('Missing costs (1)'), findsOneWidget);
       expect(words('1 of 2 costed'), findsOneWidget);
+      expect(words('is posted for'), findsNothing);
+    });
+
+    testWidgets('two visas and two costs that say nothing: nothing is '
+        'missing, and it stands under "Costs to look at" until each is on '
+        'its visa', (t) async {
+      final inv = invoice('0001', [_visa, _second]);
+      _wordless(inv, '1', 36100);
+      _wordless(inv, '2', 36200);
+      await desk(t, inv);
+      await missingCosts(t, ceo);
+      expect(words('Missing costs (0)'), findsOneWidget);
+      expect(
+        words(
+          'Every invoice has its costs, but 1 has a cost that does not say '
+          'which service it paid for: see “Costs to look at” below.',
+        ),
+        findsOneWidget,
+      );
+      expect(words('No missing costs'), findsNothing);
+      expect(words('Every service on every invoice has'), findsNothing);
+      expect(words('Costs to look at (1)'), findsOneWidget);
+      expect(words('is posted for the whole invoice'), findsNWidgets(2));
+      expect(words('No cost of their own:'), findsOneWidget);
+      expect(words('• ${_visa.title}'), findsOneWidget);
+      expect(words('• ${_second.title}'), findsOneWidget);
+
+      for (final (n, line) in [(1, 0), (2, 1)]) {
+        await press(t, ceo, 'costs-say-which-$_n-COST-$n');
+        await press(t, ceo, 'cost-which-$line');
+        await yes(t, ceo);
+        await t.tap(on(ceo, find.text('Close')).last);
+        await settle(t);
+        // The first one placed, the other cost can still be that of the
+        // other visa.
+        expect(words('Missing costs (0)'), findsOneWidget);
+      }
+      expect(_standing(), ['COST-3 36100 line 1', 'COST-4 36200 line 2']);
+      expect(owed(), 72300);
       expect(has(ceo, 'costs-to-check'), isFalse);
+      expect(words('Every service on every invoice has'), findsOneWidget);
     });
 
     testWidgets('one visa costed, one not, and a cost for the whole invoice: '
@@ -777,11 +867,15 @@ void main() {
       await desk(t, inv);
       await missingCosts(t, ceo);
       expect(words('Missing costs (1)'), findsOneWidget);
+      expect(words('• ${_second.title}'), findsOneWidget);
       expect(
-        said(t, 'uncosted-whole-$_n-COST-2'),
-        'PKR 30,000 is posted for the whole invoice, not for one service.',
+        words(
+          'PKR 30,000 is posted for the whole invoice, not for one service.',
+        ),
+        findsOneWidget,
       );
-      expect(words('Costs to look at (1)'), findsOneWidget);
+      expect(words('${vendorB.name} · $_n-COST-2'), findsOneWidget);
+      expect(has(ceo, 'costs-to-check'), isFalse, reason: 'said once');
     });
 
     testWidgets('a cost entered twice is seen, and one of the two removed', (
@@ -834,26 +928,33 @@ void main() {
       expect(twice(), ['3 4']);
     });
 
-    testWidgets('a login that may not enter costs reads it without a button', (
-      t,
-    ) async {
+    testWidgets('a login that may not enter costs reads both lists without a '
+        'button', (t) async {
       final inv = invoice('0001', [_visa, _second]);
-      put(inv, '1', 36100, line: null);
-      final [row] = costsToCheck([inv], txns());
-      await t.pumpWidget(
-        ProviderScope(
-          overrides: [
-            partiesProvider.overrideWith(
-              (ref) => Stream.value(const [vendorA]),
-            ),
-          ],
-          child: MaterialApp(
-            home: Scaffold(body: CostsToCheckCard(row, canEnter: false)),
+      Future<void> card(Widget w) async {
+        await t.pumpWidget(
+          ProviderScope(
+            key: UniqueKey(),
+            overrides: [
+              partiesProvider.overrideWith(
+                (ref) => Stream.value(const [vendorA]),
+              ),
+            ],
+            child: MaterialApp(home: Scaffold(body: w)),
           ),
-        ),
-      );
-      await t.pump();
+        );
+        await t.pump();
+      }
+
+      _wordless(inv, '1', 36100);
+      final [missing] = uncostedInvoices([inv], txns());
+      await card(UncostedCard(missing, canEnter: false));
       expect(find.textContaining('for the whole invoice'), findsOneWidget);
+      expect(find.byType(OutlinedButton), findsNothing);
+      _wordless(inv, '2', 36200);
+      final [check] = costsToCheck([inv], txns());
+      await card(CostsToCheckCard(check, canEnter: false));
+      expect(find.textContaining('for the whole invoice'), findsNWidgets(2));
       expect(find.byType(OutlinedButton), findsNothing);
     });
   });

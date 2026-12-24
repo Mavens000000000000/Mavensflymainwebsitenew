@@ -1,5 +1,5 @@
 {
- "about": "Which service of an invoice a vendor cost paid for. One rule for the two places that read it: lib/data/cost_places.dart (Costs and vendors, Missing costs, the dashboards, the invoices list, the papers) and functions/cost-places.js (the costs of a booking, the Vendor bills sheet, the Costing report, the morning notice). A test on each side reads this file, so the two cannot drift apart. `lines` are the titles of the invoice as they stand now. Of an entry, `says` is its text after `Cost of invoice <number> — `; `service` is the cost account it was posted to; `voidedAt` means it was voided then; `back` is the entry that cancels it: posted, waits (for approval) or voided; `replaces` is the bill whose place it took, as the console writes it; `vendor` is whose bill it is, V1 when it is not said. Expected: `on`, the lines (from 1) each cost is for, none for a cost of the whole invoice; `noCost`, the lines no standing cost is for; `whole`, the standing costs of the whole invoice; `missing`, whether the invoice stands in the list Missing costs.",
+ "about": "Which service of an invoice a vendor cost paid for. One rule for the two places that read it: lib/data/cost_places.dart (Costs and vendors, Missing costs, the dashboards, the invoices list, the papers) and functions/cost-places.js (the costs of a booking, the Vendor bills sheet, the Costing report, the morning notice). A test on each side reads this file, so the two cannot drift apart. `lines` are the titles of the invoice as they stand now. Of an entry, `says` is its text after `Cost of invoice <number> — `; `service` is the cost account it was posted to; `voidedAt` means it was voided then; `back` is the entry that cancels it: posted, waits (for approval) or voided; `replaces` is the bill whose place it took, as the console writes it; `vendor` is whose bill it is, V1 when it is not said. Expected: `on`, the lines (from 1) each cost is for, none for a cost of the whole invoice; `noCost`, the lines no standing cost is for; `whole`, the standing costs of the whole invoice; `missing`, whether the invoice stands in the list Missing costs: a service has no cost, and the costs of the whole invoice cannot be the costs of all that have none, one for each. Only one that says nothing of its service can be the cost of any; a complete package is that of all when the invoice sells its parts one by one and none of them has a cost of its own.",
  "cases": [
   {
    "about": "Every writer names the line: number and title",
@@ -121,7 +121,7 @@
    "entries": [
     { "ref": "COST-1", "service": "transport", "says": "Transport — Sample Cars — Line 4: Transport · Jeddah to Makkah — PKR 20,000 per vehicle × 1 vehicle = PKR 20,000" }
    ],
-   "on": { "COST-1": [] }, "noCost": [1, 2], "whole": ["COST-1"], "missing": false
+   "on": { "COST-1": [] }, "noCost": [1, 2], "whole": ["COST-1"], "missing": true
   },
   {
    "about": "One bill for two services",
@@ -145,7 +145,7 @@
    "entries": [
     { "ref": "COST-1", "service": "transport", "says": "Transport — Sample Cars — Airport pick-up" }
    ],
-   "on": { "COST-1": [] }, "noCost": [1], "whole": ["COST-1"], "missing": false
+   "on": { "COST-1": [] }, "noCost": [1], "whole": ["COST-1"], "missing": true
   },
   {
    "about": "One service that has its cost, and one more of the same kind: that is beside it",
@@ -171,7 +171,7 @@
    "entries": [
     { "ref": "COST-1", "service": "visas", "says": "Visa — Sample Visa Vendor — For the whole invoice — Extension" }
    ],
-   "on": { "COST-1": [] }, "noCost": [1], "whole": ["COST-1"], "missing": false
+   "on": { "COST-1": [] }, "noCost": [1], "whole": ["COST-1"], "missing": true
   },
   {
    "about": "One package: its parts, each from its own vendor",
@@ -200,7 +200,7 @@
    "entries": [
     { "ref": "COST-1", "service": "visas", "says": "Visa — Sample Visa Vendor" }
    ],
-   "on": { "COST-1": [] }, "noCost": [1], "whole": ["COST-1"], "missing": false
+   "on": { "COST-1": [] }, "noCost": [1], "whole": ["COST-1"], "missing": true
   },
   {
    "about": "The Posting Center only posts the cost of a service: on an invoice of one service it is that one, whatever its account",
@@ -276,7 +276,7 @@
     { "ref": "COST-1", "service": "visas", "back": "posted", "says": "Visa — Sample Visa Vendor — Line 1: Umrah Visa — Test Traveller One — PKR 36,100" },
     { "ref": "COST-2", "service": "visas", "replaces": "COST-1", "says": "Visa — Sample Visa Vendor" }
    ],
-   "on": { "COST-1": [1], "COST-2": [] }, "noCost": [1, 2], "whole": ["COST-2"], "missing": false
+   "on": { "COST-1": [1], "COST-2": [] }, "noCost": [1, 2], "whole": ["COST-2"], "missing": true
   },
   {
    "about": "Nothing tells it: the title is gone, and so is the bill it took the place of",
@@ -284,7 +284,7 @@
    "entries": [
     { "ref": "COST-Emxy0aaa1", "service": "visas", "at": "2026-12-22T11:00:00.000Z", "says": "Umrah Visa — Test Traveller Two — Sample Visa Vendor — PKR 36100 per person × 1 person = PKR 36100" }
    ],
-   "on": { "COST-Emxy0aaa1": [] }, "noCost": [1, 2], "whole": ["COST-Emxy0aaa1"], "missing": false
+   "on": { "COST-Emxy0aaa1": [] }, "noCost": [1, 2], "whole": ["COST-Emxy0aaa1"], "missing": true
   },
   {
    "about": "Three visas of one title, each with its own cost, and a name typed into the second since: every cost stays where it was",
@@ -420,7 +420,7 @@
    "entries": [
     { "ref": "COST-1", "service": "visas", "says": "Visa — Sample Visa Vendor — Line 2: Umrah visa — Test Traveller Two — PKR 36,100 per person × 1 person = PKR 36,100" }
    ],
-   "on": { "COST-1": [] }, "noCost": [1], "whole": ["COST-1"], "missing": false
+   "on": { "COST-1": [] }, "noCost": [1], "whole": ["COST-1"], "missing": true
   },
   {
    "about": "Two costs were changed at one moment, and the title of the new bill is nowhere now: nothing tells which of the two it took the place of",
@@ -452,6 +452,118 @@
     { "ref": "COST-2", "service": "hotels", "vendor": "V2", "says": "Hotel — Other Hotel Vendor — Line 2: Hotel · Sample Tower Hotel, Makkah, Quad · 5 nights — Total for the stay: PKR 150,000 (5 nights × 1 room)" }
    ],
    "on": { "COST-1": [2], "COST-2": [1] }, "noCost": [], "whole": [], "missing": false
+  },
+  {
+   "about": "Five services without a cost, and one for a pick-up that belongs to none of them: all five are still without",
+   "lines": ["Hotel · Sample Tower Hotel, Makkah, Quad · 5 nights", "Hotel · Sample Plaza Hotel, Madinah, Triple · 10 nights", "Umrah visa — Test Traveller One", "Transport · Jeddah to Makkah", "Air ticket LHE to JED — Test Traveller One"],
+   "dept": "umrah",
+   "entries": [
+    { "ref": "COST-1", "service": "transport", "says": "Transport — Sample Cars — For the whole invoice — Airport pick-up" }
+   ],
+   "on": { "COST-1": [] }, "noCost": [1, 2, 3, 4, 5], "whole": ["COST-1"], "missing": true
+  },
+  {
+   "about": "Two services and one cost that names none: it can be the cost of one of them, so the other is without",
+   "lines": ["Umrah visa — Test Traveller One", "Umrah visa — Test Traveller Two"],
+   "entries": [
+    { "ref": "COST-1", "service": "visas", "says": "Visa — Sample Visa Vendor" }
+   ],
+   "on": { "COST-1": [] }, "noCost": [1, 2], "whole": ["COST-1"], "missing": true
+  },
+  {
+   "about": "Two services and two costs that name none: each can be the cost of one",
+   "lines": ["Umrah visa — Test Traveller One", "Umrah visa — Test Traveller Two"],
+   "entries": [
+    { "ref": "COST-1", "service": "visas", "says": "Visa — Sample Visa Vendor" },
+    { "ref": "COST-2", "service": "visas", "says": "Visa — Sample Visa Vendor" }
+   ],
+   "on": { "COST-1": [], "COST-2": [] }, "noCost": [1, 2], "whole": ["COST-1", "COST-2"], "missing": false
+  },
+  {
+   "about": "A visa and a hotel, and two costs of a visa that name no service: the hotel is without",
+   "lines": ["Umrah visa — Test Traveller One", "Hotel · Sample Tower Hotel, Makkah, Quad · 5 nights"],
+   "dept": "umrah",
+   "entries": [
+    { "ref": "COST-1", "service": "visas", "says": "Visa — Sample Visa Vendor" },
+    { "ref": "COST-2", "service": "visas", "says": "Visa — Sample Visa Vendor" }
+   ],
+   "on": { "COST-1": [], "COST-2": [] }, "noCost": [1, 2], "whole": ["COST-1", "COST-2"], "missing": true
+  },
+  {
+   "about": "One of three services has its cost, and two costs that name no service can be those of the others",
+   "lines": ["Hotel · Sample Tower Hotel, Makkah, Quad · 5 nights", "Umrah visa — Test Traveller One", "Transport · Jeddah to Makkah"],
+   "dept": "umrah",
+   "entries": [
+    { "ref": "COST-1", "service": "hotels", "says": "Hotel — Sample Hotel Vendor — Line 1: Hotel · Sample Tower Hotel, Makkah, Quad · 5 nights — Total for the stay: PKR 150,000 (5 nights × 1 room)" },
+    { "ref": "COST-2", "service": "visas", "says": "Visa — Sample Visa Vendor" },
+    { "ref": "COST-3", "service": "transport", "says": "Transport — Sample Cars" }
+   ],
+   "on": { "COST-1": [1], "COST-2": [], "COST-3": [] }, "noCost": [2, 3], "whole": ["COST-2", "COST-3"], "missing": false
+  },
+  {
+   "about": "A package and a hotel beside it, and a cost of a hotel and of a visa that name no service: the visa is of the package, the other of the hotel",
+   "lines": ["Umrah package — 5 persons", "Hotel · Sample Tower Hotel, Makkah, Quad · 5 nights"],
+   "dept": "umrah",
+   "entries": [
+    { "ref": "COST-1", "service": "hotels", "says": "Hotel — Sample Hotel Vendor" },
+    { "ref": "COST-2", "service": "visas", "says": "Visa — Sample Visa Vendor" }
+   ],
+   "on": { "COST-1": [], "COST-2": [] }, "noCost": [1, 2], "whole": ["COST-1", "COST-2"], "missing": false
+  },
+  {
+   "about": "A package and a ticket beside it, and the cost of a package: the ticket is without",
+   "lines": ["Umrah package — 5 persons", "Air ticket LHE to JED — Test Traveller One"],
+   "dept": "umrah",
+   "entries": [
+    { "ref": "COST-1", "service": "umrah", "says": "Umrah / Hajj package — Sample Vendor" }
+   ],
+   "on": { "COST-1": [] }, "noCost": [1, 2], "whole": ["COST-1"], "missing": true
+  },
+  {
+   "about": "Three services bought as one complete package, entered as the cost of the whole invoice: it is the cost of all",
+   "lines": ["Hotel · Sample Tower Hotel, Makkah, Quad · 5 nights", "Umrah visa — Test Traveller One", "Transport · Jeddah to Makkah"],
+   "dept": "umrah",
+   "entries": [
+    { "ref": "COST-1", "service": "umrah", "says": "Umrah / Hajj package — Sample Vendor — For the whole invoice" }
+   ],
+   "on": { "COST-1": [] }, "noCost": [1, 2, 3], "whole": ["COST-1"], "missing": false
+  },
+  {
+   "about": "A cost changed in the Posting Center whose title is nowhere now, beside a service that has none: it names another service, so that one is still without",
+   "lines": ["Umrah visa — Test Traveller One", "Dubai visa — Test Traveller Three"],
+   "entries": [
+    { "ref": "COST-1", "service": "visas", "says": "Visa — Sample Visa Vendor — Line 1: Umrah visa — Test Traveller One — PKR 36,100 per person × 1 person = PKR 36,100" },
+    { "ref": "COST-Emxy0aaa1", "service": "visas", "at": "2026-12-22T11:00:00.000Z", "says": "Umrah visa — Test Traveller Two — Sample Visa Vendor — PKR 36000 per person × 1 person = PKR 36000" }
+   ],
+   "on": { "COST-1": [1], "COST-Emxy0aaa1": [] }, "noCost": [2], "whole": ["COST-Emxy0aaa1"], "missing": true
+  },
+  {
+   "about": "One visa and the cost of a package, which is not the cost of a visa: it is still without",
+   "lines": ["Umrah visa — Test Traveller One"],
+   "dept": "umrah",
+   "entries": [
+    { "ref": "COST-1", "service": "umrah", "says": "Umrah / Hajj package — Sample Vendor" }
+   ],
+   "on": { "COST-1": [] }, "noCost": [1], "whole": ["COST-1"], "missing": true
+  },
+  {
+   "about": "Two tickets and the cost of a package: nothing here is the part of a package, so both are still without",
+   "lines": ["Air ticket LHE to JED — Test Traveller One", "Air ticket KHI to MED — Test Traveller Two"],
+   "dept": "umrah",
+   "entries": [
+    { "ref": "COST-1", "service": "umrah", "says": "Umrah / Hajj package — Sample Vendor" }
+   ],
+   "on": { "COST-1": [] }, "noCost": [1, 2], "whole": ["COST-1"], "missing": true
+  },
+  {
+   "about": "Three services, one with its own cost, and the cost of a package: it did not pay for all, so two are still without",
+   "lines": ["Hotel · Sample Tower Hotel, Makkah, Quad · 5 nights", "Umrah visa — Test Traveller One", "Transport · Jeddah to Makkah"],
+   "dept": "umrah",
+   "entries": [
+    { "ref": "COST-1", "service": "hotels", "says": "Hotel — Sample Hotel Vendor — Line 1: Hotel · Sample Tower Hotel, Makkah, Quad · 5 nights — Total for the stay: PKR 150,000 (5 nights × 1 room)" },
+    { "ref": "COST-2", "service": "umrah", "says": "Umrah / Hajj package — Sample Vendor" }
+   ],
+   "on": { "COST-1": [1], "COST-2": [] }, "noCost": [2, 3], "whole": ["COST-2"], "missing": true
   }
  ]
 }

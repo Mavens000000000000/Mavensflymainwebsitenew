@@ -835,7 +835,7 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
               children: [
                 for (final l in maybe) ...[
                   Text(
-                    '${wholeInvoiceWords(l.bill.amountPkr)}.',
+                    '${onNoServiceWords(l.bill)}.',
                     style: AppType.body(color: cc.textPrimary)
                         .copyWith(fontWeight: FontWeight.w700),
                   ),
@@ -1630,8 +1630,10 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
 
   static String _hasAlready(Party vendor, List<FinTxn> his) =>
       '${vendor.name} has ${moneyPkr(_sum(his))} on this invoice already '
-      '(${his.map((b) => b.refNo).join(' and ')}), posted for the whole '
-      'invoice and not for one service.';
+      '(${his.map((b) => b.refNo).join(' and ')}), '
+      '${his.every((b) => costTitleOf(b).isEmpty) ? 'posted for the whole '
+          'invoice and not for one service' : 'for no service that is on it '
+          'now'}.';
 
   /// Said before one more cost of [vendor], [morePkr], is posted beside
   /// [his], or ''.
@@ -2065,7 +2067,7 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          '${wholeInvoiceWords(l.bill.amountPkr)}.',
+          '${onNoServiceWords(l.bill)}.',
           style: AppType.bodySmall(color: cc.textPrimary)
               .copyWith(fontWeight: FontWeight.w700),
         ),
@@ -2133,6 +2135,11 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
     final c = _choices(i);
     final own = places.onLine(i);
     final open = inv.status != 'cancelled';
+    // An old bill without words, read as the cost of the only service.
+    final unsaid = [
+      for (final l in own)
+        if (places.unsaid(l.bill.refNo)) l.bill.refNo,
+    ];
     // The costed state, in the same words everywhere: vendor and
     // the per-pax working, never a bare total.
     String said(Iterable<InvoiceCostLine> costs) => [
@@ -2249,6 +2256,17 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
                     color: own.isEmpty ? cc.warning : cc.success,
                   ),
                 ),
+                if (open && unsaid.isNotEmpty)
+                  Text(
+                    '${unsaid.join(' and ')} '
+                    '${unsaid.length == 1 ? 'does not say which service it '
+                        'was for. If it is' : 'do not say which service they '
+                        'were for. If one is'} an extra and not the cost of '
+                    'this service, press Edit, then “A cost not listed '
+                    'above”.',
+                    key: ValueKey('cost-line-unsaid-$i'),
+                    style: AppType.bodySmall(color: cc.textSecondary),
+                  ),
                 for (final two in places.twiceOn(i))
                   Text(
                     '${twiceWords([for (final l in two) l.bill])} Remove one '

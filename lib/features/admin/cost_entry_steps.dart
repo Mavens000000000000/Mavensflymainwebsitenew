@@ -584,8 +584,8 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
     });
   }
 
-  /// The costs posted for the whole invoice: one of them may be the cost of
-  /// a service that is listed here as without one.
+  /// The costs posted for no service of the invoice: one of them may be the
+  /// cost of a service that is listed here as without one.
   List<FinTxn> _whole() => [
         for (final l in CostPlaces(
                 widget.invoice,
@@ -1026,7 +1026,7 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
                   Padding(
                     padding: const EdgeInsets.only(bottom: AppSpace.sm),
                     child: Text(
-                        '${wholeInvoiceWords(b.amountPkr)}: '
+                        '${onNoServiceWords(b)}: '
                         '${nameOf[b.partyId] ?? 'Vendor removed'}, '
                         '${b.refNo}. If it paid for one of these services, '
                         'say which in Costs and vendors: entered here it '
