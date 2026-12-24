@@ -131,4 +131,4 @@ function paymentParts(row, invoiceOf) {
 }
 
 module.exports = { paymentNumberOf, paymentRows, wholePayments, paymentParts,
-  onAccount, money2 };
+  onAccount, money2, dayOf };

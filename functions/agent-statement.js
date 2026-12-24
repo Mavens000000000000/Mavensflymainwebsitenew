@@ -9,7 +9,7 @@
  */
 
 const { paymentRows, wholePayments, paymentParts, paymentNumberOf, onAccount,
-  money2 } = require("./payment-rows.js");
+  money2, dayOf } = require("./payment-rows.js");
 
 const AR = "ar";
 
@@ -29,8 +29,6 @@ function signed(t) {
 
 const label = (t) => ({ sale: "Invoice", receipt: "Receipt",
   payment: "Refund" })[t.voucher] || "Adjustment";
-
-const day = (v) => String(v || "").slice(0, 10);
 
 /** A real `yyyy-MM-dd`, or "". */
 function isoDay(v) {
@@ -133,6 +131,10 @@ function paymentSays(row, whole, docs) {
     ? money2(whole.reduce((a, t) => a + money2(t.amountPkr), 0)) : 0;
   return { parts, ...(of ? { partOf: of } : {}),
     details: [
+      // A console from before 23 Dec 2026 takes the first line for the heading
+      // where the line has no one service, and leaves it out of its sentence.
+      ...(new Set(row.map((t) => t.dept || "")).size > 1
+        ? ["One payment for several services"] : []),
       ...parts.map((p) => {
         const what = p.invoice ? `Against invoice ${p.invoice}` : "On account";
         return parts.length > 1 || of
@@ -152,7 +154,7 @@ function buildStatement(party, txns, { from = "", to = "", today,
   service = "", docs = null }) {
   const every = txns
     .filter((t) => live(t) && signed(t) !== 0)
-    .map((t) => ({ date: day(t.date), ref: String(t.refNo || ""),
+    .map((t) => ({ date: dayOf(t.date), ref: String(t.refNo || ""),
       type: label(t), amount: signed(t),
       service: String(t.dept || "").slice(0, 40), entry: t }))
     .sort((a, b) => a.date.localeCompare(b.date) ||
@@ -180,12 +182,14 @@ function buildStatement(party, txns, { from = "", to = "", today,
   const shown = new Map();
   for (const t of mine) {
     if (to && t.date > to) continue;
+    // To the paisa at every step: 0.1 + 0.2 - 0.3 is not 0 to a computer.
     if (from && t.date < from) {
-      opening += t.amount;
+      opening = money2(opening + t.amount);
       balance = opening;
       continue;
     }
-    if (t.amount > 0) invoiced += t.amount; else received += -t.amount;
+    if (t.amount > 0) invoiced = money2(invoiced + t.amount);
+    else received = money2(received - t.amount);
     shown.set(t.entry, t);
   }
   // Of one service only a part of a payment may be on show: it still has the
@@ -204,7 +208,7 @@ function buildStatement(party, txns, { from = "", to = "", today,
     const amount = row.length === 1 ? first.amount
       : money2(row.reduce((a, t) => a + shown.get(t).amount, 0));
     const ofServices = new Set(row.map((t) => shown.get(t).service));
-    balance += amount;
+    balance = money2(balance + amount);
     lines.push({ date: first.date, type: first.type,
       ref: line.length > 1 ? paymentNumberOf(row[0], docs) : first.ref,
       service: ofServices.size === 1 ? first.service : "",
