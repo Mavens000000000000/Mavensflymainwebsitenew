@@ -10,11 +10,13 @@ import '../../core/design/console_palette.dart';
 import '../../core/design/typography.dart';
 import '../../core/utils/format.dart';
 import '../../data/finance_providers.dart';
+import '../../data/invoice_payment.dart' show takenReceiptText;
 import '../../data/models/finance_models.dart';
 import '../../data/document_vault.dart';
 import 'documents/document_widgets.dart';
 import 'admin_providers.dart';
 import 'posted_card.dart' show PostedEntry, PostedKind, PostedPlace;
+import 'widgets/admin_ui.dart' show connectionFailed, rs;
 import 'widgets/entry_shell.dart';
 import 'widgets/search_picker.dart';
 import 'widgets/unsaved_work.dart' show TypedWindow;
@@ -79,6 +81,10 @@ class _NoteState extends ConsumerState<NoteDialog> {
   DateTime _date = DateTime.now();
   String _error = '';
   bool _saving = false;
+
+  /// A press never got its answer: the note may be in the ledger. The next
+  /// one finds it there by its number.
+  bool _unanswered = false;
   final _files = <PickedDoc>[];
 
   @override
@@ -96,6 +102,27 @@ class _NoteState extends ConsumerState<NoteDialog> {
       _files.isNotEmpty ||
       _ref.text.trim() != _number ||
       [_amount, _reason, _against].any((c) => c.text.trim().isNotEmpty);
+
+  /// Another entry stands under [number]. Which one is said, and whether it
+  /// is this very note, sent before without an answer: a second one beside it
+  /// would count twice.
+  String _takenWords(String number) {
+    final there = (ref.read(finTxnsProvider).value ?? const <FinTxn>[])
+        .where((t) => t.refNo == number && t.voucher == VoucherType.journal)
+        .firstOrNull;
+    final who = (ref.read(partiesProvider).value ?? const <Party>[])
+        .where((p) => p.id == there?.partyId)
+        .firstOrNull;
+    final what = there == null
+        ? ''
+        : ' (${rs(there.amountPkr)}${who == null ? '' : ', ${who.name}'})';
+    return _unanswered
+        ? '$number is in the ledger already$what. Nothing was posted now. If '
+            'it is this note, close the window and correct it in Vouchers; '
+            'if not, give this one a number of its own.'
+        : '$number belongs to another entry$what. Nothing was posted. Give '
+            'this note a number of its own.';
+  }
 
   Future<void> _save() async {
     final amount =
@@ -133,6 +160,9 @@ class _NoteState extends ConsumerState<NoteDialog> {
             dept: _dept,
             partyId: party.id,
             date: _date,
+            // The number may be typed: a note that has it already is not
+            // written over.
+            onlyNew: true,
           );
       if (!mounted) return;
       if (result == AutoPostResult.blockedByVoid) {
@@ -175,7 +205,7 @@ class _NoteState extends ConsumerState<NoteDialog> {
                   approved: by.can('approve')),
             ],
             says: [
-              if (result != AutoPostResult.posted)
+              if (result == AutoPostResult.unchanged)
                 '$kind $ref0 is in the ledger already. Nothing was posted '
                     'again.',
               if (sent.isNotEmpty) sent,
@@ -187,9 +217,16 @@ class _NoteState extends ConsumerState<NoteDialog> {
       if (!mounted) return;
       setState(() {
         _saving = false;
+        _unanswered = _unanswered || connectionFailed(e);
         _error = e is StateError
-            ? e.message
-            : 'The note was not posted. Try again.';
+            ? e.message == takenReceiptText(ref0)
+                ? _takenWords(ref0)
+                : e.message
+            : connectionFailed(e)
+                ? 'The connection failed, so it is not known whether the note '
+                    'was posted. Press Post note again: it is not posted '
+                    'twice.'
+                : 'The note was not posted. Try again.';
       });
     }
   }
@@ -216,6 +253,7 @@ class _NoteState extends ConsumerState<NoteDialog> {
       typed: () => _typed,
       busy: _saving,
       what: widget.credit ? 'credit note' : 'debit note',
+      unanswered: _unanswered,
       child: EntryDialogShell(
       icon: widget.credit
           ? Icons.remove_circle_outline
