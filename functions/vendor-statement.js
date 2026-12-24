@@ -5,7 +5,9 @@
  * department but Accounts. This builds, on the server, what the vendor
  * himself is sent: each bill, payment and adjustment with its reference,
  * its amount and the balance, in rupees and in the currency he bills in.
- * Above zero is what we owe him.
+ * Above zero is what we owe him. A payment is one line with all of its
+ * money, however many of his bills it went on (payment-rows.js): the bank
+ * has it once, and so have his own books.
  *
  * Never in it: what we sell the service for, the customer or agent the
  * invoice is made out to, a passport, another vendor, a ledger account,
@@ -20,6 +22,8 @@
 "use strict";
 
 const { agingOf, isoDay, live } = require("./agent-statement.js");
+const { paymentRows, paymentNumberOf, wholePayments } =
+  require("./payment-rows.js");
 const { costedWords, costedNames, factsBehind } =
   require("./booking-costs.js");
 const { subHeadOf } = require("./party-accounts.js");
@@ -44,6 +48,15 @@ const rateWords = (rate) => {
   return all.length - all.indexOf(".") > 3 ? all : money(rate);
 };
 const ref = (t) => String((t || {}).refNo || "");
+const round4 = (v) => Math.round(v * 10000) / 10000;
+/** The rate of a payment in his currency: the one all its parts have, or
+ * what the whole comes to where a part was paid at another. */
+const rateOf = (row) => {
+  const rates = new Set(row.map((t) => Number(t.fxRate) || 0));
+  if (rates.size === 1) return [...rates][0];
+  return round4(row.reduce((s, t) => s + money2(t.amountPkr), 0) /
+    row.reduce((s, t) => s + Number(t.amountFx), 0));
+};
 
 /** The general payable account or any of its sub-heads. */
 const payable = (id) => id === "ap" || String(id || "").startsWith("ap_");
@@ -160,6 +173,12 @@ function serviceLine(items, i, service) {
     .filter((n) => !said.includes(n.toLowerCase())));
 }
 
+/** The lines of the invoice a cost was entered for, from its text. */
+const costedLines = (t, items) =>
+  [...String(t.description || "").matchAll(/ — Line (\d+): /g)]
+    .map((m) => parseInt(m[1], 10) - 1)
+    .filter((i) => i >= 0 && i < items.length);
+
 /**
  * The words of a vendor's bill, or of the entry that takes one back
  * (costStatementDetails): its number and invoice, the costed services
@@ -170,9 +189,7 @@ function costDetails(t, invoice) {
   const own = invoiceNumberOf(t);
   if ((t.voucher !== "bill" && !cost) || (!invoice && !own)) return [];
   const items = invoice && Array.isArray(invoice.items) ? invoice.items : [];
-  const lines = [...String(t.description || "").matchAll(/ — Line (\d+): /g)]
-    .map((m) => parseInt(m[1], 10) - 1)
-    .filter((i) => i >= 0 && i < items.length);
+  const lines = costedLines(t, items);
   const service = COST_SERVICES[costService(t)] || "Service";
   const cur = String(t.currency || "PKR");
   const fx = Number(t.amountFx) || 0;
@@ -195,6 +212,13 @@ function costDetails(t, invoice) {
   ];
 }
 
+/** The travellers of the services a bill is for, each once, or none. */
+function namesOf(t, invoice) {
+  const items = invoice && Array.isArray(invoice.items) ? invoice.items : [];
+  return [...new Set(costedLines(t, items)
+    .flatMap((i) => costedNames(items[i])))];
+}
+
 /** What the paper calls an entry. */
 function labelOf(t) {
   if (t.voucher === "bill") return "Bill";
@@ -206,20 +230,59 @@ function labelOf(t) {
   return note ? note[0].trim() : "Adjustment";
 }
 
+/** What the "Pay a vendor" window writes on a part of a payment. */
+const AGAINST = /^Payment to .*? against (\S*\d\S*)(?= · |$)/;
+
+/**
+ * The number of the bill an entry is for: the bill it names, and of a part
+ * of a payment the one its own words name when that bill is gone. "" when it
+ * is for none.
+ */
+function billOf(t, bills) {
+  const paid = bills.get(String(t.billId || ""));
+  if (paid) return ref(paid);
+  const said = t.payGroup ? AGAINST.exec(String(t.description || "")) : null;
+  return t.voucher === "payment" && said ? said[1] : "";
+}
+
+/** Each bill the payment of [row] went on, once, and how much of it that
+ * took, in his currency too; "" for money that is for no bill. None for an
+ * entry that is no payment, or a payment that names no bill. */
+function partsOf(row, bills) {
+  if (row[0].voucher !== "payment") return [];
+  const taken = new Map();
+  for (const t of row) {
+    const bill = billOf(t, bills);
+    const was = taken.get(bill) || { amount: 0, fx: 0 };
+    taken.set(bill, { amount: money2(was.amount + money2(t.amountPkr)),
+      fx: money2(was.fx + (Number(t.amountFx) || 0)) });
+  }
+  if (row.length === 1 && taken.has("")) return [];
+  // What is for no bill stands last.
+  return [...taken].sort(([a], [b]) => (a === "") - (b === ""))
+    .map(([invoice, { amount, fx }]) =>
+      ({ invoice, amount, ...(fx ? { fx } : {}) }));
+}
+
 /**
  * Every other entry: how a payment was made, its bank reference and the
- * bill it paid. The rest of what Accounts wrote on it stays with them.
+ * bills it paid. The rest of what Accounts wrote on it stays with them.
+ * [of]: the whole payment, where this line has only a part of it.
  */
-function entryDetails(t, bills) {
-  const parts = String(t.description || "").split(" · ").map((p) => p.trim());
-  const method = parts.map((p) => (/^via (.+)$/.exec(p) || [])[1])
+function entryDetails(t, bills, parts = [], of = 0) {
+  const said = String(t.description || "").split(" · ").map((p) => p.trim());
+  const method = said.map((p) => (/^via (.+)$/.exec(p) || [])[1])
     .filter((m) => METHODS.includes(m)).at(-1);
-  const bank = parts.map((p) => (/^Ref: (.+)$/.exec(p) || [])[1])
+  const bank = said.map((p) => (/^Ref: (.+)$/.exec(p) || [])[1])
     .filter(Boolean).at(-1);
-  const paid = bills.get(String(t.billId || ""));
-  return [paid ? `Against vendor bill ${ref(paid)}` : "",
-    t.voucher === "payment" && method ? `Method: ${method}` : "",
-    bank ? `Reference: ${bank.slice(0, 80)}` : ""].filter(Boolean);
+  const bill = billOf(t, bills);
+  return [...(parts.length > 1 || of
+    ? parts.map((p) => `${p.invoice ? `Against vendor bill ${p.invoice}`
+      : "On account"}: Rs ${money(p.amount)}`)
+    : [bill ? `Against vendor bill ${bill}` : ""]),
+  of ? `Part of a payment of Rs ${money(of)}` : "",
+  t.voucher === "payment" && method ? `Method: ${method}` : "",
+  bank ? `Reference: ${bank.slice(0, 80)}` : ""].filter(Boolean);
 }
 
 /**
@@ -284,39 +347,72 @@ function buildVendorStatement(party, entries, { from = "", to = "", today,
     Number(t.amountFx) > 0;
 
   let opening = partyOpening;
-  let balance = opening;
   let invoiced = 0;
   let received = 0;
   const fx = { opening: 0, billed: 0, paid: 0, balance: 0 };
   let foreign = false;
-  const lines = [];
+  // The entries of the period, in the order of the books, each with what it
+  // does in his currency.
+  const shown = new Map();
   for (const t of mine) {
     if (t.day > end || hidden(t)) continue;
     const own = inFx(t) ? Math.sign(t.amount) * Number(t.amountFx) : null;
-    if (own != null) {
-      foreign = true;
-      fx.balance = money2(fx.balance + own);
-    }
-    balance = money2(balance + t.amount);
+    if (own != null) foreign = true;
     if (from && t.day < from) {
-      opening = balance;
-      fx.opening = fx.balance;
+      opening = money2(opening + t.amount);
+      fx.opening = money2(fx.opening + (own || 0));
       continue;
     }
     if (t.amount > 0) invoiced += t.amount; else received -= t.amount;
     if (own > 0) fx.billed += own;
     if (own < 0) fx.paid -= own;
+    shown.set(t, own);
+  }
+
+  // One payment is one line, at the place of its first part. The sums above
+  // went through the entries one by one, and are what they were.
+  const whole = wholePayments(every);
+  const lineOf = new Map(); // of one service a line may have a part only
+  for (const row of paymentRows(every)) for (const t of row) lineOf.set(t, row);
+  let balance = opening;
+  fx.balance = fx.opening;
+  const lines = [];
+  for (const row of paymentRows([...shown.keys()])) {
+    const t = row[0];
+    const amount = money2(row.reduce((s, x) => s + x.amount, 0));
+    const inHis = row.filter((x) => shown.get(x) != null);
+    const own = inHis.length
+      ? round4(inHis.reduce((s, x) => s + shown.get(x), 0)) : null;
+    balance = money2(balance + amount);
+    fx.balance = money2(fx.balance + (own || 0));
+    const all = whole.get(t) || row;
+    const of = all.length > row.length
+      ? money2(all.reduce((s, x) => s + money2(x.amountPkr), 0)) : 0;
+    const parts = partsOf(row, bills);
+    const ofServices = [...new Set(row.map((x) => x.service))];
     const cost = costDetails(t, invoiceOf(t));
-    lines.push({ date: t.day, type: labelOf(t), ref: ref(t),
-      service: t.service, details: cost.length ? cost : entryDetails(t, bills),
-      debit: t.amount > 0 ? t.amount : 0,
-      credit: t.amount < 0 ? -t.amount : 0, balance,
+    const names = cost.length ? namesOf(t, invoiceOf(t)) : [];
+    lines.push({ date: t.day, type: labelOf(t),
+      ref: lineOf.get(t).length > 1 ? paymentNumberOf(t) : ref(t),
+      service: ofServices.length === 1 ? t.service : "",
+      // A payment for several services names each of them.
+      ...(ofServices.length > 1
+        ? { services: ofServices.filter(Boolean).sort() } : {}),
+      details: cost.length ? cost : entryDetails(t, bills, parts, of),
+      ...(names.length ? { names } : {}),
+      ...(parts.length ? { parts } : {}),
+      ...(of ? { partOf: of, ...(all.every(inFx)
+        ? { partOfFx: round4(all.reduce((s, x) => s + Number(x.amountFx), 0)) }
+        : {}) } : {}),
+      debit: amount > 0 ? amount : 0,
+      credit: amount < 0 ? -amount : 0, balance,
       fx: own, fxBalance: fx.balance,
-      fxRate: own == null ? 0 : Number(t.fxRate) || 0 });
+      fxRate: own == null ? 0 : rateOf(inHis) });
   }
 
   // What the account holds outside his currency, of whatever service. An
-  // exchange difference is rupees by nature and leaves nothing out.
+  // exchange difference is rupees by nature and leaves nothing out. Counted
+  // as the lines are: a payment once.
   const others = upTo.filter((t) => !inFx(t) && !hidden(t) &&
     !ref(t).startsWith("FXD-"));
   const asOf = end < today ? end : today;
@@ -328,8 +424,9 @@ function buildVendorStatement(party, entries, { from = "", to = "", today,
       paid: money2(fx.paid), balance: fx.balance,
       // Only then does his own currency close as the rupees do.
       whole: !others.length && !money2(party.openingPkr),
-      others: others.length,
-      othersPkr: money2(others.reduce((s, t) => s + money2(t.amountPkr), 0)) }
+      others: paymentRows(others).length,
+      othersPkr: money2(others.reduce((s, t) => s + money2(t.amountPkr), 0)),
+      openingPkr: money2(party.openingPkr) }
       : null };
 }
 

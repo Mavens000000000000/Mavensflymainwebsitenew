@@ -1,5 +1,5 @@
 {
- "about": "A vendor's ledger entries as his statement tells them: what each does to what we owe him, the service it is under, and the words of a bill (none for any other entry). One table for the two places that build the statement: lib/data/invoice_costs.dart and lib/data/finance_providers.dart (Accounts' own window; test/vendor_statement_table_test.dart) and functions/vendor-statement.js (whoever the CEO gave vendor statements; tool/rules/vendorstatement.test.mjs). Never our own rate (@ SAR n), a passport, or who the invoice is made out to.",
+ "about": "A vendor's ledger entries as his statement tells them: what each does to what we owe him, the service it is under, and the words of a bill (none for any other entry). One table for the two places that build the statement: lib/data/invoice_costs.dart and lib/data/finance_providers.dart (Accounts' own window; test/vendor_statement_table_test.dart) and functions/vendor-statement.js (whoever the CEO gave vendor statements; tool/rules/vendorstatement.test.mjs). `payments`: one payment is one line, as the window itself shows it (test/vendor_statement_payments_test.dart) and as the server answers. Never our own rate (@ SAR n), a passport, or who the invoice is made out to.",
  "invoices": {
   "family": {
    "id": "doc-1",
@@ -703,5 +703,957 @@
    "1",
    "5"
   ]
- }
+ },
+ "payments": [
+  {
+   "about": "One transfer over two bills is one line with all of its money, at the place of its first part, and names the two bills; a payment for one bill names that one.",
+   "entries": [
+    {
+     "id": "b1",
+     "voucher": "bill",
+     "refNo": "MF-INV-1-COST-1",
+     "date": "2026-12-10T07:00:00.000Z",
+     "createdAt": "2026-12-10T07:00:00.000Z",
+     "amountPkr": 15250,
+     "partyId": "v1",
+     "dept": "hotels",
+     "debitAccountId": "cos_hotels",
+     "creditAccountId": "ap_vendors",
+     "approved": true,
+     "voided": false,
+     "description": "Rooms and rides MF-INV-1-COST-1"
+    },
+    {
+     "id": "b2",
+     "voucher": "bill",
+     "refNo": "MF-INV-2-COST-1",
+     "date": "2026-12-11T07:00:00.000Z",
+     "createdAt": "2026-12-11T07:00:00.000Z",
+     "amountPkr": 110880,
+     "partyId": "v1",
+     "dept": "transport",
+     "debitAccountId": "cos_transport",
+     "creditAccountId": "ap_vendors",
+     "approved": true,
+     "voided": false,
+     "description": "Rooms and rides MF-INV-2-COST-1"
+    },
+    {
+     "id": "MF-VPV-261212-204500-1",
+     "voucher": "payment",
+     "refNo": "MF-VPV-261212-204500",
+     "payGroup": "MF-VPV-261212-204500",
+     "billId": "b1",
+     "date": "2026-12-12T07:00:00.000Z",
+     "createdAt": "2026-12-12T07:00:01.000Z",
+     "amountPkr": 15250,
+     "partyId": "v1",
+     "dept": "hotels",
+     "debitAccountId": "ap",
+     "creditAccountId": "bank",
+     "approved": true,
+     "voided": false,
+     "createdBy": "amna@example.test",
+     "description": "Payment to ZZ Test Desk against MF-INV-1-COST-1 · settled · via Bank Transfer · Ref: FT-9001"
+    },
+    {
+     "id": "MF-VPV-261212-204500-2",
+     "voucher": "payment",
+     "refNo": "MF-VPV-261212-204500",
+     "payGroup": "MF-VPV-261212-204500",
+     "billId": "b2",
+     "date": "2026-12-12T07:00:00.000Z",
+     "createdAt": "2026-12-12T07:00:02.000Z",
+     "amountPkr": 84750,
+     "partyId": "v1",
+     "dept": "transport",
+     "debitAccountId": "ap",
+     "creditAccountId": "bank",
+     "approved": true,
+     "voided": false,
+     "createdBy": "amna@example.test",
+     "description": "Payment to ZZ Test Desk against MF-INV-2-COST-1 · PKR 26130 still outstanding · via Bank Transfer · Ref: FT-9001"
+    },
+    {
+     "id": "MF-VPV-261213-101500-1",
+     "voucher": "payment",
+     "refNo": "MF-VPV-261213-101500",
+     "payGroup": "MF-VPV-261213-101500",
+     "billId": "b2",
+     "date": "2026-12-13T07:00:00.000Z",
+     "createdAt": "2026-12-13T07:00:01.000Z",
+     "amountPkr": 26130,
+     "partyId": "v1",
+     "dept": "transport",
+     "debitAccountId": "ap",
+     "creditAccountId": "bank",
+     "approved": true,
+     "voided": false,
+     "createdBy": "amna@example.test",
+     "description": "Payment to ZZ Test Desk against MF-INV-2-COST-1 · settled · via Bank Transfer · Ref: FT-9001"
+    }
+   ],
+   "lines": [
+    {
+     "ref": "MF-INV-1-COST-1",
+     "debit": 15250,
+     "credit": 0,
+     "balance": 15250
+    },
+    {
+     "ref": "MF-INV-2-COST-1",
+     "debit": 110880,
+     "credit": 0,
+     "balance": 126130
+    },
+    {
+     "ref": "MF-VPV-261212-204500",
+     "debit": 0,
+     "credit": 100000,
+     "balance": 26130,
+     "parts": [
+      {
+       "bill": "MF-INV-1-COST-1",
+       "amount": 15250
+      },
+      {
+       "bill": "MF-INV-2-COST-1",
+       "amount": 84750
+      }
+     ]
+    },
+    {
+     "ref": "MF-VPV-261213-101500",
+     "debit": 0,
+     "credit": 26130,
+     "balance": 0,
+     "parts": [
+      {
+       "bill": "MF-INV-2-COST-1",
+       "amount": 26130
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "about": "Of one service only the part that is of it, which says of how much it is a part.",
+   "service": "hotels",
+   "entries": [
+    {
+     "id": "b1",
+     "voucher": "bill",
+     "refNo": "MF-INV-1-COST-1",
+     "date": "2026-12-10T07:00:00.000Z",
+     "createdAt": "2026-12-10T07:00:00.000Z",
+     "amountPkr": 15250,
+     "partyId": "v1",
+     "dept": "hotels",
+     "debitAccountId": "cos_hotels",
+     "creditAccountId": "ap_vendors",
+     "approved": true,
+     "voided": false,
+     "description": "Rooms and rides MF-INV-1-COST-1"
+    },
+    {
+     "id": "b2",
+     "voucher": "bill",
+     "refNo": "MF-INV-2-COST-1",
+     "date": "2026-12-11T07:00:00.000Z",
+     "createdAt": "2026-12-11T07:00:00.000Z",
+     "amountPkr": 110880,
+     "partyId": "v1",
+     "dept": "transport",
+     "debitAccountId": "cos_transport",
+     "creditAccountId": "ap_vendors",
+     "approved": true,
+     "voided": false,
+     "description": "Rooms and rides MF-INV-2-COST-1"
+    },
+    {
+     "id": "MF-VPV-261212-204500-1",
+     "voucher": "payment",
+     "refNo": "MF-VPV-261212-204500",
+     "payGroup": "MF-VPV-261212-204500",
+     "billId": "b1",
+     "date": "2026-12-12T07:00:00.000Z",
+     "createdAt": "2026-12-12T07:00:01.000Z",
+     "amountPkr": 15250,
+     "partyId": "v1",
+     "dept": "hotels",
+     "debitAccountId": "ap",
+     "creditAccountId": "bank",
+     "approved": true,
+     "voided": false,
+     "createdBy": "amna@example.test",
+     "description": "Payment to ZZ Test Desk against MF-INV-1-COST-1 · settled · via Bank Transfer · Ref: FT-9001"
+    },
+    {
+     "id": "MF-VPV-261212-204500-2",
+     "voucher": "payment",
+     "refNo": "MF-VPV-261212-204500",
+     "payGroup": "MF-VPV-261212-204500",
+     "billId": "b2",
+     "date": "2026-12-12T07:00:00.000Z",
+     "createdAt": "2026-12-12T07:00:02.000Z",
+     "amountPkr": 84750,
+     "partyId": "v1",
+     "dept": "transport",
+     "debitAccountId": "ap",
+     "creditAccountId": "bank",
+     "approved": true,
+     "voided": false,
+     "createdBy": "amna@example.test",
+     "description": "Payment to ZZ Test Desk against MF-INV-2-COST-1 · PKR 26130 still outstanding · via Bank Transfer · Ref: FT-9001"
+    }
+   ],
+   "lines": [
+    {
+     "ref": "MF-INV-1-COST-1",
+     "debit": 15250,
+     "credit": 0,
+     "balance": 15250
+    },
+    {
+     "ref": "MF-VPV-261212-204500",
+     "debit": 0,
+     "credit": 15250,
+     "balance": 0,
+     "parts": [
+      {
+       "bill": "MF-INV-1-COST-1",
+       "amount": 15250
+      }
+     ],
+     "partOf": 100000
+    }
+   ]
+  },
+  {
+   "about": "In riyals, paid at another rate than billed: one line of riyals at the rate they cost, and each exchange difference a line of its own.",
+   "entries": [
+    {
+     "id": "b1",
+     "voucher": "bill",
+     "refNo": "MF-INV-1-COST-1",
+     "date": "2026-12-10T07:00:00.000Z",
+     "createdAt": "2026-12-10T07:00:00.000Z",
+     "amountPkr": 15400,
+     "partyId": "v1",
+     "dept": "hotels",
+     "debitAccountId": "cos_hotels",
+     "creditAccountId": "ap_vendors",
+     "approved": true,
+     "voided": false,
+     "description": "Rooms and rides MF-INV-1-COST-1",
+     "currency": "SAR",
+     "amountFx": 200,
+     "fxRate": 77
+    },
+    {
+     "id": "b2",
+     "voucher": "bill",
+     "refNo": "MF-INV-2-COST-1",
+     "date": "2026-12-11T07:00:00.000Z",
+     "createdAt": "2026-12-11T07:00:00.000Z",
+     "amountPkr": 77000,
+     "partyId": "v1",
+     "dept": "hotels",
+     "debitAccountId": "cos_hotels",
+     "creditAccountId": "ap_vendors",
+     "approved": true,
+     "voided": false,
+     "description": "Rooms and rides MF-INV-2-COST-1",
+     "currency": "SAR",
+     "amountFx": 1000,
+     "fxRate": 77
+    },
+    {
+     "id": "MF-VPV-261212-204500-1",
+     "voucher": "payment",
+     "refNo": "MF-VPV-261212-204500",
+     "payGroup": "MF-VPV-261212-204500",
+     "billId": "b1",
+     "date": "2026-12-12T07:00:00.000Z",
+     "createdAt": "2026-12-12T07:00:01.000Z",
+     "amountPkr": 15600,
+     "partyId": "v1",
+     "dept": "hotels",
+     "debitAccountId": "ap",
+     "creditAccountId": "bank",
+     "approved": true,
+     "voided": false,
+     "createdBy": "amna@example.test",
+     "description": "Payment to ZZ Test Desk against MF-INV-1-COST-1 · SAR 200 at ROE 78.0 · settled · via Bank Transfer · Ref: FT-9001",
+     "currency": "SAR",
+     "amountFx": 200,
+     "fxRate": 78
+    },
+    {
+     "id": "MF-VPV-261212-204500-1-FX",
+     "voucher": "journal",
+     "refNo": "FXD-MF-VPV-261212-204500-1",
+     "payGroup": "MF-VPV-261212-204500",
+     "billId": "b1",
+     "date": "2026-12-12T07:00:00.000Z",
+     "createdAt": "2026-12-12T07:00:01.000Z",
+     "amountPkr": 200,
+     "partyId": "v1",
+     "debitAccountId": "fx_loss",
+     "creditAccountId": "ap",
+     "approved": true,
+     "voided": false,
+     "createdBy": "amna@example.test",
+     "description": "Exchange loss on MF-VPV-261212-204500"
+    },
+    {
+     "id": "MF-VPV-261212-204500-2",
+     "voucher": "payment",
+     "refNo": "MF-VPV-261212-204500",
+     "payGroup": "MF-VPV-261212-204500",
+     "billId": "b2",
+     "date": "2026-12-12T07:00:00.000Z",
+     "createdAt": "2026-12-12T07:00:02.000Z",
+     "amountPkr": 62400,
+     "partyId": "v1",
+     "dept": "hotels",
+     "debitAccountId": "ap",
+     "creditAccountId": "bank",
+     "approved": true,
+     "voided": false,
+     "createdBy": "amna@example.test",
+     "description": "Payment to ZZ Test Desk against MF-INV-2-COST-1 · SAR 800 at ROE 78.0 · SAR 200 still outstanding · via Bank Transfer · Ref: FT-9001",
+     "currency": "SAR",
+     "amountFx": 800,
+     "fxRate": 78
+    },
+    {
+     "id": "MF-VPV-261212-204500-2-FX",
+     "voucher": "journal",
+     "refNo": "FXD-MF-VPV-261212-204500-2",
+     "payGroup": "MF-VPV-261212-204500",
+     "billId": "b2",
+     "date": "2026-12-12T07:00:00.000Z",
+     "createdAt": "2026-12-12T07:00:02.000Z",
+     "amountPkr": 800,
+     "partyId": "v1",
+     "debitAccountId": "fx_loss",
+     "creditAccountId": "ap",
+     "approved": true,
+     "voided": false,
+     "createdBy": "amna@example.test",
+     "description": "Exchange loss on MF-VPV-261212-204500"
+    }
+   ],
+   "lines": [
+    {
+     "ref": "MF-INV-1-COST-1",
+     "debit": 15400,
+     "credit": 0,
+     "balance": 15400,
+     "fx": 200,
+     "fxBalance": 200
+    },
+    {
+     "ref": "MF-INV-2-COST-1",
+     "debit": 77000,
+     "credit": 0,
+     "balance": 92400,
+     "fx": 1000,
+     "fxBalance": 1200
+    },
+    {
+     "ref": "MF-VPV-261212-204500",
+     "debit": 0,
+     "credit": 78000,
+     "balance": 14400,
+     "parts": [
+      {
+       "bill": "MF-INV-1-COST-1",
+       "amount": 15600,
+       "fx": 200
+      },
+      {
+       "bill": "MF-INV-2-COST-1",
+       "amount": 62400,
+       "fx": 800
+      }
+     ],
+     "fx": -1000,
+     "fxBalance": 200,
+     "fxRate": 78
+    },
+    {
+     "ref": "FXD-MF-VPV-261212-204500-1",
+     "debit": 200,
+     "credit": 0,
+     "balance": 14600,
+     "fxBalance": 200
+    },
+    {
+     "ref": "FXD-MF-VPV-261212-204500-2",
+     "debit": 800,
+     "credit": 0,
+     "balance": 15400,
+     "fxBalance": 200
+    }
+   ],
+   "fx": {
+    "billed": 1200,
+    "paid": 1000,
+    "balance": 200,
+    "others": 0
+   }
+  },
+  {
+   "about": "Two parts in riyals at two rates: the line has the rate the whole comes to.",
+   "entries": [
+    {
+     "id": "b1",
+     "voucher": "bill",
+     "refNo": "MF-INV-1-COST-1",
+     "date": "2026-12-10T07:00:00.000Z",
+     "createdAt": "2026-12-10T07:00:00.000Z",
+     "amountPkr": 15400,
+     "partyId": "v1",
+     "dept": "hotels",
+     "debitAccountId": "cos_hotels",
+     "creditAccountId": "ap_vendors",
+     "approved": true,
+     "voided": false,
+     "description": "Rooms and rides MF-INV-1-COST-1",
+     "currency": "SAR",
+     "amountFx": 200,
+     "fxRate": 77
+    },
+    {
+     "id": "b2",
+     "voucher": "bill",
+     "refNo": "MF-INV-2-COST-1",
+     "date": "2026-12-11T07:00:00.000Z",
+     "createdAt": "2026-12-11T07:00:00.000Z",
+     "amountPkr": 77000,
+     "partyId": "v1",
+     "dept": "hotels",
+     "debitAccountId": "cos_hotels",
+     "creditAccountId": "ap_vendors",
+     "approved": true,
+     "voided": false,
+     "description": "Rooms and rides MF-INV-2-COST-1",
+     "currency": "SAR",
+     "amountFx": 1000,
+     "fxRate": 77
+    },
+    {
+     "id": "MF-VPV-261212-204500-1",
+     "voucher": "payment",
+     "refNo": "MF-VPV-261212-204500",
+     "payGroup": "MF-VPV-261212-204500",
+     "billId": "b1",
+     "date": "2026-12-12T07:00:00.000Z",
+     "createdAt": "2026-12-12T07:00:01.000Z",
+     "amountPkr": 15400,
+     "partyId": "v1",
+     "dept": "hotels",
+     "debitAccountId": "ap",
+     "creditAccountId": "bank",
+     "approved": true,
+     "voided": false,
+     "createdBy": "amna@example.test",
+     "description": "Payment to ZZ Test Desk against MF-INV-1-COST-1 · SAR 200 at ROE 77.0 · settled · via Bank Transfer · Ref: FT-9001",
+     "currency": "SAR",
+     "amountFx": 200,
+     "fxRate": 77
+    },
+    {
+     "id": "MF-VPV-261212-204500-2",
+     "voucher": "payment",
+     "refNo": "MF-VPV-261212-204500",
+     "payGroup": "MF-VPV-261212-204500",
+     "billId": "b2",
+     "date": "2026-12-12T07:00:00.000Z",
+     "createdAt": "2026-12-12T07:00:02.000Z",
+     "amountPkr": 78000,
+     "partyId": "v1",
+     "dept": "hotels",
+     "debitAccountId": "ap",
+     "creditAccountId": "bank",
+     "approved": true,
+     "voided": false,
+     "createdBy": "amna@example.test",
+     "description": "Payment to ZZ Test Desk against MF-INV-2-COST-1 · SAR 1000 at ROE 78.0 · settled · via Bank Transfer · Ref: FT-9001",
+     "currency": "SAR",
+     "amountFx": 1000,
+     "fxRate": 78
+    }
+   ],
+   "lines": [
+    {
+     "ref": "MF-INV-1-COST-1",
+     "debit": 15400,
+     "credit": 0,
+     "balance": 15400,
+     "fx": 200,
+     "fxBalance": 200
+    },
+    {
+     "ref": "MF-INV-2-COST-1",
+     "debit": 77000,
+     "credit": 0,
+     "balance": 92400,
+     "fx": 1000,
+     "fxBalance": 1200
+    },
+    {
+     "ref": "MF-VPV-261212-204500",
+     "debit": 0,
+     "credit": 93400,
+     "balance": -1000,
+     "parts": [
+      {
+       "bill": "MF-INV-1-COST-1",
+       "amount": 15400,
+       "fx": 200
+      },
+      {
+       "bill": "MF-INV-2-COST-1",
+       "amount": 78000,
+       "fx": 1000
+      }
+     ],
+     "fx": -1200,
+     "fxBalance": 0,
+     "fxRate": 77.8333
+    }
+   ],
+   "fx": {
+    "billed": 1200,
+    "paid": 1200,
+    "balance": 0,
+    "others": 0
+   }
+  },
+  {
+   "about": "A payment in rupees over two bills to a vendor who bills in riyals too is one entry outside his currency, not two.",
+   "entries": [
+    {
+     "id": "b1",
+     "voucher": "bill",
+     "refNo": "MF-INV-1-COST-1",
+     "date": "2026-12-10T07:00:00.000Z",
+     "createdAt": "2026-12-10T07:00:00.000Z",
+     "amountPkr": 15250,
+     "partyId": "v1",
+     "dept": "hotels",
+     "debitAccountId": "cos_hotels",
+     "creditAccountId": "ap_vendors",
+     "approved": true,
+     "voided": false,
+     "description": "Rooms and rides MF-INV-1-COST-1"
+    },
+    {
+     "id": "b2",
+     "voucher": "bill",
+     "refNo": "MF-INV-2-COST-1",
+     "date": "2026-12-11T07:00:00.000Z",
+     "createdAt": "2026-12-11T07:00:00.000Z",
+     "amountPkr": 110880,
+     "partyId": "v1",
+     "dept": "transport",
+     "debitAccountId": "cos_transport",
+     "creditAccountId": "ap_vendors",
+     "approved": true,
+     "voided": false,
+     "description": "Rooms and rides MF-INV-2-COST-1"
+    },
+    {
+     "id": "b3",
+     "voucher": "bill",
+     "refNo": "MF-INV-3-COST-1",
+     "date": "2026-12-11T07:00:00.000Z",
+     "createdAt": "2026-12-11T07:00:00.000Z",
+     "amountPkr": 7700,
+     "partyId": "v1",
+     "dept": "hotels",
+     "debitAccountId": "cos_hotels",
+     "creditAccountId": "ap_vendors",
+     "approved": true,
+     "voided": false,
+     "description": "Rooms and rides MF-INV-3-COST-1",
+     "currency": "SAR",
+     "amountFx": 100,
+     "fxRate": 77
+    },
+    {
+     "id": "MF-VPV-261212-204500-1",
+     "voucher": "payment",
+     "refNo": "MF-VPV-261212-204500",
+     "payGroup": "MF-VPV-261212-204500",
+     "billId": "b1",
+     "date": "2026-12-12T07:00:00.000Z",
+     "createdAt": "2026-12-12T07:00:01.000Z",
+     "amountPkr": 15250,
+     "partyId": "v1",
+     "dept": "hotels",
+     "debitAccountId": "ap",
+     "creditAccountId": "bank",
+     "approved": true,
+     "voided": false,
+     "createdBy": "amna@example.test",
+     "description": "Payment to ZZ Test Desk against MF-INV-1-COST-1 · settled · via Bank Transfer · Ref: FT-9001"
+    },
+    {
+     "id": "MF-VPV-261212-204500-2",
+     "voucher": "payment",
+     "refNo": "MF-VPV-261212-204500",
+     "payGroup": "MF-VPV-261212-204500",
+     "billId": "b2",
+     "date": "2026-12-12T07:00:00.000Z",
+     "createdAt": "2026-12-12T07:00:02.000Z",
+     "amountPkr": 84750,
+     "partyId": "v1",
+     "dept": "transport",
+     "debitAccountId": "ap",
+     "creditAccountId": "bank",
+     "approved": true,
+     "voided": false,
+     "createdBy": "amna@example.test",
+     "description": "Payment to ZZ Test Desk against MF-INV-2-COST-1 · PKR 26130 still outstanding · via Bank Transfer · Ref: FT-9001"
+    }
+   ],
+   "lines": [
+    {
+     "ref": "MF-INV-1-COST-1",
+     "debit": 15250,
+     "credit": 0,
+     "balance": 15250,
+     "fxBalance": 0
+    },
+    {
+     "ref": "MF-INV-2-COST-1",
+     "debit": 110880,
+     "credit": 0,
+     "balance": 126130,
+     "fxBalance": 0
+    },
+    {
+     "ref": "MF-INV-3-COST-1",
+     "debit": 7700,
+     "credit": 0,
+     "balance": 133830,
+     "fx": 100,
+     "fxBalance": 100
+    },
+    {
+     "ref": "MF-VPV-261212-204500",
+     "debit": 0,
+     "credit": 100000,
+     "balance": 33830,
+     "parts": [
+      {
+       "bill": "MF-INV-1-COST-1",
+       "amount": 15250
+      },
+      {
+       "bill": "MF-INV-2-COST-1",
+       "amount": 84750
+      }
+     ],
+     "fxBalance": 100
+    }
+   ],
+   "fx": {
+    "billed": 100,
+    "paid": 0,
+    "balance": 100,
+    "others": 3
+   }
+  },
+  {
+   "about": "A part that was voided does not count: the line has the money that is left, and the bill it went on.",
+   "entries": [
+    {
+     "id": "b1",
+     "voucher": "bill",
+     "refNo": "MF-INV-1-COST-1",
+     "date": "2026-12-10T07:00:00.000Z",
+     "createdAt": "2026-12-10T07:00:00.000Z",
+     "amountPkr": 15250,
+     "partyId": "v1",
+     "dept": "hotels",
+     "debitAccountId": "cos_hotels",
+     "creditAccountId": "ap_vendors",
+     "approved": true,
+     "voided": false,
+     "description": "Rooms and rides MF-INV-1-COST-1"
+    },
+    {
+     "id": "b2",
+     "voucher": "bill",
+     "refNo": "MF-INV-2-COST-1",
+     "date": "2026-12-11T07:00:00.000Z",
+     "createdAt": "2026-12-11T07:00:00.000Z",
+     "amountPkr": 110880,
+     "partyId": "v1",
+     "dept": "transport",
+     "debitAccountId": "cos_transport",
+     "creditAccountId": "ap_vendors",
+     "approved": true,
+     "voided": false,
+     "description": "Rooms and rides MF-INV-2-COST-1"
+    },
+    {
+     "id": "MF-VPV-261212-204500-1",
+     "voucher": "payment",
+     "refNo": "MF-VPV-261212-204500",
+     "payGroup": "MF-VPV-261212-204500",
+     "billId": "b1",
+     "date": "2026-12-12T07:00:00.000Z",
+     "createdAt": "2026-12-12T07:00:01.000Z",
+     "amountPkr": 15250,
+     "partyId": "v1",
+     "dept": "hotels",
+     "debitAccountId": "ap",
+     "creditAccountId": "bank",
+     "approved": true,
+     "voided": false,
+     "createdBy": "amna@example.test",
+     "description": "Payment to ZZ Test Desk against MF-INV-1-COST-1 · settled · via Bank Transfer · Ref: FT-9001"
+    },
+    {
+     "id": "MF-VPV-261212-204500-2",
+     "voucher": "payment",
+     "refNo": "MF-VPV-261212-204500",
+     "payGroup": "MF-VPV-261212-204500",
+     "billId": "b2",
+     "date": "2026-12-12T07:00:00.000Z",
+     "createdAt": "2026-12-12T07:00:02.000Z",
+     "amountPkr": 84750,
+     "partyId": "v1",
+     "dept": "transport",
+     "debitAccountId": "ap",
+     "creditAccountId": "bank",
+     "approved": true,
+     "voided": true,
+     "createdBy": "amna@example.test",
+     "description": "Payment to ZZ Test Desk against MF-INV-2-COST-1 · settled · via Bank Transfer · Ref: FT-9001"
+    }
+   ],
+   "lines": [
+    {
+     "ref": "MF-INV-1-COST-1",
+     "debit": 15250,
+     "credit": 0,
+     "balance": 15250
+    },
+    {
+     "ref": "MF-INV-2-COST-1",
+     "debit": 110880,
+     "credit": 0,
+     "balance": 126130
+    },
+    {
+     "ref": "MF-VPV-261212-204500",
+     "debit": 0,
+     "credit": 15250,
+     "balance": 110880,
+     "parts": [
+      {
+       "bill": "MF-INV-1-COST-1",
+       "amount": 15250
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "about": "One number drawn by two people in the same second is two payments.",
+   "entries": [
+    {
+     "id": "b1",
+     "voucher": "bill",
+     "refNo": "MF-INV-1-COST-1",
+     "date": "2026-12-10T07:00:00.000Z",
+     "createdAt": "2026-12-10T07:00:00.000Z",
+     "amountPkr": 15250,
+     "partyId": "v1",
+     "dept": "hotels",
+     "debitAccountId": "cos_hotels",
+     "creditAccountId": "ap_vendors",
+     "approved": true,
+     "voided": false,
+     "description": "Rooms and rides MF-INV-1-COST-1"
+    },
+    {
+     "id": "b2",
+     "voucher": "bill",
+     "refNo": "MF-INV-2-COST-1",
+     "date": "2026-12-11T07:00:00.000Z",
+     "createdAt": "2026-12-11T07:00:00.000Z",
+     "amountPkr": 110880,
+     "partyId": "v1",
+     "dept": "transport",
+     "debitAccountId": "cos_transport",
+     "creditAccountId": "ap_vendors",
+     "approved": true,
+     "voided": false,
+     "description": "Rooms and rides MF-INV-2-COST-1"
+    },
+    {
+     "id": "MF-VPV-261212-204500-1",
+     "voucher": "payment",
+     "refNo": "MF-VPV-261212-204500",
+     "payGroup": "MF-VPV-261212-204500",
+     "billId": "b1",
+     "date": "2026-12-12T07:00:00.000Z",
+     "createdAt": "2026-12-12T07:00:01.000Z",
+     "amountPkr": 15250,
+     "partyId": "v1",
+     "dept": "hotels",
+     "debitAccountId": "ap",
+     "creditAccountId": "bank",
+     "approved": true,
+     "voided": false,
+     "createdBy": "amna@example.test",
+     "description": "Payment to ZZ Test Desk against MF-INV-1-COST-1 · settled · via Bank Transfer · Ref: FT-9001"
+    },
+    {
+     "id": "MF-VPV-261212-204500-2-b",
+     "voucher": "payment",
+     "refNo": "MF-VPV-261212-204500",
+     "payGroup": "MF-VPV-261212-204500",
+     "billId": "b2",
+     "date": "2026-12-12T07:00:00.000Z",
+     "createdAt": "2026-12-12T07:00:02.000Z",
+     "amountPkr": 40000,
+     "partyId": "v1",
+     "dept": "transport",
+     "debitAccountId": "ap",
+     "creditAccountId": "bank",
+     "approved": true,
+     "voided": false,
+     "createdBy": "bilal@example.test",
+     "description": "Payment to ZZ Test Desk against MF-INV-2-COST-1 · PKR 70880 still outstanding · via Bank Transfer · Ref: FT-9001"
+    }
+   ],
+   "lines": [
+    {
+     "ref": "MF-INV-1-COST-1",
+     "debit": 15250,
+     "credit": 0,
+     "balance": 15250
+    },
+    {
+     "ref": "MF-INV-2-COST-1",
+     "debit": 110880,
+     "credit": 0,
+     "balance": 126130
+    },
+    {
+     "ref": "MF-VPV-261212-204500",
+     "debit": 0,
+     "credit": 15250,
+     "balance": 110880,
+     "parts": [
+      {
+       "bill": "MF-INV-1-COST-1",
+       "amount": 15250
+      }
+     ]
+    },
+    {
+     "ref": "MF-VPV-261212-204500",
+     "debit": 0,
+     "credit": 40000,
+     "balance": 70880,
+     "parts": [
+      {
+       "bill": "MF-INV-2-COST-1",
+       "amount": 40000
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "about": "A bill that is no longer in the books: its part of the payment still names it, by its own words.",
+   "entries": [
+    {
+     "id": "b1",
+     "voucher": "bill",
+     "refNo": "MF-INV-1-COST-1",
+     "date": "2026-12-10T07:00:00.000Z",
+     "createdAt": "2026-12-10T07:00:00.000Z",
+     "amountPkr": 15250,
+     "partyId": "v1",
+     "dept": "hotels",
+     "debitAccountId": "cos_hotels",
+     "creditAccountId": "ap_vendors",
+     "approved": true,
+     "voided": false,
+     "description": "Rooms and rides MF-INV-1-COST-1"
+    },
+    {
+     "id": "MF-VPV-261212-204500-1",
+     "voucher": "payment",
+     "refNo": "MF-VPV-261212-204500",
+     "payGroup": "MF-VPV-261212-204500",
+     "billId": "b1",
+     "date": "2026-12-12T07:00:00.000Z",
+     "createdAt": "2026-12-12T07:00:01.000Z",
+     "amountPkr": 15250,
+     "partyId": "v1",
+     "dept": "hotels",
+     "debitAccountId": "ap",
+     "creditAccountId": "bank",
+     "approved": true,
+     "voided": false,
+     "createdBy": "amna@example.test",
+     "description": "Payment to ZZ Test Desk against MF-INV-1-COST-1 · settled · via Bank Transfer · Ref: FT-9001"
+    },
+    {
+     "id": "MF-VPV-261212-204500-2",
+     "voucher": "payment",
+     "refNo": "MF-VPV-261212-204500",
+     "payGroup": "MF-VPV-261212-204500",
+     "billId": "b2",
+     "date": "2026-12-12T07:00:00.000Z",
+     "createdAt": "2026-12-12T07:00:02.000Z",
+     "amountPkr": 84750,
+     "partyId": "v1",
+     "dept": "transport",
+     "debitAccountId": "ap",
+     "creditAccountId": "bank",
+     "approved": true,
+     "voided": false,
+     "createdBy": "amna@example.test",
+     "description": "Payment to ZZ Test Desk against MF-INV-2-COST-1 · PKR 26130 still outstanding · via Bank Transfer · Ref: FT-9001"
+    }
+   ],
+   "lines": [
+    {
+     "ref": "MF-INV-1-COST-1",
+     "debit": 15250,
+     "credit": 0,
+     "balance": 15250
+    },
+    {
+     "ref": "MF-VPV-261212-204500",
+     "debit": 0,
+     "credit": 100000,
+     "balance": -84750,
+     "parts": [
+      {
+       "bill": "MF-INV-1-COST-1",
+       "amount": 15250
+      },
+      {
+       "bill": "MF-INV-2-COST-1",
+       "amount": 84750
+      }
+     ]
+    }
+   ]
+  }
+ ]
 }

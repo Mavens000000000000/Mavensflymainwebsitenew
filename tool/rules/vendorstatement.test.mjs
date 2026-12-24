@@ -43,6 +43,20 @@ for (const e of table.entries) {
   check(about, j(s.lines.map((l) => l.ref.slice(2))) === j(shown), j(s.lines.map((l) => l.ref.slice(2))));
 }
 
+console.log('\n1b. one payment is one line, as Accounts\' own window shows it');
+for (const c of table.payments) {
+  const s = vs.buildVendorStatement({ openingPkr: 0 }, c.entries, { today: '2026-12-20', service: c.service || '' });
+  const got = s.lines.map((l) => ({ ref: l.ref, debit: l.debit, credit: l.credit, balance: l.balance,
+    ...(l.parts ? { parts: l.parts.map((p) => ({ bill: p.invoice, amount: p.amount, ...(p.fx ? { fx: p.fx } : {}) })) } : {}),
+    ...(l.partOf ? { partOf: l.partOf } : {}), ...(l.fx == null ? {} : { fx: l.fx }), ...(s.fx ? { fxBalance: l.fxBalance } : {}) }));
+  const plain = (l) => { const { fxRate, ...rest } = l; return rest; };
+  check(c.about, j(got) === j(c.lines.map((l) => { const m = plain(l); return { ref: m.ref, debit: m.debit, credit: m.credit, balance: m.balance, ...(m.parts ? { parts: m.parts } : {}),
+    ...(m.partOf ? { partOf: m.partOf } : {}), ...(m.fx == null ? {} : { fx: m.fx }), ...(m.fxBalance == null ? {} : { fxBalance: m.fxBalance }) }; })), `${j(got)}\n        ${j(c.lines)}`);
+  for (const l of c.lines.filter((x) => x.fxRate)) check('  at the rate of the whole', s.lines.find((x) => x.ref === l.ref).fxRate === l.fxRate, j(s.lines));
+  if (c.fx) check('  billed, paid and open in his own currency, and what is outside it', j({ billed: s.fx.billed, paid: s.fx.paid, balance: s.fx.balance, others: s.fx.others }) === j(c.fx), j(s.fx));
+  check('  opening + billed - paid = balance, of every line', s.lines.reduce((b, l) => Math.round((b + l.debit - l.credit) * 100) / 100, s.opening) === s.balance && Math.abs(s.opening + s.invoiced - s.received - s.balance) < 0.005);
+}
+
 // ── The books of one vendor ─────────────────────────────────────────
 const at = (day, hour = '09:00') => new Date(`${day}T${hour}:00+05:00`).toISOString();
 const txn = (voucher, refNo, amountPkr, day, more = {}) => ({ voucher, refNo, amountPkr, date: at(day), partyId: 'VE1', dept: 'hotels', approved: true, voided: false,
@@ -109,7 +123,7 @@ console.log('\n2. bills, payments and the balance, against the ledger');
 console.log('\n3. a vendor who bills in riyals');
 {
   const s = build({});
-  check('billed, paid and open in his own currency', j({ ...s.fx }) === j({ currency: 'SAR', opening: 0, billed: 1930, paid: 700, balance: 1230, whole: false, others: 4, othersPkr: 96000.5 }), j(s.fx));
+  check('billed, paid and open in his own currency', j({ ...s.fx }) === j({ currency: 'SAR', opening: 0, billed: 1930, paid: 700, balance: 1230, whole: false, others: 4, othersPkr: 96000.5, openingPkr: 12000 }), j(s.fx));
   const row = s.lines.find((l) => l.ref === 'MF-INV-1-COST-1');
   check('each entry with its riyals, rate and riyal balance', row.fx === 1410 && row.fxRate === 77 && row.fxBalance === 1410 && s.lines.find((l) => l.ref === 'PV-2').fx === -700);
   check('a rupee entry has none', s.lines.find((l) => l.ref === 'VB-1').fx === null);
@@ -195,6 +209,8 @@ console.log('\n5. what leaves the server');
   const line = (n) => r.body.lines.find((l) => l.ref === n);
   check('the bill of an invoice: number, service with its traveller, his own cost', j(line('MF-INV-1-COST-1').details) === j([
     'Vendor bill MF-INV-1-COST-1 · Against invoice MF-INV-1', 'Umrah visa — Test Traveller One', `Cost: ${working}`]), j(line('MF-INV-1-COST-1')));
+  check('and its travellers by themselves, for the column of names; none on any other line', j(line('MF-INV-1-COST-1').names) === j(['Test Traveller One'])
+    && r.body.lines.every((l) => !l.names || l.type === 'Bill' || l.type === 'Reversal'), j(r.body.lines.map((l) => [l.ref, l.names])));
   check('a payment: the bill it paid, how, and the bank reference', j(line('PV-1').details) === j(['Against vendor bill VB-1', 'Method: Bank Transfer', 'Reference: TT-778'])
     && j(line('PV-2').details) === j(['Against vendor bill MF-INV-1-COST-1', 'Method: Cheque', 'Reference: 000123']), j(line('PV-1')));
   check('a bill typed by hand: his own reference', j(line('VB-1').details) === j(['Reference: HTL-2291']), j(line('VB-1')));
@@ -211,7 +227,10 @@ console.log('\n5. what leaves the server');
   const sale = (await get(CEO, '/admin/agent-statement?party=AG1')).body;
   const kinds = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, Array.isArray(v) ? 'list' : typeof v]));
   const covers = (mine, theirs) => Object.entries(kinds(theirs)).every(([k, v]) => kinds(mine)[k] === v);
-  check('every key of an agent\'s statement, of the same kind', covers(r.body, agent) && covers(r.body.account, agent.account) && covers(r.body.lines[0], sale.lines[0]), j([kinds(sale.lines[0]), kinds(r.body.lines[0])]));
+  // The services of an invoice of ours are on no line of his.
+  const { items, ...sold } = sale.lines[0];
+  check('every key of an agent\'s statement, of the same kind', covers(r.body, agent) && covers(r.body.account, agent.account) && covers(r.body.lines[0], sold), j([kinds(sold), kinds(r.body.lines[0])]));
+  check('but never the services as we sell them', Array.isArray(items) && !/"items"/.test(text));
   const dated = (await get(who.seller, '/admin/vendor-statement?party=VE1&from=2026-12-01&to=2026-12-05&service=')).body;
   check('from, to and service as with an agent', dated.opening === ledger('2026-11-30') && dated.balance === ledger('2026-12-05'));
 }
