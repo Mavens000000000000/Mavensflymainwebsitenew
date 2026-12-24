@@ -66,9 +66,10 @@ String _keyOf(
   required String side,
 }) {
   if (number.isEmpty) return '';
-  // The day in Lahore, as the server has it: a desk in Saudi Arabia gathers
-  // the same parts.
-  final d = t.date.toUtc().add(const Duration(hours: 5));
+  // The day this computer shows, by which every list here cuts its period too.
+  // By Lahore's day, which the server has, a computer on another clock put a
+  // payment into the opening that has a part in the period.
+  final d = t.date.toLocal();
   return [
     number,
     t.voucher.name,

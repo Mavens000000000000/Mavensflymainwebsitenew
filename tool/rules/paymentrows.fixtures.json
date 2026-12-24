@@ -126,20 +126,6 @@
       ]
     },
     {
-      "name": "the day is the day in Lahore, whatever clock the computer has: half past midnight and ten in the morning are one day there, half past eleven at night and half past midnight are two",
-      "entries": [
-        {"refNo": "MF-RCP-1", "amountPkr": 100, "date": "2026-12-22T19:30:00.000Z", "description": "Payment MF-INV-1 — X via Cash · Receipt MF-CRV-261223-101500"},
-        {"refNo": "MF-RCP-2", "amountPkr": 200, "date": "2026-12-23T05:00:00.000Z", "description": "Payment MF-INV-2 — X via Cash · Receipt MF-CRV-261223-101500"},
-        {"refNo": "MF-RCP-3", "amountPkr": 300, "date": "2026-12-23T18:30:00.000Z", "description": "Payment MF-INV-3 — X via Cash · Receipt MF-CRV-261223-233000"},
-        {"refNo": "MF-RCP-4", "amountPkr": 400, "date": "2026-12-23T19:30:00.000Z", "description": "Payment MF-INV-4 — X via Cash · Receipt MF-CRV-261223-233000"}
-      ],
-      "rows": [
-        {"number": "MF-CRV-261223-101500", "amount": 300},
-        {"number": "MF-RCP-3", "amount": 300},
-        {"number": "MF-RCP-4", "amount": 400}
-      ]
-    },
-    {
       "name": "two payments of one day, a receipt of its own and a sale between the parts: the payment stands at its first part",
       "entries": [
         {"refNo": "MF-RCP-1", "amountPkr": 100, "createdAt": "2026-12-23T10:00:00.100Z", "description": "Payment MF-INV-1 — X via Cash · Receipt MF-CRV-261223-150000"},
