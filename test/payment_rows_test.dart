@@ -273,6 +273,58 @@ void main() {
     }
   });
 
+  test('where one part was corrected to another reference the line names both: '
+      'either may be the one on the bank\'s paper', () async {
+    await _pay();
+    final [a, b, c] = _receipts();
+    FinTxn ref(FinTxn t, String reference) => FinTxn.fromMap(t.id, {
+      ...t.toMap(),
+      'description': t.description.replaceFirst(
+        ' · Ref: 554821',
+        reference.isEmpty ? '' : ' · Ref: $reference',
+      ),
+    });
+    String words(List<FinTxn> parts) => paymentWords(ledgerRows(parts).single);
+    const rest = 'Payment received — Gill Travel via Bank Transfer';
+    expect(
+      words([a, ref(b, 'HBL-9'), c]),
+      '$rest · Ref: 554821, HBL-9 · Paid by Kamran',
+    );
+    expect(
+      words([ref(a, 'HBL-9'), b, c]),
+      '$rest · Ref: HBL-9, 554821 · Paid by Kamran',
+    );
+    expect(paymentFacts(words([a, ref(b, 'HBL-9'), c])), (
+      method: 'Bank Transfer',
+      reference: '554821, HBL-9',
+      payer: 'Kamran',
+      inCurrency: '',
+      more: '',
+    ));
+    // One that says none of its own adds nothing, and one that alone says it
+    // speaks for the payment.
+    expect(words([a, ref(b, ''), c]), '$rest · Ref: 554821 · Paid by Kamran');
+    expect(
+      words([ref(a, ''), ref(b, ''), c]),
+      '$rest · Paid by Kamran · Ref: 554821',
+    );
+  });
+
+  test('what of a payment waits for approval, beside the line of what does '
+      'not', () async {
+    await _pay();
+    final [a, b, c] = _receipts();
+    FinTxn waits(FinTxn t) =>
+        FinTxn.fromMap(t.id, {...t.toMap(), 'approved': false});
+    num beside(List<FinTxn> ledger, int i) =>
+        waitingWith(ledgerRows(ledger)[i], paymentsWaiting(ledger));
+    expect(beside([a, waits(b), waits(c)], 0), 184750);
+    expect(beside([a, waits(b), waits(c)], 1), 0, reason: 'it waits itself');
+    expect(beside([a, b, c], 0), 0);
+    final voided = FinTxn.fromMap(c.id, {...waits(c).toMap(), 'voided': true});
+    expect(beside([a, waits(b), voided], 0), 110880);
+  });
+
   test('a part whose invoice went to another account does not speak for all of '
       'the payment', () async {
     await _pay();

@@ -7998,6 +7998,28 @@ class _ReportTable extends StatefulWidget {
     return share.clamp(least, maxWordsWidth).toDouble();
   }
 
+  /// An invoice and what it took of a payment ([pay.paymentTagText]), on its
+  /// own line of a cell.
+  static final _tag = RegExp(r'^(\S+|On account) · ([\d,.]+)$', multiLine: true);
+
+  /// The longest of them in [rows]; '' when there is none.
+  static String longestTag(List<List<String>> rows) {
+    var longest = '';
+    for (final cell in rows.expand((r) => r)) {
+      if (!cell.contains('\n')) continue;
+      for (final m in _tag.allMatches(cell)) {
+        if (m[0]!.length > longest.length) longest = m[0]!;
+      }
+    }
+    return longest;
+  }
+
+  /// [cell] with each amount under its invoice, for a column too narrow to
+  /// have the two beside each other. Left to itself the line broke behind the
+  /// dot, and the amount read like a line of its own.
+  static String amountsUnder(String cell) => cell.replaceAllMapped(
+      _tag, (m) => '${m[1]}\n    ${m[2]}');
+
   @override
   State<_ReportTable> createState() => _ReportTableState();
 }
@@ -8032,7 +8054,16 @@ class _ReportTableState extends State<_ReportTable> {
     // on every cell so amounts line up digit for digit.
     // Columns as wide as their words: a flexible column inside a
     // sideways scroller has no width to share and draws nothing.
-    return LayoutBuilder(builder: (context, box) => Scrollbar(
+    final style = AppType.bodySmall(color: cc.textPrimary).copyWith(
+        fontSize: 12, fontFeatures: const [FontFeature.tabularFigures()]);
+    final longest = _ReportTable.longestTag(rows);
+    return LayoutBuilder(builder: (context, box) {
+      final wordsWidth = _ReportTable.wordsWidth(
+          box.maxWidth, headers.length, wordColumns,
+          least: least);
+      final under =
+          longest.isNotEmpty && _widthOf(context, longest, style) > wordsWidth;
+      return Scrollbar(
       controller: _sideways,
       thumbVisibility: true,
       notificationPredicate: (n) => n.depth == 1,
@@ -8083,16 +8114,15 @@ class _ReportTableState extends State<_ReportTable> {
                           // the text is.
                           maxWidth: i < row.length &&
                                   _ReportTable.isWords(row[i])
-                              ? _ReportTable.wordsWidth(
-                                  box.maxWidth, headers.length, wordColumns,
-                                  least: least)
+                              ? wordsWidth
                               : double.infinity),
-                      child: Text(i < row.length ? row[i] : '',
-                          style: AppType.bodySmall(
-                                  color: cc.textPrimary)
-                              .copyWith(fontSize: 12, fontFeatures: const [
-                            FontFeature.tabularFigures()
-                          ])),
+                      child: Text(
+                          i >= row.length
+                              ? ''
+                              : under
+                                  ? _ReportTable.amountsUnder(row[i])
+                                  : row[i],
+                          style: style),
                     ),
                   ),
               ],
@@ -8102,7 +8132,20 @@ class _ReportTableState extends State<_ReportTable> {
         ),
         ),
       ),
-    ));
+    );
+    });
+  }
+
+  double _widthOf(BuildContext context, String text, TextStyle style) {
+    final painter = TextPainter(
+        text: TextSpan(text: text, style: style),
+        textDirection: Directionality.of(context),
+        textScaler: MediaQuery.textScalerOf(context),
+        maxLines: 1)
+      ..layout();
+    final width = painter.width;
+    painter.dispose();
+    return width;
   }
 }
 

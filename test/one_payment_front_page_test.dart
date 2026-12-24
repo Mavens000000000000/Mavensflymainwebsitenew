@@ -11,6 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mavensfly/data/finance_providers.dart';
 import 'package:mavensfly/data/models/cms_models.dart';
 import 'package:mavensfly/data/models/finance_models.dart';
+import 'package:mavensfly/features/admin/admin_finance_saas.dart';
 import 'package:mavensfly/features/admin/dashboard/ceo_overview.dart';
 import 'package:mavensfly/features/admin/widgets/admin_ui.dart' show rs;
 
@@ -142,6 +143,23 @@ void main() {
       ];
       expect(paid, contains('2 invoices + on account'));
       expect(paid, endsWith('PKR 90,000'));
+    });
+  });
+
+  testWidgets('the Posting Center\'s own figure counts it once too', (t) async {
+    for (final r in noorReceipts()) {
+      store.docs['finTxns/${r.id}']!['approved'] = false;
+    }
+    windowSize(t, laptop);
+    await FakeServer().run(() async {
+      await t.pumpWidget(consoleWindows(const PostingCenterScreen()));
+      await settle(t);
+      expect(
+        wordsOf(t, find.byKey(const ValueKey<String?>('kpi-approval'))),
+        allOf(contains('| 1 |'), contains('PKR 200,000')),
+      );
+      await t.pump(const Duration(seconds: 30));
+      await t.pumpWidget(const SizedBox());
     });
   });
 
