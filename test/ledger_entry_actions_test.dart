@@ -1336,14 +1336,19 @@ void main() {
         dialogWords(t),
         contains(
           '$kJv is one entry of 2 lines. Changing the amount or date of one '
-          'line would leave it out of balance. To change them: void it here '
-          '(all 2 lines go together), then post the corrected entry from '
+          'line would leave it out of balance. To change them: void the whole '
+          'entry (all 2 lines go together), then post the corrected one from '
           'Journal Voucher.',
         ),
       );
       expect(key('voucher-edit-amount'), findsNothing);
       expect(key('voucher-edit-date'), findsNothing);
       expect(find.text('Narration (this line)'), findsOneWidget);
+      // Which line it is stands under the box.
+      expect(
+        dialogWords(t),
+        contains('Dr Journal Clearing · Cr Bank Account · Rs 50,000'),
+      );
       // The probe's step: there is no amount box to type 45,000 into. The
       // narration saves alone.
       await t.enterText(key('voucher-edit-narration'), 'Bank side, 45,000?');

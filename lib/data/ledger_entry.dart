@@ -2901,8 +2901,8 @@ abstract final class EntryWords {
 
   static String wholeVoucherBox(String ref, int n, EntryKind kind) =>
       '$ref is one entry of $n lines. Changing the amount or date of one '
-      'line would leave it out of balance. To change them: void it here (all '
-      '$n lines go together), then post the corrected entry from '
+      'line would leave it out of balance. To change them: void the whole '
+      'entry (all $n lines go together), then post the corrected one from '
       '${kind.screen}.';
 
   static const String narrationFieldLabel = 'Narration (this line)';

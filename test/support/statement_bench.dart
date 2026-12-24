@@ -249,6 +249,10 @@ Future<Uint8List> _press(WidgetTester t, String button) async {
 Future<Uint8List> handedOver(WidgetTester t, String button) =>
     _press(t, button);
 
+/// The name of that file. What it says of the paper can be read everywhere;
+/// its words ([pdfWords]) only where pdftotext is installed.
+String get handedOverName => _files.got.keys.single;
+
 /// The words of a PDF on one line, or null where pdftotext is not
 /// installed: read across the page (the figures under their headings),
 /// then as it was written (the sentences whole). The paper's own number is

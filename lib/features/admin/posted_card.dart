@@ -29,6 +29,8 @@ import '../../data/finance_providers.dart';
 import '../../data/fx_api.dart' show fxRateText;
 import '../../data/invoice_payment.dart'
     show amountInCurrency, referenceInNotes;
+import '../../data/ledger_entry.dart'
+    show EntryWords, correctedBy, correctionDocId;
 import '../../data/models/cms_models.dart';
 import '../../data/models/finance_models.dart';
 import '../../data/payment_rows.dart' show LedgerRow;
@@ -40,8 +42,8 @@ import 'admin_providers.dart';
 import 'combined_receipt_dialog.dart'
     show combinedReceiptDoc, showCombinedReceipt;
 import 'invoice_posting_queue.dart' show canPostLedger;
-import 'payment_entry.dart' show printPaymentEntry, showPaymentEntry;
-import 'receipt_edit_dialog.dart' show showReceiptEditor;
+import 'payment_entry.dart'
+    show editPaymentEntry, printPaymentEntry, showPaymentEntry;
 import 'widgets/admin_ui.dart' show rs;
 import 'widgets/console_components.dart' show StatusChip;
 
@@ -236,21 +238,19 @@ List<PostedEntry> postedBy(Iterable<PostedEntry> sitting, String login) => [
 ];
 
 /// One part of an entry: an invoice a payment went on, a bill it settled.
-typedef PostedPart = ({
-  String label,
-  String amount,
-  bool voided,
-  FinTxn? row,
-  String receipt,
-});
+typedef PostedPart = ({String label, String amount, bool voided, FinTxn? row});
 
 /// What the card shows of one entry, worked out from the books.
 @immutable
 class PostedView {
   const PostedView({
     required this.title,
+    this.number = '',
+    this.rows = const [],
     this.amount = '',
     this.sentence = '',
+    this.replaces = '',
+    this.asPosted = true,
     this.facts = const [],
     this.partsTitle = '',
     this.parts = const [],
@@ -263,6 +263,22 @@ class PostedView {
 
   /// `Payment received`, `Rs 200,000`, and the rest of the sentence.
   final String title, amount, sentence;
+
+  /// The number the lists have it under now: a corrected amount stands under
+  /// a number of its own.
+  final String number;
+
+  /// Its entries as they stand in the ledger, a corrected one in the place of
+  /// the one it replaced.
+  final List<FinTxn> rows;
+
+  /// Which entry it was corrected from, and that this one is void; '' for one
+  /// that never was.
+  final String replaces;
+
+  /// Whether it stands with the money it was posted with. What was said of it
+  /// then ([PostedEntry.says]: `SAR 200 is still owed`) holds only so long.
+  final bool asPosted;
 
   /// `Number`, `Day`, `Into`, `Reference`…, each with its value.
   final List<(String, String)> facts;
@@ -316,6 +332,19 @@ bool _isRow(FinTxn t, FinTxn row) => row.id.isNotEmpty
           t.voucher == row.voucher &&
           t.billId == row.billId;
 
+/// [t] as it stands now. A corrected amount (Release 3) voids an entry and
+/// posts its copy under a number of its own: the copy is the entry then. What
+/// it took the place of is added to [replaced], the oldest first.
+FinTxn _standing(FinTxn t, Iterable<FinTxn> ledger, List<FinTxn> replaced) {
+  final by = correctedBy(t);
+  if (by == null) return t;
+  final copy = ledger
+      .where((x) => x.id == correctionDocId(t.id) || x.refNo == by)
+      .firstOrNull;
+  if (copy == null || replaced.any((x) => x.id == copy.id)) return t;
+  return _standing(copy, ledger, replaced..add(t));
+}
+
 /// What the card says of [e]. [ledger] and [papers] are the books as the
 /// screens have them; what they do not have yet is told as it was written.
 PostedView postedView(
@@ -325,8 +354,12 @@ PostedView postedView(
   Map<String, FinAccount> accounts = const {},
   Map<String, Party> parties = const {},
 }) {
-  FinTxn now(FinTxn row) =>
-      ledger.where((t) => _isRow(t, row)).firstOrNull ?? row;
+  final replaced = <FinTxn>[];
+  FinTxn now(FinTxn row) => _standing(
+    ledger.where((t) => _isRow(t, row)).firstOrNull ?? row,
+    ledger,
+    replaced,
+  );
   InvoiceDoc paper(InvoiceDoc d) =>
       papers
           .where((p) => p.kind == d.kind && p.number == d.number)
@@ -355,7 +388,8 @@ PostedView postedView(
     final total = foreign
         ? '${e.currency} ${_money.format(debits.fold<num>(0, (s, r) => s + r.amountFx))}'
         : 'PKR ${_money.format(debits.fold<num>(0, (s, r) => s + r.amountPkr))}';
-    String line(FinTxn r) {
+    bool changed(int i, FinTxn r) => r.description != e.rows[i].description;
+    String line(int i, FinTxn r) {
       final debit = r.debitAccountId != e.clearingId;
       final id = debit ? r.debitAccountId : r.creditAccountId;
       final where =
@@ -371,17 +405,24 @@ PostedView postedView(
           ? 'PKR ${_money.format(r.amountPkr)}'
           : 'PKR ${_money.format(r.amountPkr)} = ${r.currency} '
                 '${_money.format(r.amountFx)} at ROE ${fxRateText(r.fxRate)}';
-      return '${debit ? 'Dr' : 'Cr'} $where — $money';
+      // A line whose narration was changed since says its own words.
+      final own = r.description.split(' — (compound ').first.trim();
+      return '${debit ? 'Dr' : 'Cr'} $where — $money'
+          '${changed(i, r) && own.isNotEmpty ? '\n$own' : ''}';
     }
 
     return PostedView(
       title: 'Journal ${e.number} ${voided ? 'voided' : 'posted'}',
+      number: e.number,
+      rows: rows,
       sentence: '${rows.length} lines · $total balanced',
       facts: [
         if (rows.isNotEmpty) ('Day', _day.format(rows.first.date)),
-        if (e.narration.isNotEmpty) ('Narration', e.narration),
+        if (e.narration.isNotEmpty &&
+            !rows.indexed.every((r) => changed(r.$1, r.$2)))
+          ('Narration', e.narration),
       ],
-      lines: [for (final r in rows) line(r)],
+      lines: [for (final (i, r) in rows.indexed) line(i, r)],
       waits: waits
           ? 'Waiting for approval. It counts in balances and statements '
                 'once an approver confirms it.'
@@ -399,6 +440,8 @@ PostedView postedView(
           : e.posted
           ? e.kind.title
           : 'Invoice saved, not posted',
+      number: d.number,
+      rows: rows,
       amount: d.isForeign
           ? '${d.currency} ${_money.format(d.totalFx)}'
           : rs(d.totalPkr),
@@ -422,7 +465,6 @@ PostedView postedView(
             amount: rs(r.amountPkr),
             voided: r.voided,
             row: r,
-            receipt: '',
           ),
       ],
       waits: waits
@@ -435,6 +477,18 @@ PostedView postedView(
   }
 
   final r = rows.first;
+  // One part goes by the number the lists have it under; several by the
+  // number of the payment.
+  final number = rows.length == 1 ? r.refNo : e.number;
+  // The words somebody wrote: a corrected copy says before them, once for
+  // each time, what it corrects.
+  final words = replaced.reversed.fold(
+    r.description,
+    (w, old) =>
+        w.replaceFirst(EntryWords.correctionNarration(old.refNo, ''), ''),
+  );
+  String was(FinTxn t) =>
+      '${t.refNo} for ${t.isForeign ? '${t.currency} ${_money.format(t.amountFx)}' : rs(t.amountPkr)}';
   final counts = live.isEmpty ? rows : live;
   final total = money2(counts.fold<num>(0, (s, t) => s + t.amountPkr));
   final fx = !r.isForeign
@@ -457,9 +511,9 @@ PostedView postedView(
       name.isNotEmpty &&
       Party.normaliseName(typed) != Party.normaliseName(name);
   final onAccountOf = 'On account${another ? ' of $name' : ''}';
-  final by = first?.paymentMethod ?? _partOf(r.description, 'via ');
+  final by = first?.paymentMethod ?? _partOf(words, 'via ');
   final reference = first == null
-      ? _partOf(r.description, 'Ref: ')
+      ? _partOf(words, 'Ref: ')
       : referenceInNotes(first.notes);
 
   // What a payment went on, part by part.
@@ -471,7 +525,6 @@ PostedView postedView(
           amount: rs(i < rows.length ? rows[i].amountPkr : d.paidPkr),
           voided: i < rows.length && rows[i].voided,
           row: rows.elementAtOrNull(i),
-          receipt: d.number,
         )
     else if (e.kind == PostedKind.vendorPayment)
       for (final t in rows)
@@ -485,7 +538,6 @@ PostedView postedView(
                 : rs(t.amountPkr),
             voided: t.voided,
             row: t,
-            receipt: '',
           ),
   ];
   final paid = e.kind == PostedKind.vendorPayment
@@ -510,7 +562,7 @@ PostedView postedView(
     for (final (i, d) in receipts.indexed)
       if (d.moneyOnAccount) i < rows.length ? rows[i].amountPkr : d.paidPkr,
   ].fold<num>(0, (a, b) => a + b);
-  final details = _detailsOf(r.description);
+  final details = _detailsOf(words);
 
   final (sentence, facts) = switch (e.kind) {
     PostedKind.receipt => (
@@ -590,7 +642,7 @@ PostedView postedView(
       [
         ('Account', party),
         ('Service', serviceCategoryLabel(r.dept)),
-        ('Reason', _noteReason.firstMatch(r.description)?[1] ?? r.description),
+        ('Reason', _noteReason.firstMatch(words)?[1] ?? words),
         ('Reference', reference),
       ],
     ),
@@ -601,6 +653,17 @@ PostedView postedView(
   };
   return PostedView(
     title: voided ? 'Voided' : e.kind.title,
+    number: number,
+    rows: rows,
+    replaces: replaced.isEmpty
+        ? ''
+        : 'It replaces ${replaced.map(was).join(' and ')}, '
+              'which ${replaced.length == 1 ? 'is' : 'are'} void.',
+    // Within a rupee: the window and the server round each by itself.
+    asPosted: rows.indexed.every(
+      (r) =>
+          !r.$2.voided && (r.$2.amountPkr - e.rows[r.$1].amountPkr).abs() < 1,
+    ),
     amount: fx > 0 ? '${r.currency} ${_money.format(fx)}' : rs(paid),
     sentence: voided
         ? 'It counts in no balance, statement or report.'
@@ -608,7 +671,11 @@ PostedView postedView(
                         '${fxRateText(r.fxRate)}, ' : ''}'
               '$sentence',
     facts: [
-      ('Number', e.number),
+      ('Number', number),
+      // The paper a customer gets for it has the number of the payment.
+      if (first != null && e.number != number) ('Receipt no.', e.number),
+      // A credit and a debit note are a journal in every list.
+      if (r.voucher == VoucherType.journal) ('Type', r.voucher.label),
       ('Day', _day.format(r.date)),
       for (final (label, value) in facts)
         if (value.trim().isNotEmpty) (label, value),
@@ -672,7 +739,7 @@ class PostedCard extends StatelessWidget {
     this.onForward,
     this.viewLabel = 'View',
     this.onView,
-    this.onPart,
+    this.onRow,
     this.onEdit,
     this.whyNotEdit = '',
     this.printLabel = 'Print',
@@ -694,7 +761,9 @@ class PostedCard extends StatelessWidget {
   final Key? saysKey;
   final VoidCallback? onBack, onForward, onView, onEdit, onPrint, onDownload;
   final VoidCallback? onWhatsapp, onEmail, onAnother, onClose;
-  final void Function(PostedPart part)? onPart;
+
+  /// Opens one entry of it: a part of a payment, a line of a journal.
+  final void Function(FinTxn row)? onRow;
   final String viewLabel, whyNotEdit, printLabel, anotherLabel;
 
   @override
@@ -769,6 +838,13 @@ class PostedCard extends StatelessWidget {
               style: AppType.body(color: cc.textSecondary),
             ),
           ],
+          if (view.replaces.isNotEmpty)
+            note(
+              // An amount stands in one piece.
+              view.replaces.replaceAll('Rs ', 'Rs\u00A0'),
+              cc.textSecondary,
+              key: const ValueKey('posted-replaces'),
+            ),
           if (view.waits.isNotEmpty)
             note(view.waits, cc.warning, key: keys.waits),
           for (final w in warns) note(w, cc.error),
@@ -805,9 +881,13 @@ class PostedCard extends StatelessWidget {
       ),
     );
 
+    final opens = Icon(Icons.chevron_right, size: 18, color: cc.textTertiary);
+    VoidCallback? open(FinTxn? row) =>
+        row == null || onRow == null ? null : () => onRow!(row);
+
     Widget part(int i, PostedPart p) => InkWell(
       key: ValueKey('posted-part-$i'),
-      onTap: p.row == null || onPart == null ? null : () => onPart!(p),
+      onTap: open(p.row),
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 8),
         child: Row(
@@ -826,8 +906,21 @@ class PostedCard extends StatelessWidget {
               const SizedBox(width: 8),
             ],
             Text(p.amount, softWrap: false, style: tab),
-            if (onPart != null)
-              Icon(Icons.chevron_right, size: 18, color: cc.textTertiary),
+            if (onRow != null) opens,
+          ],
+        ),
+      ),
+    );
+
+    Widget lineOf(int i, String words, FinTxn? row) => InkWell(
+      key: ValueKey('posted-line-$i'),
+      onTap: open(row),
+      child: Padding(
+        padding: EdgeInsets.symmetric(vertical: open(row) == null ? 3 : 7),
+        child: Row(
+          children: [
+            Expanded(child: Text(words, style: tab)),
+            if (open(row) != null) opens,
           ],
         ),
       ),
@@ -840,11 +933,8 @@ class PostedCard extends StatelessWidget {
         children: [
           for (final (label, value) in view.facts) fact(label, value),
           if (view.lines.isNotEmpty) const SizedBox(height: 6),
-          for (final line in view.lines)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 3),
-              child: Text(line, style: tab),
-            ),
+          for (final (i, words) in view.lines.indexed)
+            lineOf(i, words, view.rows.elementAtOrNull(i)),
           if (view.partsTitle.isNotEmpty) ...[
             const SizedBox(height: 8),
             Text(
@@ -1122,45 +1212,19 @@ class _SittingState extends ConsumerState<PostedSittingCard> {
     }
   }
 
-  /// Which part of a payment is meant, when it has several.
-  Future<PostedPart?> _which(String title, List<PostedPart> parts) async {
+  /// What its doors open, from the ledger: the parts of a payment of several,
+  /// of anything else the entry it is. Those that stand, or all of them when
+  /// none does.
+  Future<List<FinTxn>> _entries(PostedView v) async {
+    final rows = v.parts.length > 1
+        ? [for (final p in v.parts) ?p.row]
+        : [v.parts.firstOrNull?.row ?? v.rows.first];
     final standing = [
-      for (final p in parts)
-        if (p.row != null && !p.voided) p,
-    ];
-    if (standing.length < 2) return standing.firstOrNull;
-    return showDialog<PostedPart>(
-      context: context,
-      builder: (context) => SimpleDialog(
-        key: const ValueKey('posted-which'),
-        title: Text(title),
-        children: [
-          for (final (i, p) in standing.indexed)
-            SimpleDialogOption(
-              key: ValueKey('posted-which-$i'),
-              onPressed: () => Navigator.pop(context, p),
-              child: Row(
-                children: [
-                  Expanded(child: Text(p.label)),
-                  Text(p.amount, softWrap: false),
-                ],
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-
-  /// The ledger's entries of a payment of several parts: those that stand, or
-  /// all of them when none does.
-  Future<List<FinTxn>> _whole(PostedView v) async {
-    final standing = [
-      for (final p in v.parts)
-        if (!p.voided) p,
+      for (final r in rows)
+        if (!r.voided) r,
     ];
     return [
-      for (final p in standing.isEmpty ? v.parts : standing)
-        if (p.row case final row?) ?await _found(row),
+      for (final r in standing.isEmpty ? rows : standing) ?await _found(r),
     ];
   }
 
@@ -1179,14 +1243,16 @@ class _SittingState extends ConsumerState<PostedSittingCard> {
       if (d == null) return _notFound(invoice.number, where: 'Invoices');
       return showInvoiceWindow(context, d.id);
     }
-    if (v.parts.length < 2) return _open(e.rows.first);
-    final parts = await _whole(v);
+    final rows = await _entries(v);
     if (!mounted) return;
-    if (parts.isEmpty) return _notFound(e.number);
-    if (parts.length < 2) return showVoucherDetail(context, parts.single);
-    showPaymentEntry(context, ref, LedgerRow(parts));
+    if (rows.isEmpty) return _notFound(v.number);
+    if (rows.length < 2) return showVoucherDetail(context, rows.single);
+    showPaymentEntry(context, ref, LedgerRow(rows));
   }
 
+  /// As in the entry's own window and in that of a payment: the whole entry
+  /// is corrected (Release 3), a receipt on its paper, where the invoice
+  /// follows.
   Future<void> _edit(PostedEntry e, PostedView v) async {
     final container = ProviderScope.containerOf(context);
     final invoice = e.invoice;
@@ -1201,32 +1267,18 @@ class _SittingState extends ConsumerState<PostedSittingCard> {
         partyType: d.partyType,
       );
     }
-    final part = v.parts.length > 1
-        ? await _which('Correct which part?', v.parts)
-        : v.parts.firstOrNull;
-    if (!mounted || (v.parts.length > 1 && part == null)) return;
-    // A receipt is corrected on its own paper, where the invoice follows.
-    final receipt = part?.receipt ?? '';
-    if (receipt.isNotEmpty) {
-      final d = await _paper(receipt);
-      if (!mounted) return;
-      if (d == null) return _notFound(receipt, where: 'Invoices');
-      await showReceiptEditor(context, ref, d);
-      return;
-    }
-    final t = await _found(part?.row ?? e.rows.first);
+    final rows = await _entries(v);
     if (!mounted) return;
-    if (t == null) return _notFound(e.number);
-    await editVoucherEntry(context, ref, t);
+    if (rows.isEmpty) return _notFound(v.number);
+    await editPaymentEntry(context, ref, LedgerRow(rows));
   }
 
-  /// One voucher for the whole of it, over however many bills.
-  Future<void> _printVoucher(PostedEntry e, PostedView v) async {
-    final rows = v.parts.length > 1
-        ? await _whole(v)
-        : [?await _found(v.parts.firstOrNull?.row ?? e.rows.first)];
+  /// One voucher for the whole of it: every bill of a payment, every line of
+  /// a journal.
+  Future<void> _printVoucher(PostedView v) async {
+    final rows = await _entries(v);
     if (!mounted) return;
-    if (rows.isEmpty) return _notFound(e.number);
+    if (rows.isEmpty) return _notFound(v.number);
     rows.length > 1
         ? printPaymentEntry(ref, LedgerRow(rows))
         : printVoucherEntry(context, ref, rows.single);
@@ -1278,26 +1330,24 @@ class _SittingState extends ConsumerState<PostedSittingCard> {
     final bank = ref.watch(paymentSettingsProvider).value;
     final settings = ref.watch(docSettingsProvider).value;
 
-    // Who corrects it, and why not when it is not corrected at all.
+    // Who corrects it: whom its own window lets, and nobody else.
     final mayEdit = e.invoice != null
         ? canEditInvoices(me)
-        : v.receipts.isNotEmpty
-        ? mayPostReceipts(me)
         : canEditStatementEntries(
             isCeo: me?.department == Department.superAdmin,
             worksAccounts: me?.worksAccounts ?? false,
             staffRole: me?.role ?? '',
             finance: perms,
           );
-    final whyNotEdit = v.voided
+    final whyNotEdit = v.voided || mayEdit
         ? ''
-        : journal && e.rows.length > 1
-        ? 'A journal is not changed line by line. Open it, void it whole and '
-              'post it again.'
-        : mayEdit
-        ? ''
-        : 'Only the CEO or the Accounts & Finance Manager changes a posted '
-              'entry.';
+        : [
+            'Only the CEO or the Accounts & Finance Manager changes a posted '
+                'entry.',
+            // The paper of a payment has an Edit of its own there.
+            if (v.receipts.isNotEmpty && mayPostReceipts(me))
+              'You can correct the receipt in Invoices & Receipts.',
+          ].join(' ');
     final sends = paper != null && !v.voided && maySendPapers(me);
 
     void go(int to) => setState(() => _number = mine[to].number);
@@ -1308,17 +1358,15 @@ class _SittingState extends ConsumerState<PostedSittingCard> {
           ? ''
           : '${journal ? 'voucher ' : ''}${at + 1} of ${mine.length} '
                 'this sitting',
-      says: e.says,
-      warns: e.warns,
+      says: v.asPosted ? e.says : const [],
+      warns: v.voided ? const [] : e.warns,
       saysKey: e.saysKey,
       onBack: at > 0 ? () => go(at - 1) : null,
       onForward: at < mine.length - 1 ? () => go(at + 1) : null,
-      // It opens the entry window. A posted journal is voided or reversed as
-      // a whole, never edited line by line, so the button promises no edit.
       viewLabel: journal ? 'Open this voucher' : 'View',
       onView: e.rows.isEmpty && e.invoice == null ? null : () => _view(e, v),
-      onPart: (p) => _open(p.row!),
-      onEdit: v.voided || whyNotEdit.isNotEmpty ? null : () => _edit(e, v),
+      onRow: _open,
+      onEdit: v.voided || !mayEdit ? null : () => _edit(e, v),
       whyNotEdit: whyNotEdit,
       printLabel: paper == null
           ? 'Print'
@@ -1336,10 +1384,8 @@ class _SittingState extends ConsumerState<PostedSittingCard> {
               ),
               label: 'PDF for ${paper.number}',
             )
-          // The voucher's paper carries one line, so a journal of several has
-          // none of its own here.
-          : perms.can('export') && !(journal && e.rows.length > 1)
-          ? () => _printVoucher(e, v)
+          : perms.can('export')
+          ? () => _printVoucher(v)
           : null,
       onDownload: paper == null
           ? null

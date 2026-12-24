@@ -53,8 +53,9 @@ export '../../data/account_choice.dart';
 /// Double entry is an invariant, not a report: the voucher posts only
 /// when debits equal credits, in one atomic batch, through the system
 /// Journal Clearing account (nets to zero per entry) so every existing
-/// ledger keeps working untouched. Posted journals are never edited —
-/// void/reverse for the audit trail. Narration is compulsory, a
+/// ledger keeps working untouched. The accounts and amounts of a posted
+/// journal are never edited — void/reverse for the audit trail; the
+/// narration of a line is (Release 3). Narration is compulsory, a
 /// reference and one supporting attachment ride with the entry, and
 /// every line names who posted it.
 /// ─────────────────────────────────────────────────────────────────────────
@@ -968,7 +969,7 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
             '${cur == 'PKR' ? '' : ' = PKR ${MoneyFormat().format(_toPkr(_drTotal))} at $roe per $cur 1'}.\n\n'
             '${_lines.map(lineWords).join('\n')}\n\n'
             'Posted entries can be voided/reversed for the audit '
-            'trail, never edited.',
+            'trail; their amounts are never edited.',
         confirmLabel: 'Post journal',
         destructive: false);
     _asking = false;
@@ -1567,7 +1568,7 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
             'Any adjustment posts here — refund, vendor payment, '
             'loss, correction. Pick any account by name; its ledger '
             'and the books behind it move together. A posted journal '
-            'can be voided/reversed, never edited.',
+            'can be voided/reversed; its amounts are never edited.',
             style: AppType.bodySmall(color: cc.textTertiary)
                 .copyWith(fontSize: 11.5)),
         if (!approves) ...[

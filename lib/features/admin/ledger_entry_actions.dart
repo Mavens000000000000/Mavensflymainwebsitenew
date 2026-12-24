@@ -1011,8 +1011,15 @@ Future<bool> _editNarration(
                   key: const ValueKey('voucher-edit-narration'),
                   controller: narration,
                   maxLines: null,
-                  decoration: const InputDecoration(
+                  decoration: InputDecoration(
                     labelText: EntryWords.narrationFieldLabel,
+                    // Which one it is: a journal's card and the Recent 10
+                    // open this without a line having been pressed.
+                    helperText: EntryLinesSection.lineWords(
+                      old,
+                      entryNamesOf(ref),
+                    ).split('\n').first,
+                    helperMaxLines: 3,
                   ),
                 ),
               ],

@@ -1,9 +1,11 @@
 // What the card after a posting says, worked out from the books: money in
-// another currency, a part that was voided meanwhile, what waits, a customer
-// whose name was only typed or whose invoice stands on another account, an
-// invoice the ledger refused. Made-up names only.
+// another currency, a part that was voided meanwhile, an entry that was
+// corrected since, what waits, a customer whose name was only typed or whose
+// invoice stands on another account, an invoice the ledger refused. Made-up
+// names only.
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mavensfly/data/finance_providers.dart';
+import 'package:mavensfly/data/ledger_entry.dart';
 import 'package:mavensfly/data/models/cms_models.dart';
 import 'package:mavensfly/data/models/finance_models.dart';
 import 'package:mavensfly/features/admin/posted_card.dart';
@@ -72,6 +74,58 @@ FinTxn _paid(String bill, num pkr) => FinTxn(
 
 String _fact(PostedView v, String label) =>
     v.facts.where((f) => f.$1 == label).firstOrNull?.$2 ?? '';
+
+/// [old] of the ledger after a new amount was typed in its editor (Release
+/// 3): the old line void, with whom it was corrected by, and the copy that
+/// counts now.
+List<FinTxn> _corrected(
+  FinTxn old,
+  num amount, {
+  required String as,
+  bool approved = true,
+}) => [
+  FinTxn.fromMap(old.id, {
+    ...old.toMap(),
+    'voided': true,
+    'voidReason': EntryWords.correctedByReason(as),
+  }),
+  FinTxn.fromMap(
+    correctionDocId(old.id),
+    buildCorrection(
+      old.toMap(),
+      oldId: old.id,
+      newRef: as,
+      date: old.date,
+      narration: old.description,
+      amountPkr: old.isForeign ? 0 : amount,
+      amountFx: old.isForeign ? amount : 0,
+      approved: approved,
+      by: 'accounts@example.test',
+    ),
+  ),
+];
+
+const _cash = FinAccount(
+  id: kCashId,
+  name: 'Cash in Hand',
+  type: AccountType.asset,
+  isCash: true,
+);
+const _power = FinAccount(
+  id: 'utilities',
+  name: 'Utilities',
+  type: AccountType.expense,
+);
+final _expense = FinTxn(
+  id: 'e1',
+  voucher: VoucherType.expense,
+  date: _day,
+  debitAccountId: 'utilities',
+  creditAccountId: kCashId,
+  amountPkr: 18450,
+  refNo: 'MF-VCH-261223-1',
+  description: 'Office power · via Cash · Ref: LESCO-11',
+);
 
 void main() {
   test('a payment in riyals: the amount as it came, the rupees and the rate '
@@ -242,6 +296,214 @@ void main() {
     expect((none.title, none.amount), ('Voided', 'Rs 180,500'));
     expect(none.voided, isTrue);
     expect(none.sentence, 'It counts in no balance, statement or report.');
+  });
+
+  group('corrected since (Release 3 voids the old entry and posts another)', () {
+    PostedView seen(
+      List<FinTxn> ledger, {
+      FinTxn? posted,
+      PostedKind kind = PostedKind.expense,
+    }) {
+      final row = posted ?? _expense;
+      return postedView(
+        PostedEntry(
+          kind: kind,
+          number: row.refNo,
+          by: 'accounts@example.test',
+          rows: [row],
+        ),
+        ledger: ledger,
+        accounts: const {..._accounts, kCashId: _cash, 'utilities': _power},
+        parties: _parties,
+      );
+    }
+
+    test('it shows the entry that counts, under its number, and says which '
+        'one is void', () {
+      final v = seen(_corrected(_expense, 18540, as: 'MF-VCH-261223-1-C1'));
+      expect((v.title, v.amount), ('Expense posted', 'Rs 18,540'));
+      expect(v.voided, isFalse);
+      expect(v.number, 'MF-VCH-261223-1-C1');
+      expect(_fact(v, 'Number'), 'MF-VCH-261223-1-C1');
+      expect(
+        v.replaces,
+        'It replaces MF-VCH-261223-1 for Rs 18,450, which is void.',
+      );
+      expect(v.sentence, 'for Utilities, paid from Cash in Hand');
+      // The copy says before its words what it corrects: they are read all
+      // the same.
+      expect(_fact(v, 'By'), 'Cash');
+      expect(_fact(v, 'Reference'), 'LESCO-11');
+      expect(_fact(v, 'Details'), 'Office power');
+      expect([for (final r in v.rows) r.id], ['corr_e1']);
+    });
+
+    test('twice: the last one counts, both of the others are named', () {
+      final [old, first] = _corrected(
+        _expense,
+        18540,
+        as: 'MF-VCH-261223-1-C1',
+      );
+      final v = seen([
+        old,
+        ..._corrected(first, 18600, as: 'MF-VCH-261223-1-C2'),
+      ]);
+      expect((v.amount, v.number), ('Rs 18,600', 'MF-VCH-261223-1-C2'));
+      expect(
+        v.replaces,
+        'It replaces MF-VCH-261223-1 for Rs 18,450 and MF-VCH-261223-1-C1 for '
+        'Rs 18,540, which are void.',
+      );
+      expect(_fact(v, 'Reference'), 'LESCO-11');
+      expect(_fact(v, 'Details'), 'Office power');
+    });
+
+    test('corrected and then voided: void, with the amount it had last', () {
+      final [old, copy] = _corrected(_expense, 18540, as: 'MF-VCH-261223-1-C1');
+      final v = seen([
+        old,
+        FinTxn.fromMap(copy.id, {...copy.toMap(), 'voided': true}),
+      ]);
+      expect((v.title, v.amount), ('Voided', 'Rs 18,540'));
+      expect(v.voided, isTrue);
+      expect(_fact(v, 'Number'), 'MF-VCH-261223-1-C1');
+    });
+
+    test('corrected by somebody who may not approve: it waits', () {
+      final v = seen(
+        _corrected(_expense, 18540, as: 'MF-VCH-261223-1-C1', approved: false),
+      );
+      expect((v.title, v.voided), ('Expense posted', false));
+      expect(v.waits, startsWith('It waits for approval.'));
+    });
+
+    test('a note keeps its reason, riyals their rate', () {
+      final note = FinTxn(
+        id: 'n1',
+        voucher: VoucherType.journal,
+        date: _day,
+        debitAccountId: 'sales_visa',
+        creditAccountId: kAccountsReceivableId,
+        amountPkr: 5000,
+        partyId: 'AG1',
+        dept: 'visas',
+        refNo: 'MF-CN-261223-1',
+        description:
+            'AUTO · Credit note MF-CN-261223-1 — Al Noor Travels: Agreed on '
+            'the phone · Ref: MF-INV-20261201-0003',
+      );
+      final v = seen(
+        _corrected(note, 5500, as: 'MF-CN-261223-1-C1'),
+        posted: note,
+        kind: PostedKind.creditNote,
+      );
+      expect((v.title, v.amount), ('Credit note posted', 'Rs 5,500'));
+      expect(_fact(v, 'Reason'), 'Agreed on the phone');
+      expect(_fact(v, 'Reference'), 'MF-INV-20261201-0003');
+
+      final riyals = FinTxn.fromMap('e2', {
+        ..._expense.toMap(),
+        'amountPkr': 37500,
+        'currency': 'SAR',
+        'fxRate': 75,
+        'amountFx': 500,
+      });
+      final w = seen(
+        _corrected(riyals, 400, as: 'MF-VCH-261223-1-C1'),
+        posted: riyals,
+      );
+      expect(w.amount, 'SAR 400');
+      expect(w.sentence, startsWith('= Rs 30,000 at 75, for Utilities'));
+      expect(
+        w.replaces,
+        'It replaces MF-VCH-261223-1 for SAR 500, which is void.',
+      );
+    });
+
+    test('one that never was says nothing of the kind', () {
+      final v = seen([_expense]);
+      expect(v.replaces, isEmpty);
+      expect((v.amount, v.number), ('Rs 18,450', 'MF-VCH-261223-1'));
+    });
+  });
+
+  test('a payment on one invoice goes by the number the lists have it under, '
+      'and the number of its paper stands beside it', () {
+    final v = postedView(
+      postedPayment(
+        [_receipt()],
+        number: 'MF-CRV-261223-10150037',
+        by: 'accounts@example.test',
+        approved: true,
+        accountId: kBankId,
+        from: (id: 'AG1', name: 'Al Noor Travels'),
+      ),
+      accounts: _accounts,
+      parties: _parties,
+    );
+    expect(_fact(v, 'Number'), 'MF-RCP-20261201-0003-F1');
+    expect(_fact(v, 'Receipt no.'), 'MF-CRV-261223-10150037');
+  });
+
+  test('a journal: a line whose narration was changed says its new words, the '
+      'others keep the narration of the entry', () {
+    FinTxn line(String id, String description, {required bool debit}) => FinTxn(
+      id: id,
+      voucher: VoucherType.journal,
+      date: _day,
+      debitAccountId: debit ? 'utilities' : 'clearing',
+      creditAccountId: debit ? 'clearing' : kAccountsReceivableId,
+      partyId: debit ? null : 'AG1',
+      amountPkr: 3500,
+      refNo: 'JV-261223-1',
+      description: description,
+    );
+    final rows = [
+      line('l1', 'Ticket cancelled — (compound JV-261223-1)', debit: true),
+      line(
+        'l2',
+        'Ticket cancelled — Al Noor Travels — (compound JV-261223-1)',
+        debit: false,
+      ),
+    ];
+    PostedView seen(List<String> words) => postedView(
+      PostedEntry(
+        kind: PostedKind.journal,
+        number: 'JV-261223-1',
+        by: 'accounts@example.test',
+        rows: rows,
+        clearingId: 'clearing',
+        narration: 'Ticket cancelled',
+      ),
+      ledger: [
+        for (final (i, r) in rows.indexed)
+          FinTxn.fromMap(r.id, {...r.toMap(), 'description': words[i]}),
+      ],
+      accounts: const {..._accounts, 'utilities': _power},
+      parties: _parties,
+    );
+
+    final untouched = seen([for (final r in rows) r.description]);
+    expect(untouched.lines, [
+      'Dr Utilities — PKR 3,500',
+      'Cr Al Noor Travels — PKR 3,500',
+    ]);
+    expect(_fact(untouched, 'Narration'), 'Ticket cancelled');
+
+    final second = seen([
+      rows.first.description,
+      'Ticket cancelled, half paid back — (compound JV-261223-1)',
+    ]);
+    expect(second.lines, [
+      'Dr Utilities — PKR 3,500',
+      'Cr Al Noor Travels — PKR 3,500\nTicket cancelled, half paid back',
+    ]);
+    expect(_fact(second, 'Narration'), 'Ticket cancelled');
+
+    // Every line has words of its own by now: the old ones are nobody's.
+    final both = seen(['Fare lost', 'Fare lost, his part']);
+    expect(both.lines.first, 'Dr Utilities — PKR 3,500\nFare lost');
+    expect(_fact(both, 'Narration'), isEmpty);
   });
 
   test('an invoice the ledger refused is not called posted', () {

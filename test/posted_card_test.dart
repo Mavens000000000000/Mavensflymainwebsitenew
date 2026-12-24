@@ -28,7 +28,8 @@ const laptop = Size(1366, 900);
 const phone = Size(390, 844);
 
 final card = key('posted-card');
-String said(WidgetTester t) => wordsIn(t, card);
+String said(WidgetTester t) =>
+    wordsIn(t, card).replaceAll('\u00A0', ' '); // `Rs 18,450` in one piece
 String get today => DateFormat('d MMM yyyy').format(DateTime.now());
 
 /// The last entry written, by the ledger.
@@ -280,13 +281,17 @@ void main() {
     await settle(t);
     expect(card, findsOneWidget);
 
-    // Edit: the correction there is today, and the card follows the books.
+    // Edit: a new amount voids the entry and posts a corrected one (Release
+    // 3). The card goes along to the one that counts, under its number, and
+    // says which one it replaces.
     await press(t, key('posted-edit'));
     await t.enterText(key('voucher-edit-amount'), '18540');
     await press(t, key('voucher-edit-save'));
-    expect(last(VoucherType.expense).amountPkr, 18540);
-    expect(said(t), contains('Rs 18,540'));
-    expect(said(t), isNot(contains('18,450')));
+    final corrected = last(VoucherType.expense);
+    expect((corrected.refNo, corrected.amountPkr), ('$ref-C1', 18540));
+    expect(said(t), startsWith('Expense posted | Rs 18,540 | '));
+    expect(said(t), contains('| Number | $ref-C1 |'));
+    expect(said(t), contains('It replaces $ref for Rs 18,450, which is void.'));
 
     // Voided from its window: the card does not go on saying "posted".
     await press(t, key('posted-view'));
@@ -309,11 +314,17 @@ void main() {
     expect(said(t), contains('On account'));
     expect(said(t), contains('Rs 5,000'));
     await press(t, key('posted-part-1'));
-    // The entry of that invoice alone, under its own number.
+    // The entry of that invoice, under its own number and with its own
+    // amount. Void in this window takes off all of the payment (Release 3:
+    // one entry means all its lines), so the window lists the other lines too
+    // and says what they come to, apart from the total of this one.
     final window = wordsIn(t, key('voucher-detail-dialog'));
     expect(window, contains('MF-RCP-20261203-0007'));
-    expect(window, contains('110,880'));
-    expect(window, isNot(contains('205,000')));
+    expect(window, contains('| Total of this line | 110,880 | 110,880 |'));
+    expect(
+      window,
+      contains('| Total of all lines — entry balances · Rs 205,000 |'),
+    );
     await t.tap(find.text('Close').last);
     await settle(t);
     // View is the payment itself: all of its money, and where it went.
@@ -354,8 +365,11 @@ void main() {
     );
     await press(t, key('posted-part-1'));
     final window = wordsIn(t, key('voucher-detail-dialog'));
-    expect(window, contains('40,000'));
-    expect(window, isNot(contains('180,500')));
+    expect(window, contains('| Total of this line | 40,000 | 40,000 |'));
+    expect(
+      window,
+      contains('| Total of all lines — entry balances · Rs 220,500 |'),
+    );
     await t.tap(find.text('Close').last);
     await settle(t);
     await press(t, key('posted-view'));
@@ -364,21 +378,22 @@ void main() {
     expect(whole, contains(kRoomsBill));
   });
 
-  desk_('a journal is not changed line by line: the reason, no dead button', (
+  // Release 3 corrects and prints an entry of several lines: a journal has the
+  // buttons every other entry has (posted_card_corrected_test.dart presses
+  // them).
+  desk_('a journal has Edit and Print, and no sentence that it has none', (
     t,
   ) async {
     await openDesk(t, const PostingCenterScreen());
     await postExpense(t);
     await press(t, key('posted-close'));
     await postJournal(t);
-    expect(find.text('Edit'), findsNothing);
-    expect(key('posted-why-not-edit'), findsOneWidget);
-    expect(
-      wordsIn(t, key('journal-posted-card')),
-      contains('void it whole and post it again'),
-    );
+    expect(key('posted-edit'), findsOneWidget);
+    expect(key('posted-print'), findsOneWidget);
+    expect(key('posted-why-not-edit'), findsNothing);
     await press(t, key('journal-chain-edit'));
     expect(key('voucher-detail-dialog'), findsOneWidget);
+    expect(key('voucher-detail-edit'), findsOneWidget);
   });
 
   desk_('a clerk is told that it waits, and gets no button that is not hers', (
