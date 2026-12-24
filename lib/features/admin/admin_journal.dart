@@ -220,6 +220,9 @@ class _JLine {
   bool debit = true;
   final amount = TextEditingController();
 
+  /// Where typing goes on once the line has its account.
+  final amountFocus = FocusNode();
+
   /// Also show this PKR line in this currency at [roe] (owner,
   /// 22 Dec). 'PKR' = rupees only. The rate follows the rule of the
   /// voucher's own rate: the daily rate of the voucher's date, refilled
@@ -264,6 +267,7 @@ class _JLine {
           ));
   void dispose() {
     amount.dispose();
+    amountFocus.dispose();
     roe.dispose();
     roeReason.dispose();
   }
@@ -1267,6 +1271,7 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
               l.label = null;
               l.detail = null;
             }),
+            next: l.amountFocus,
           ),
         ),
         IconButton(
@@ -1342,6 +1347,7 @@ class _JournalEntryScreenState extends ConsumerState<JournalEntryScreen> {
             ? ''
             : 'In rupees: PKR ${MoneyFormat().format(_toPkr(l.value))}',
         controller: l.amount,
+        focusNode: l.amountFocus,
         hintText: 'e.g. 45,000',
         onChanged: (_) => setState(() {}),
       );

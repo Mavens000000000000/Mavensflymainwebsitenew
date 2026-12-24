@@ -581,6 +581,7 @@ class MoneyField extends StatefulWidget {
     this.hintText,
     this.currency = 'PKR',
     this.below = '',
+    this.focusNode,
   });
 
   /// The currency the amount is typed in, for the preview.
@@ -605,6 +606,9 @@ class MoneyField extends StatefulWidget {
   final bool allowNegative;
   final bool enabled;
   final String? hintText;
+
+  /// Given by a form that sends the typing here itself.
+  final FocusNode? focusNode;
 
   @override
   State<MoneyField> createState() => _MoneyFieldState();
@@ -685,6 +689,7 @@ class _MoneyFieldState extends State<MoneyField> {
         const SizedBox(height: 6),
         TextField(
           controller: _controller,
+          focusNode: widget.focusNode,
           enabled: widget.enabled,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
           style: AppType.bodyDense(color: cc.textPrimary).copyWith(
