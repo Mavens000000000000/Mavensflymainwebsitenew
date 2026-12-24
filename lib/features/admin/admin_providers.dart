@@ -685,6 +685,7 @@ class InvoiceSaveResult {
     required this.id,
     required this.ledgerPosted,
     this.reason = '',
+    this.boards = '',
   });
 
   final String id;
@@ -695,6 +696,13 @@ class InvoiceSaveResult {
   /// something about its advance or its tax the operator must be told
   /// ([AdvanceNotChanged]).
   final String reason;
+
+  /// Said when Hotel check-ins and Transport dispatch could not follow the
+  /// save ([syncPostingInvoice]); '' when they did.
+  final String boards;
+
+  InvoiceSaveResult withBoards(String said) => InvoiceSaveResult(
+      id: id, ledgerPosted: ledgerPosted, reason: reason, boards: said);
 }
 
 /// The sale posted, and its advance or its tax entry is not what the
@@ -2314,8 +2322,9 @@ class AdminRepo {
     // 21 Dec): a traveller taken off here goes back to Unposted
     // there, account cleared, amount retained. Best effort — the
     // save above is never undone by this.
-    if (doc.kind == 'invoice') await syncPostingInvoice(doc.number);
-    return result;
+    return doc.kind == 'invoice'
+        ? result.withBoards(await syncPostingInvoice(doc.number))
+        : result;
   }
 
   // ── An invoice that goes to another account ─────────────────────────
@@ -2646,8 +2655,7 @@ class AdminRepo {
     // Filed under the sub-heads in the commit already; the server looks
     // for anything still on the general account, as after every new post.
     unawaited(syncPartyAccounts());
-    await syncPostingInvoice(doc.number);
-    return result;
+    return result.withBoards(await syncPostingInvoice(doc.number));
   }
 
   Future<void> _writeWithMoney(

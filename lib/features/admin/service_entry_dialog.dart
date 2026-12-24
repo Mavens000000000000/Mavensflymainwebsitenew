@@ -612,7 +612,10 @@ class _EntryState extends ConsumerState<ServiceEntryDialog> {
       final doc = invoice(number);
       final saved = await repo.saveInvoice(doc);
       final bills = <FinTxn>[];
-      final warns = [if (saved.reason.isNotEmpty) saved.reason];
+      final warns = [
+        if (saved.reason.isNotEmpty) saved.reason,
+        if (saved.boards.isNotEmpty) saved.boards,
+      ];
       // Each service's cost goes to its own vendor's account.
       var n = 0;
       for (var i = 0; i < lines.length; i++) {

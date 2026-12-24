@@ -4833,6 +4833,7 @@ Future<void> showInvoiceEditor(
                         'the voucher: $why', failed: true);
                   }
                 }
+                if (saved.boards.isNotEmpty) tell(saved.boards, failed: true);
                 final beside = await onSaved?.call(doc) ?? '';
                 if (beside.isNotEmpty) tell(beside, failed: true);
                 if (!context.mounted) return;

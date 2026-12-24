@@ -11,6 +11,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/intl.dart';
 import 'package:mavensfly/core/utils/app_messenger.dart' show showRootSnack;
+import 'package:mavensfly/data/admin_api.dart' show kBoardsBehind;
 import 'package:mavensfly/data/finance_providers.dart';
 import 'package:mavensfly/data/models/cms_models.dart';
 import 'package:mavensfly/data/models/finance_models.dart';
@@ -186,10 +187,30 @@ void main() {
     ]) {
       expect(text, contains(w));
     }
+    expect(text, isNot(contains(kBoardsBehind)), reason: 'they followed');
     await press(t, key('posted-close'));
     expect(find.byType(Dialog), findsNothing);
     expect(key('waiting-post-$kWaiting'), findsNothing);
   });
+
+  // One save, and Hotel check-ins and Transport dispatch follow it. When they
+  // cannot, the invoice is saved all the same and its card says so.
+  desk_(
+    'an invoice saved while the boards could not follow it says so',
+    (t) async {
+      await openDesk(t, const PostingCenterScreen());
+      await postWaitingBooking(t);
+      expect(said(t), startsWith('Invoice posted | Rs 95,000 | '));
+      expect(said(t), contains(kBoardsBehind));
+      expect(
+        deskPapers().map((d) => d.number),
+        contains('MF-INV-20261224-0001'),
+      );
+    },
+    answers: {
+      '/admin/posting/sync-invoice': {'ok': true, 'boardsBehind': true},
+    },
+  );
 
   desk_('a journal keeps its own card, in the same shape', (t) async {
     await openDesk(t, const PostingCenterScreen());

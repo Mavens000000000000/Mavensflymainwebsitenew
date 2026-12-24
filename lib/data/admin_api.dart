@@ -307,14 +307,24 @@ Future<String?> postInvoiceSaleOnServer(String id) async {
 /// (`POST /admin/posting/sync-invoice`, owner 21 Dec): a traveller
 /// taken off the invoice goes back to Unposted there — account
 /// cleared, selling amount retained — and a changed line amount
-/// syncs the row. Best effort: the invoice save itself never fails
-/// because of this, and the reconcile preview can catch anything
-/// missed.
-Future<void> syncPostingInvoice(String number, {bool deleted = false}) async {
+/// syncs the row. The same call puts its hotel stays and transfers on
+/// Hotel check-ins and Transport dispatch (server/hotel-checkins.js).
+/// Best effort: the invoice save itself never fails because of this,
+/// and the reconcile preview can catch anything missed.
+///
+/// Answers what whoever saved is to be told: '' when all of it went
+/// through, else [kBoardsBehind].
+Future<String> syncPostingInvoice(String number,
+    {bool deleted = false}) async {
+  final String? idToken;
   try {
-    final idToken = await FirebaseAuth.instance.currentUser?.getIdToken();
-    if (idToken == null || number.isEmpty) return;
-    await http
+    idToken = await FirebaseAuth.instance.currentUser?.getIdToken();
+  } catch (_) {
+    return '';
+  }
+  if (idToken == null || number.isEmpty) return '';
+  try {
+    final r = await http
         .post(Uri.parse('$kApiBase/admin/posting/sync-invoice'),
             headers: {
               'Content-Type': 'application/json',
@@ -322,8 +332,22 @@ Future<void> syncPostingInvoice(String number, {bool deleted = false}) async {
             },
             body: json.encode({'number': number, 'deleted': deleted}))
         .timeout(const Duration(seconds: 20));
-  } catch (_) {}
+    final answer = json.decode(r.body);
+    if (r.statusCode == 200 &&
+        answer is Map &&
+        answer['boardsBehind'] != true) {
+      return '';
+    }
+  } catch (_) {
+    // No answer: it is not known whether they followed.
+  }
+  return kBoardsBehind;
 }
+
+/// Said of an invoice that is saved while its booking could not follow it.
+const kBoardsBehind = 'If this invoice has a hotel or a transfer, Hotel '
+    'check-ins and Transport dispatch may not show it as saved yet. Save it '
+    'once more, or the daily check brings them in step.';
 
 /// Ask the server for this quotation's customer share link
 /// (`POST /admin/quotation-share/:number`, gate
