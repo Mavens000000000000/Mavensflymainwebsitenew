@@ -339,12 +339,68 @@ void main() {
     addTearDown(() => unawaited(names.close()));
     await _show(t, const AdminLeadsSection(), staff: () => names.stream);
     await _assignStaff(t);
-    expect(find.text('Loading the names…'), findsOneWidget);
+    expect(find.textContaining('Loading the names…'), findsOneWidget);
     names.add(_staff);
     await _wait(t);
-    expect(find.text('Loading the names…'), findsNothing);
+    expect(find.textContaining('Loading the names…'), findsNothing);
     expect(find.text('Sana Malik · Sales Department'), findsOneWidget);
   });
+
+  for (final (what, answer) in [
+    // The CEO's page holds no staff record; without a line the database
+    // library answers from its empty store.
+    ('nobody', const <StaffMember>[]),
+    // A Manager's page holds the Manager's own record, and only that one.
+    ('only the one who looks', const [_ceo]),
+  ]) {
+    testWidgets('a list that answers with $what: the window says that the '
+        'names are missing, and they come by themselves', (t) async {
+      final names = StreamController<List<StaffMember>>();
+      addTearDown(() => unawaited(names.close()));
+      await _show(t, const AdminLeadsSection(), staff: () => names.stream);
+      await _assignStaff(t);
+      names.add(answer);
+      await _wait(t);
+      expect(find.textContaining('check the connection'), findsOneWidget);
+      expect(find.text('— Unassign —'), findsOneWidget);
+      names.add(_staff);
+      await _wait(t);
+      expect(find.textContaining('check the connection'), findsNothing);
+      expect(find.text('Sana Malik · Sales Department'), findsOneWidget);
+    });
+  }
+
+  for (final (what, size) in [
+    ('laptop', const Size(1366, 900)),
+    ('phone', const Size(390, 844)),
+  ]) {
+    testWidgets('names that arrive do not push "Unassign" from under the '
+        'finger, $what', (t) async {
+      final names = StreamController<List<StaffMember>>();
+      addTearDown(() => unawaited(names.close()));
+      await _show(
+        t,
+        const AdminLeadsSection(),
+        staff: () => names.stream,
+        size: size,
+      );
+      await _assignStaff(t);
+      final finger = t.getCenter(find.text('— Unassign —'));
+      names.add([
+        for (var i = 10; i < 25; i++)
+          StaffMember(
+            email: 'p$i@example.test',
+            name: 'Person $i',
+            department: Department.sales,
+          ),
+      ]);
+      await _wait(t);
+      expect(t.getCenter(find.text('— Unassign —')), finger);
+      await t.tapAt(finger);
+      await _wait(t);
+      expect(_repo.given, ['1 to , null']);
+    });
+  }
 
   testWidgets('names that cannot be read: the window says why', (t) async {
     await _show(

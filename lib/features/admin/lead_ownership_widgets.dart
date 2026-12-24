@@ -230,23 +230,28 @@ String? cannotHandle(StaffMember s, Iterable<Lead> leads) {
 class LeadPeople extends ConsumerWidget {
   const LeadPeople({super.key, required this.builder});
 
-  /// Builds the choice from the names. [note] says why there are none yet.
+  /// Builds the choice from the names. [note] says why they are not there.
   final Widget Function(
       BuildContext context, List<StaffMember> people, Widget? note) builder;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final staff = ref.watch(staffListProvider);
+    final me = ref.watch(staffSelfProvider).value?.email;
     final people = [
       for (final s in staff.value ?? const <StaffMember>[])
         if (s.enabled) s,
     ]..sort((a, b) =>
         staffShown(a).toLowerCase().compareTo(staffShown(b).toLowerCase()));
-    final note = staff.hasValue
-        ? null
-        : staff.hasError
-            ? 'The names could not be read. ${failureText(staff.error!)}'
-            : 'Loading the names…';
+    // Until the server answers, the database library gives what the page
+    // already holds: nobody, or only the one who looks. Without a connection
+    // it stays at that, and the window offered nothing but "Unassign".
+    final note = staff.hasError && !staff.hasValue
+        ? 'The names could not be read. ${failureText(staff.error!)}'
+        : people.every((s) => s.email == me)
+            ? 'Loading the names… They appear here by themselves; if they do '
+                'not, check the connection.'
+            : null;
     return builder(
         context,
         people,

@@ -2303,23 +2303,37 @@ Future<({String email, String name})?> _pickStaff(
     context: context,
     builder: (context) => LeadPeople(
       builder: (context, people, note) => SimpleDialog(
+        // It stands at the top and keeps its width, so that it grows only
+        // downwards: in the middle of the page, names that arrived pushed
+        // "Unassign" from under the finger and a colleague's name there.
+        alignment: Alignment.topCenter,
         title: const Text('Assign selection to staff member'),
         children: [
-          SimpleDialogOption(
-            onPressed: () => Navigator.pop(context, (email: '', name: '')),
-            child: Row(children: [
-              Icon(Icons.person_off_outlined, size: 18, color: cc.textTertiary),
-              const SizedBox(width: AppSpace.sm),
-              Text('— Unassign —', style: AppType.body(color: cc.textPrimary)),
-            ]),
+          SizedBox(
+            width: dialogWidth(context, 440),
+            child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SimpleDialogOption(
+                    onPressed: () =>
+                        Navigator.pop(context, (email: '', name: '')),
+                    child: Row(children: [
+                      Icon(Icons.person_off_outlined,
+                          size: 18, color: cc.textTertiary),
+                      const SizedBox(width: AppSpace.sm),
+                      Text('— Unassign —',
+                          style: AppType.body(color: cc.textPrimary)),
+                    ]),
+                  ),
+                  if (note != null)
+                    Padding(
+                        padding: const EdgeInsets.fromLTRB(
+                            AppSpace.lg, AppSpace.sm, AppSpace.lg, AppSpace.sm),
+                        child: note),
+                  for (final s in people)
+                    _staffOption(context, s, cannotHandle(s, leads)),
+                ]),
           ),
-          if (note != null)
-            Padding(
-                padding: const EdgeInsets.fromLTRB(
-                    AppSpace.lg, AppSpace.sm, AppSpace.lg, AppSpace.sm),
-                child: note),
-          for (final s in people)
-            _staffOption(context, s, cannotHandle(s, leads)),
         ],
       ),
     ),
