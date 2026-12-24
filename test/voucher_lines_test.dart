@@ -326,16 +326,17 @@ List<({String key, int page, double y, List<PaperWord> row})> _rows(
   return rows;
 }
 
-/// A voucher that holds one list only: every line once, in order and whole,
-/// under the heads of its columns on every page. What is wrong, in words.
+/// A voucher that holds one list only, of [n] lines: every line once, in
+/// order and whole, under the heads of its columns on every page. What is
+/// wrong, in words.
 List<String> _wrongInTheList(
   Paper p,
   VoucherDocument doc,
   _Look look,
   String letter,
+  int n,
 ) {
   final section = doc.sections.single;
-  final n = section.lines.length;
   final rows = _rows(p, letter);
   final printed = [for (final r in rows) r.key];
   final typed = [for (var i = 0; i < n; i++) _key(letter, i)];
@@ -362,8 +363,9 @@ List<String> _wrongInTheList(
     sum += int.tryParse((look.urdu ? row.first : row.last).text) ?? -1000;
     typedSum += int.parse(line.columns.last);
   }
-  if (sum != typedSum)
+  if (sum != typedSum) {
     wrong.add('its last column comes to $sum, not $typedSum');
+  }
   final heads = _latinWords(section.columns);
   for (final page in {for (final r in rows) r.page}) {
     final first = rows.firstWhere((r) => r.page == page).y;
@@ -376,8 +378,9 @@ List<String> _wrongInTheList(
     }
   }
   for (var page = 0; page < _pages(p); page++) {
-    if (!rows.any((r) => r.page == page))
+    if (!rows.any((r) => r.page == page)) {
       wrong.add('page ${page + 1} is empty');
+    }
   }
   return wrong;
 }
@@ -566,7 +569,7 @@ void main() {
           final p = await readPaper(buildVoucherDocument(doc));
           wrong.addAll([
             for (final w in [
-              ..._wrongInTheList(p, doc, look, kind.letter),
+              ..._wrongInTheList(p, doc, look, kind.letter, n),
               ..._wrongOnThePages(p, doc, look),
             ])
               '$n ${kind.name}: $w',
@@ -584,7 +587,7 @@ void main() {
         final p = await readPaper(buildVoucherDocument(doc));
         long.addAll([
           if (_pages(p) != 1) '$n ${kind.name}: ${_pages(p)} pages',
-          for (final w in _wrongInTheList(p, doc, look, kind.letter))
+          for (final w in _wrongInTheList(p, doc, look, kind.letter, n))
             '$n ${kind.name}: $w',
         ]);
       }
@@ -705,6 +708,8 @@ void main() {
         for (final (i, day) in [
           DateTime(2027, 2, 11),
           DateTime(2027, 2, 12, 14, 5),
+          // A server's clock, not the hour of a ride.
+          DateTime.utc(2027, 2, 13, 9),
           null,
         ].indexed)
           TransportLine(
@@ -720,7 +725,7 @@ void main() {
         buildVoucherDocument(_voucher(look, transport: rides)),
       );
       final rows = _rows(p, 'R');
-      expect(rows, hasLength(3));
+      expect(rows, hasLength(rides.length));
       // The words of a line as they stand on the paper, from the left.
       String said(int i, Pattern word) {
         final row = rows[i].row;
@@ -736,8 +741,10 @@ void main() {
       expect(said(0, 'Feb'), contains('11 Feb 2027'));
       expect(said(0, 'Feb'), isNot(contains(':')));
       expect(said(1, 'Feb'), contains('12 Feb 2027, 14:05'));
-      expect(said(2, RegExp('Feb|2027|:')), isEmpty);
-      for (var i = 0; i < 3; i++) {
+      expect(said(2, 'Feb'), contains('13 Feb 2027'));
+      expect(said(2, 'Feb'), isNot(contains(':')));
+      expect(said(3, RegExp('Feb|2027|:')), isEmpty);
+      for (var i = 0; i < rides.length; i++) {
         expect(said(i, 'JED'), contains('JED - Makkah'));
         expect(said(i, 'GMC'), isNotEmpty);
       }
