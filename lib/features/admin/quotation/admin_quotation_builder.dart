@@ -5815,14 +5815,6 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                   onCopyShareLink: () => quotationShareLink(
                     _saved?.quotationNo ?? _header.quotationNo,
                   ),
-                  // The words of the e-mail: what the SAVED paper says.
-                  summaryWords: () async {
-                    final saved = await widget.adapter.getQuotation(
-                      _saved?.quotationNo ?? _header.quotationNo,
-                    );
-                    final d = saved?.draft;
-                    return d == null ? '' : summaryOfDraft(d).words;
-                  },
                 ),
                 const SizedBox(height: AppSpace.sm),
                 Text(
