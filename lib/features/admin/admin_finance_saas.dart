@@ -16,6 +16,8 @@ import '../../data/cms_providers.dart';
 import '../../data/finance_providers.dart';
 import '../../data/models/cms_models.dart';
 import '../../data/models/finance_models.dart';
+import '../../data/payment_rows.dart'
+    show paymentNumbersOnPaper, waitingForApproval;
 import '../../data/tax_split.dart';
 import 'admin_finance.dart' show showVoucherDialog;
 import 'admin_providers.dart';
@@ -309,6 +311,9 @@ class _SingleEntries extends ConsumerWidget {
       for (final t in txns)
         if (!t.approved && !t.voided) t,
     ];
+    final toApprove = waitingForApproval(pending,
+        onPaper: paymentNumbersOnPaper(
+            ref.watch(invoicesProvider).value ?? const <InvoiceDoc>[]));
     final cash = [
       for (final a
           in ref.watch(finAccountsProvider).value ?? const <FinAccount>[])
@@ -385,7 +390,7 @@ class _SingleEntries extends ConsumerWidget {
                 id: 'kpi-cash'),
             KpiTile(
                 'Awaiting approval',
-                '${pending.length}',
+                '$toApprove',
                 pending.isEmpty
                     ? 'Every voucher is approved'
                     : moneyPkr(pending.fold<num>(0, (s, t) => s + t.amountPkr)),

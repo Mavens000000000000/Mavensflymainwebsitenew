@@ -211,6 +211,22 @@ LedgerRow? wholeOf(LedgerRow row, Map<String, LedgerRow> whole) {
   return all != null && all.txns.length > row.txns.length ? all : null;
 }
 
+/// How many things of [ledger] wait for approval. A voucher waits once,
+/// however many rows it has, and so does a payment, however many invoices it
+/// went on: the Vouchers list has one line of it.
+int waitingForApproval(
+  Iterable<FinTxn> ledger, {
+  Map<String, String> onPaper = const {},
+}) => {
+  for (final t in ledger)
+    if (!t.voided && !t.approved)
+      [
+        paymentNumberOf(t, onPaper: onPaper),
+        t.refNo,
+        t.id,
+      ].firstWhere((n) => n.isNotEmpty),
+}.length;
+
 /// How much of each payment of [ledger] still waits for approval. The bank has
 /// the whole deposit already: see [waitingWith].
 Map<String, num> paymentsWaiting(
