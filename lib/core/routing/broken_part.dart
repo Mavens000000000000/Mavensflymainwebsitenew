@@ -14,7 +14,6 @@ import 'package:flutter/services.dart';
 import '../design/console_palette.dart';
 import '../design/tokens.dart';
 import '../design/typography.dart';
-import '../utils/app_messenger.dart';
 
 /// Marks the console's own screen, so that [BrokenPart] can tell a fault in
 /// it from a fault in a window or a page that lies over it.
@@ -82,104 +81,128 @@ class BrokenPart extends StatelessWidget {
       return ErrorWidget.withDetails(message: _line);
     }
     final route = ModalRoute.of(context);
-    if (route is RawDialogRoute &&
-        context.findAncestorWidgetOfExactType<Dialog>() == null) {
-      _shown[details] = true;
-      return _window(context);
+    if (route is RawDialogRoute) {
+      final framed = context.findAncestorWidgetOfExactType<Dialog>() != null;
+      if (!framed || _isAllOfTheWindow(context)) {
+        _shown[details] = true;
+        final window = _Words(
+          details,
+          title: 'This window cannot be shown',
+          what: 'window',
+          next: FilledButton(
+            key: const ValueKey('broken-window-close'),
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Close'),
+          ),
+        );
+        return framed ? window : Dialog(child: window);
+      }
     }
     if (route is PopupRoute || Scaffold.maybeOf(context) != null) {
       _shown[details] = true;
-      return _inPlace();
+      return _InPlace(details, route is PopupRoute ? 'window' : 'page');
     }
     if (context.findAncestorWidgetOfExactType<ConsoleScreen>() == null &&
         (route?.canPop ?? false)) {
       _shown[details] = true;
-      return _page(context);
+      return Scaffold(
+        backgroundColor: cc.paper,
+        body: Center(
+          child: _Words(
+            details,
+            title: 'This page cannot be shown',
+            what: 'page',
+            next: FilledButton(
+              key: const ValueKey('broken-page-back'),
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('Go back'),
+            ),
+          ),
+        ),
+      );
     }
     return const SizedBox.expand();
   }
 
   static const _line = 'This part could not be shown.';
 
-  String get _cause => kindOf(details.exception);
+  /// Whether nothing else stands in the window's frame: no title, no button,
+  /// no other field. Then there is nothing in it to press, and no typed work
+  /// that a Close could throw away. Where that is not certain, the part is
+  /// taken for one of several.
+  static bool _isAllOfTheWindow(BuildContext context) {
+    var alone = true;
+    context.visitAncestorElements((above) {
+      final w = above.widget;
+      if (w is Dialog) return false;
+      alone = switch (w) {
+        MultiChildRenderObjectWidget() => w.children.length == 1,
+        SingleChildRenderObjectWidget() || LayoutBuilder() => true,
+        RenderObjectWidget() => false,
+        _ => true,
+      };
+      return alone;
+    });
+    return alone;
+  }
+}
 
-  Widget _words(String what) => Column(
-    mainAxisSize: MainAxisSize.min,
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Text(
-        'Something in this record has a form the console did not '
-        'expect. If you had just pressed Save or Post, look in the list '
-        'whether it went through before you press it again. The rest of '
-        'the console works on; send a picture of this $what so that it can '
-        'be repaired.',
-        style: AppType.body(color: cc.textSecondary),
-      ),
-      const SizedBox(height: AppSpace.smd),
-      Text(
-        _cause,
-        maxLines: 4,
-        overflow: TextOverflow.ellipsis,
-        style: AppType.bodySmall(color: cc.textTertiary),
-      ),
-    ],
-  );
+/// All there is to say, on a card as large as it needs to be; where there is
+/// less room it scrolls.
+class _Words extends StatelessWidget {
+  const _Words(
+    this.details, {
+    required this.title,
+    required this.what,
+    required this.next,
+  });
 
-  Widget _copy() => TextButton(
-    onPressed: () async {
-      await Clipboard.setData(
-        ClipboardData(text: '$_cause\n\n${placesOf(details.stack)}'),
-      );
-      showRootSnack('Details copied.');
-    },
-    child: const Text('Copy details'),
-  );
+  final FlutterErrorDetails details;
+  final String title;
 
-  Widget _window(BuildContext context) => AlertDialog(
-    title: const Text('This window cannot be shown'),
-    content: ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 440),
-      child: SingleChildScrollView(child: _words('window')),
-    ),
-    actions: [
-      _copy(),
-      FilledButton(
-        key: const ValueKey('broken-window-close'),
-        onPressed: () => Navigator.of(context).pop(),
-        child: const Text('Close'),
-      ),
-    ],
-  );
+  /// What a picture is asked of.
+  final String what;
 
-  Widget _page(BuildContext context) => Scaffold(
-    backgroundColor: cc.paper,
-    body: Center(
+  /// The way on: Close, Go back or Try again.
+  final Widget next;
+
+  @override
+  Widget build(BuildContext context) => Center(
+    widthFactor: 1,
+    heightFactor: 1,
+    child: Material(
+      // Some windows are clear and leave the look to what they hold.
+      color: cc.surface,
+      borderRadius: BorderRadius.circular(AppRadius.md),
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(AppSpace.lg),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 440),
           child: Column(
             mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(
-                'This page cannot be shown',
-                style: AppType.h3(color: cc.textPrimary),
-              ),
-              const SizedBox(height: AppSpace.sm),
-              _words('page'),
+              Text(title, style: AppType.h3(color: cc.textPrimary)),
               const SizedBox(height: AppSpace.md),
+              Text(
+                'Something in this record has a form the console did not '
+                'expect. If you had just pressed Save or Post, look in the '
+                'list whether it went through before you press it again. The '
+                'rest of the console works on; send a picture of this $what '
+                'so that it can be repaired.',
+                style: AppType.body(color: cc.textSecondary),
+              ),
+              const SizedBox(height: AppSpace.smd),
+              Text(
+                BrokenPart.kindOf(details.exception),
+                style: AppType.bodySmall(color: cc.textTertiary),
+              ),
+              const SizedBox(height: AppSpace.lg),
               Wrap(
+                alignment: WrapAlignment.end,
                 spacing: AppSpace.sm,
                 runSpacing: AppSpace.sm,
-                children: [
-                  FilledButton(
-                    key: const ValueKey('broken-page-back'),
-                    onPressed: () => Navigator.of(context).pop(),
-                    child: const Text('Go back'),
-                  ),
-                  _copy(),
-                ],
+                children: [_CopyDetails(details), next],
               ),
             ],
           ),
@@ -187,24 +210,121 @@ class BrokenPart extends StatelessWidget {
       ),
     ),
   );
+}
 
-  /// A cell, a card or a whole section: words that fit any room there is.
-  Widget _inPlace() => Container(
-    padding: const EdgeInsets.all(AppSpace.sm),
-    color: cc.mist,
-    child: Text.rich(
-      TextSpan(
-        text: _line,
-        children: [
-          TextSpan(
-            text: '\n$_cause',
-            style: TextStyle(color: cc.textTertiary, fontSize: 11),
-          ),
-        ],
+/// The kind of the fault and where in the code it happened, for a message to
+/// whoever repairs it. The button says itself what became of the press: a
+/// message at the foot of the page stands behind the window.
+class _CopyDetails extends StatefulWidget {
+  const _CopyDetails(this.details);
+  final FlutterErrorDetails details;
+
+  @override
+  State<_CopyDetails> createState() => _CopyDetailsState();
+}
+
+class _CopyDetailsState extends State<_CopyDetails> {
+  String _says = 'Copy details';
+
+  @override
+  void didUpdateWidget(_CopyDetails old) {
+    super.didUpdateWidget(old);
+    // Tried again, and it is another fault now.
+    if (!identical(old.details, widget.details)) _says = 'Copy details';
+  }
+
+  Future<void> _copy() async {
+    final fault = widget.details;
+    String says;
+    try {
+      await Clipboard.setData(
+        ClipboardData(
+          text:
+              '${BrokenPart.kindOf(fault.exception)}\n\n'
+              '${BrokenPart.placesOf(fault.stack)}',
+        ),
+      );
+      says = 'Copied';
+    } catch (_) {
+      says = 'Could not copy';
+    }
+    if (mounted) setState(() => _says = says);
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      TextButton(onPressed: _copy, child: Text(_says));
+}
+
+/// A cell, a card or a whole section of a screen or window. Two lines fit any
+/// room there is; where there is more, the part says all of it and can be
+/// tried again.
+class _InPlace extends StatefulWidget {
+  const _InPlace(this.details, this.what);
+  final FlutterErrorDetails details;
+
+  /// What it is a part of.
+  final String what;
+
+  @override
+  State<_InPlace> createState() => _InPlaceState();
+}
+
+class _InPlaceState extends State<_InPlace> {
+  /// Known once the part has been laid out. (A LayoutBuilder would know at
+  /// once, but has no width of its own, and a table or a window asks for it.)
+  bool _room = false;
+
+  void _measure(Duration _) {
+    if (!mounted) return;
+    final box = context.findRenderObject();
+    if (box is! RenderBox || !box.hasSize) return;
+    final most = box.constraints;
+    final room =
+        most.hasBoundedHeight && most.maxHeight >= 160 && most.maxWidth >= 280;
+    if (room != _room) setState(() => _room = room);
+  }
+
+  /// Builds anew what stands above the part, up to its window or screen: one
+  /// of them is what failed.
+  void _again() {
+    final top = ModalRoute.of(context)?.subtreeContext;
+    context.visitAncestorElements((above) {
+      above.markNeedsBuild();
+      return !identical(above, top) && above.widget is! ConsoleScreen;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // A phone that is turned has other room.
+    MediaQuery.maybeSizeOf(context);
+    WidgetsBinding.instance.addPostFrameCallback(_measure);
+    if (_room) {
+      return _Words(
+        widget.details,
+        title: BrokenPart._line,
+        what: widget.what,
+        next: FilledButton(onPressed: _again, child: const Text('Try again')),
+      );
+    }
+    return Container(
+      padding: const EdgeInsets.all(AppSpace.sm),
+      color: cc.mist,
+      child: Text.rich(
+        TextSpan(
+          text: BrokenPart._line,
+          children: [
+            TextSpan(
+              text: '\n${BrokenPart.kindOf(widget.details.exception)}',
+              style: TextStyle(color: cc.textTertiary, fontSize: 11),
+            ),
+          ],
+        ),
+        maxLines: 4,
+        overflow: TextOverflow.ellipsis,
+        style: AppType.bodySmall(color: cc.textPrimary),
       ),
-      maxLines: 4,
-      overflow: TextOverflow.ellipsis,
-      style: AppType.bodySmall(color: cc.textPrimary),
-    ),
-  );
+    );
+  }
 }

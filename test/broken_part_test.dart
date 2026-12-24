@@ -163,6 +163,9 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('This window cannot be shown'), findsNothing);
+    // The window is a healthy one: a Close here would throw away what is
+    // typed in it.
+    expect(find.byKey(const ValueKey('broken-window-close')), findsNothing);
   });
 
   testWidgets('a part of the screen says it in its place', (t) async {
@@ -305,6 +308,93 @@ void main() {
       find.textContaining('look in the list whether it went through'),
       findsOneWidget,
     );
+  });
+
+  for (final (name, size, window) in [
+    // As the card after a posting stands: its frame is outside what fails.
+    (
+      'phone',
+      const Size(390, 844),
+      const Dialog(
+        insetPadding: EdgeInsets.all(10),
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        child: Padding(padding: EdgeInsets.zero, child: _Broken()),
+      ),
+    ),
+    (
+      'laptop',
+      const Size(1366, 860),
+      const Dialog(child: SizedBox(width: 900, height: 600, child: _Broken())),
+    ),
+    (
+      'phone, a window as large as the screen',
+      const Size(390, 844),
+      const Dialog.fullscreen(child: _Broken()),
+    ),
+    (
+      'phone lying down',
+      const Size(740, 360),
+      const Dialog(child: SizedBox(width: 300, height: 120, child: _Broken())),
+    ),
+  ]) {
+    testWidgets('a window of which only the frame could be drawn says so and '
+        'closes ($name)', (t) async {
+      t.view.physicalSize = size;
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      await t.pumpWidget(
+        _console(
+          (_) => _screen(
+            onOpen: (context) => showDialog<void>(
+              context: context,
+              // A press beside it does nothing.
+              barrierDismissible: false,
+              builder: (_) => window,
+            ),
+          ),
+        ),
+      );
+      await t.enterText(find.byKey(const ValueKey('typed')), 'Bilal, 4 rooms');
+      await t.tap(find.text('Open the lead'));
+      await _wait(t);
+      await _expectFault(t, 'is not a subtype of type');
+      final close = find.byKey(const ValueKey('broken-window-close'));
+      expect(close, findsOneWidget);
+      expect(find.text('This window cannot be shown'), findsOneWidget);
+      await t.ensureVisible(close);
+      await t.tap(close);
+      await _wait(t);
+      expect(find.byType(Dialog), findsNothing);
+      expect(find.text('Bilal, 4 rooms'), findsOneWidget);
+      expect(t.takeException(), isNull);
+    });
+  }
+
+  testWidgets('one broken row of a list in a window gets no Close', (t) async {
+    await t.pumpWidget(
+      _console(
+        (_) => _screen(
+          onOpen: (context) => showDialog<void>(
+            context: context,
+            builder: (_) => Dialog(
+              child: ListView(
+                children: const [Text('Row 1'), _Broken(), Text('Row 3')],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await t.tap(find.text('Open the lead'));
+    await _wait(t);
+    await _expectFault(t, 'is not a subtype of type');
+    expect(find.text('Row 3'), findsOneWidget);
+    expect(
+      find.textContaining('This part could not be shown.'),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('broken-window-close')), findsNothing);
   });
 
   for (final (name, size) in [
@@ -507,6 +597,10 @@ void main() {
     expect(copied, contains("type 'String' is not a subtype of type 'int'"));
     expect(copied, contains('_Throws.build'));
     expect(copied, isNot(contains('ZZ0000001')));
+    // The button itself says so; a message at the foot of the page stood
+    // dimmed behind the window.
+    expect(find.text('Copied'), findsOneWidget);
+    expect(find.text('Details copied.'), findsNothing);
   });
 
   testWidgets('nor does the error page', (t) async {
@@ -523,4 +617,60 @@ void main() {
     expect(find.text('Exception'), findsOneWidget);
     expect(find.textContaining('ZZ0000001'), findsNothing);
   });
+
+  for (final (name, size) in [
+    ('laptop', const Size(1366, 860)),
+    ('phone', const Size(390, 844)),
+    ('phone lying down', const Size(740, 360)),
+  ]) {
+    testWidgets('a whole section that fails says what to do and can be tried '
+        'again; the menu beside it stands ($name)', (t) async {
+      t.view.physicalSize = size;
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      var broken = true;
+      await t.pumpWidget(
+        _console(
+          (_) => Scaffold(
+            body: Column(
+              children: [
+                const TextField(key: ValueKey('typed')),
+                Expanded(
+                  child: Builder(
+                    builder: (_) =>
+                        broken ? const _Broken() : const Text('The leads'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await _wait(t);
+      await _expectFault(t, 'is not a subtype of type');
+      await t.enterText(find.byKey(const ValueKey('typed')), 'Bilal');
+      expect(find.text('This part could not be shown.'), findsOneWidget);
+      expect(
+        find.textContaining('look in the list whether it went through'),
+        findsOneWidget,
+      );
+      expect(find.text('Copy details'), findsOneWidget);
+      // Nobody can close a section.
+      expect(find.byKey(const ValueKey('broken-window-close')), findsNothing);
+      final again = find.text('Try again');
+      await t.ensureVisible(again);
+      await t.tap(again);
+      await _wait(t);
+      await _expectFault(t, 'is not a subtype of type');
+      expect(again, findsOneWidget);
+      broken = false;
+      await t.ensureVisible(again);
+      await t.tap(again);
+      await _wait(t);
+      expect(t.takeException(), isNull);
+      expect(find.text('The leads'), findsOneWidget);
+      expect(find.text('This part could not be shown.'), findsNothing);
+      expect(find.text('Bilal'), findsOneWidget);
+    });
+  }
 }
