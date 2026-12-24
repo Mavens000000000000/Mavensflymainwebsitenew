@@ -116,7 +116,7 @@ void main() {
   group('the table both sides are held to', () {
     test(
       'is there',
-      () => expect(quotationCases.length, greaterThanOrEqualTo(34)),
+      () => expect(quotationCases.length, greaterThanOrEqualTo(40)),
     );
     for (final c in quotationCases) {
       test('${c['about']}', () {
@@ -275,6 +275,24 @@ void main() {
         expect(words, contains('Adults: 2 × PKR 47,120 = PKR 94,240'));
         expect(words, contains('Children: 2 × PKR 47,120 = PKR 94,240'));
       }
+    });
+  }
+
+  for (final theme in DocumentTheme.values) {
+    test('${theme.label}: rooms of three sizes on the same nights, and the '
+        'price per person says that it is an average', () async {
+      final words = _words(
+        await _paper(
+          quotationOf(
+            'Rooms of three sizes on the same nights: the price per person is '
+            'an average',
+            theme: theme,
+          ),
+        ),
+      );
+      expect(words, contains('Average per person (9 travellers) PKR 207,776'));
+      expect(words, contains('Average per person in SAR SAR 2,734'));
+      expect(words, isNot(contains('Total per person')));
     });
   }
 

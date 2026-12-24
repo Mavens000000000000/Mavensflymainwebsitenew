@@ -568,10 +568,12 @@ class DocStrings {
       ? s.label(f)
       : switch (f) {
           SummaryFigure.total => 'کل رقم',
-          SummaryFigure.perPerson => 'فی شخص رقم (${s.travellers} مسافر'
-              '${s.infantsNotCounted ? '، شیر خوار شامل نہیں' : ''})',
+          SummaryFigure.perPerson =>
+            'فی شخص ${s.average ? 'اوسط ' : ''}رقم (${s.travellers} مسافر'
+                '${s.infantsNotCounted ? '، شیر خوار شامل نہیں' : ''})',
           SummaryFigure.totalSar => 'کل رقم ریال میں',
-          SummaryFigure.perPersonSar => 'فی شخص رقم ریال میں',
+          SummaryFigure.perPersonSar =>
+            'فی شخص ${s.average ? 'اوسط ' : ''}رقم ریال میں',
         };
 
   /// The figure of a bar with its currency.

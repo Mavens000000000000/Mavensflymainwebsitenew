@@ -14,7 +14,8 @@
 /// that may not be given is left out, never guessed:
 ///  * per person, when adults, children and infants pay different prices
 ///    (each group keeps its own line on the paper), and for one traveller,
-///    whose share is the total itself;
+///    whose share is the total itself. Where the rooms of one night differ
+///    in size it is an average, and is called so;
 ///  * riyals, when nothing on the quotation is priced in riyals. The Simple
 ///    format turns every line into riyals, so there they stay.
 library;
@@ -59,6 +60,7 @@ class QuotationSummary {
     this.figures, {
     required this.travellers,
     required this.infantsNotCounted,
+    required this.average,
     required this.byAge,
     required this.rate,
     required this.roe,
@@ -70,6 +72,7 @@ class QuotationSummary {
     required double roe,
     required int sharedBy,
     bool infantsNotCounted = false,
+    bool average = false,
     bool byAge = false,
     bool inRiyals = true,
   }) {
@@ -86,6 +89,7 @@ class QuotationSummary {
       },
       travellers: sharedBy,
       infantsNotCounted: infantsNotCounted,
+      average: average,
       byAge: byAge,
       rate: sar ? roe : null,
       roe: roe,
@@ -116,6 +120,7 @@ class QuotationSummary {
       roe: roe,
       sharedBy: sharedBy,
       infantsNotCounted: sharedBy < header.totalPax,
+      average: roomsDifferInSize(hotels),
       byAge: pricesDifferByAge(ageBreakdown(visas, services, roe), sharedBy),
       inRiyals:
           theme == DocumentTheme.simple ||
@@ -137,6 +142,7 @@ class QuotationSummary {
       roe: p.roe,
       sharedBy: sharedBy,
       infantsNotCounted: doc.infants > 0 && sharedBy < doc.totalPax,
+      average: doc.roomsDiffer,
       byAge: pricesDifferByAge(doc.byAge, sharedBy),
       inRiyals:
           doc.theme == DocumentTheme.simple ||
@@ -153,6 +159,10 @@ class QuotationSummary {
   /// True when the trip has infants nobody charges: they do not share.
   final bool infantsNotCounted;
 
+  /// True when the group sleeps in rooms of different sizes
+  /// ([roomsDifferInSize]): the share of one person is an average.
+  final bool average;
+
   /// True when the age groups do not all pay the same: no one price per
   /// person ([pricesDifferByAge]).
   final bool byAge;
@@ -167,10 +177,11 @@ class QuotationSummary {
   String label(SummaryFigure f) => switch (f) {
     SummaryFigure.total => 'Total amount',
     SummaryFigure.perPerson =>
-      'Total per person ($travellers travellers'
+      '${average ? 'Average' : 'Total'} per person ($travellers travellers'
           '${infantsNotCounted ? ', infants not counted' : ''})',
     SummaryFigure.totalSar => 'Total in SAR',
-    SummaryFigure.perPersonSar => 'Per person in SAR',
+    SummaryFigure.perPersonSar =>
+      average ? 'Average per person in SAR' : 'Per person in SAR',
   };
 
   /// The figure of a bar with its currency: whole, a half going up.

@@ -35,7 +35,7 @@ const count = (text, part) => text.split(part).length - 1;
 
 const { cases } = JSON.parse(readFileSync(
   fileURLToPath(new URL('./fixtures/quotation-summary.json', import.meta.url)), 'utf8'));
-check('the table is there', cases.length >= 34, String(cases.length));
+check('the table is there', cases.length >= 40, String(cases.length));
 
 /** The bars of a page: [label, figure] each, in the order they stand. */
 const barsOf = (html) => [...html.matchAll(/<div class="bar"><span(?: class="long")?>(.*?)<\/span><strong>(.*?)<\/strong><\/div>/g)]

@@ -396,6 +396,7 @@ List<DocumentSection> buildQuotationSections({
 
   if (visas.isNotEmpty) {
     var sub = 0.0;
+        roomsDiffer: roomsDifferInSize(hotels),
     final lines = <DocumentLine>[];
     for (final v in visas) {
       final total = visaLineTotalSar(v);
@@ -822,6 +823,43 @@ int perPersonTravellers(
   QuotationHeader header, {
   required List<HotelLine> hotels,
   required List<VisaLine> visas,
+/// How many people a room of this type is for: 4 for "Quad", "quad room"
+/// and "Quad sea view". A type that does not say how many ("Suite", "4 bed")
+/// is a size of its own, by its name; null when none is typed.
+Object? _roomSize(String roomType) {
+  final t = roomType.trim().toLowerCase();
+  if (t.isEmpty) return null;
+  const sizes = {
+    'sing': 1,
+    'doub': 2,
+    'twin': 2,
+    'trip': 3,
+    'quad': 4,
+    'quin': 5,
+  };
+  for (final e in sizes.entries) {
+    if (t.startsWith(e.key)) return e.value;
+  }
+  return t.replaceFirst(RegExp(r'\s+rooms?$'), '');
+}
+
+/// True when the group sleeps in rooms of different sizes on one and the
+/// same night: the couple in the double pays more than each of the four in
+/// the quad, so the total shared out is an average and says so. A quad in
+/// Makkah and then two doubles in Madinah is no such thing: everybody
+/// moves, and everybody pays the same.
+bool roomsDifferInSize(List<HotelLine> hotels) {
+  final priced = [
+    for (final h in hotels)
+      if (hotelLineTotal(h) > 0 && _roomSize(h.roomType) != null) h,
+  ];
+  bool sameNight(HotelLine a, HotelLine b) =>
+      calendarDaysBetween(a.checkIn!, b.checkOut!) > 0 &&
+      calendarDaysBetween(b.checkIn!, a.checkOut!) > 0;
+  return priced.any((a) => priced.any((b) =>
+      _roomSize(a.roomType) != _roomSize(b.roomType) && sameNight(a, b)));
+}
+
   required List<TransportLine> transport,
   required List<ServiceLine> services,
 }) =>

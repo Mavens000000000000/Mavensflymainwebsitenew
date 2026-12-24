@@ -15,7 +15,8 @@
  * shared out and turned into riyals, and a figure that may not be given
  * is left out, never guessed:
  *  - per person, when adults, children and infants pay different prices,
- *    and for one traveller, whose share is the total itself;
+ *    and for one traveller, whose share is the total itself. Where the
+ *    rooms of one night differ in size it is an average, and says so;
  *  - riyals, when nothing on the quotation is priced in riyals. The
  *    Simple format turns every line into riyals, so there they stay.
  */
@@ -127,6 +128,35 @@ function infantsPay(others, hotels, visas, transport, services) {
       int(h.pax) > others);
 }
 
+/**
+ * How many people a room of this type is for: 4 for "Quad", "quad room"
+ * and "Quad sea view". A type that does not say how many ("Suite") is a
+ * size of its own, by its name; null when none is typed.
+ */
+const ROOM_SIZES = [["sing", 1], ["doub", 2], ["twin", 2], ["trip", 3],
+  ["quad", 4], ["quin", 5]];
+function roomSize(h) {
+  const type = text(h.roomType).trim().toLowerCase();
+  if (!type) return null;
+  const known = ROOM_SIZES.find(([word]) => type.startsWith(word));
+  return known ? known[1] : type.replace(/\s+rooms?$/, "");
+}
+
+/**
+ * True when the group sleeps in rooms of different sizes on one and the
+ * same night: the share of one person is then an average. A quad in
+ * Makkah and then two doubles in Madinah is no such thing: everybody
+ * moves, and everybody pays the same.
+ */
+function roomsDifferInSize(hotels) {
+  const priced = hotels.filter((h) => hotelTotal(h) > 0 &&
+    roomSize(h) !== null);
+  const sameNight = (a, b) => dayOf(a.checkIn) < dayOf(b.checkOut) &&
+    dayOf(b.checkIn) < dayOf(a.checkOut);
+  return priced.some((a) => priced.some((b) =>
+    roomSize(a) !== roomSize(b) && sameNight(a, b)));
+}
+
 /** 1250000 -> "1,250,000": whole, a half going up. */
 const whole = (n) => n.toFixed(0).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 
@@ -164,14 +194,17 @@ function quotationSummary(doc) {
     visas.some((v) => visaTotal(v) > 0) ||
     [...transport, ...services].some((l) => !inPkr(l) && lineTotal(l) > 0));
 
+  const average = each && roomsDifferInSize(hotels);
   if (each) {
-    bars.push([`Total per person (${travellers} travellers${
+    bars.push([`${average ? "Average" : "Total"} per person (${
+      travellers} travellers${
       infants > 0 && !counted ? ", infants not counted" : ""})`,
     `PKR ${whole(total / travellers)}`]);
   }
   if (riyals) bars.push(["Total in SAR", `SAR ${whole(total / roe)}`]);
   if (riyals && each) {
-    bars.push(["Per person in SAR", `SAR ${whole(total / travellers / roe)}`]);
+    bars.push([average ? "Average per person in SAR" : "Per person in SAR",
+      `SAR ${whole(total / travellers / roe)}`]);
   }
   return {
     bars,
