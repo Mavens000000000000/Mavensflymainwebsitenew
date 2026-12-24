@@ -86,23 +86,34 @@ List<pay.LedgerRow> ledgerEntries(List<LedgerLine> lines) {
 List<pay.LedgerRow> _payments(
   List<FinTxn> sorted, {
   String till = '',
-  Iterable<InvoiceDoc> papers = const [],
+  required Map<String, String> onPaper,
 }) => pay.ledgerRows(
   sorted,
   byParty: till.isEmpty,
   side: (t) => till.isEmpty
       ? '${t.debitAccountId}|${t.creditAccountId}'
       : '${t.debitAccountId == till}|${t.creditAccountId == till}',
-  onPaper: pay.paymentNumbersOnPaper(papers),
+  onPaper: onPaper,
 );
 
+/// One entry on a line of its own that still knows its payment.
+pay.LedgerRow _part(FinTxn t, Map<String, String> onPaper) =>
+    pay.LedgerRow([t], payment: pay.paymentNumberOf(t, onPaper: onPaper));
+
 /// Whether an entry is what was searched for: a payment is, when one of its
-/// parts is (an invoice's number, its share) or its whole amount is.
-bool _found(pay.LedgerRow r, String q, bool Function(FinTxn) part) =>
+/// parts is (an invoice's number, its share) or its whole amount is, also where
+/// this line is only a part of it ([whole], [pay.wholePayments]).
+bool _found(
+  pay.LedgerRow r,
+  String q,
+  bool Function(FinTxn) part,
+  Map<String, pay.LedgerRow> whole,
+) =>
     q.isEmpty ||
     r.txns.any(part) ||
-    '${r.amountPkr}'.contains(q) ||
-    amountMatches(r.amountPkr, q);
+    [r, ?pay.wholeOf(r, whole)].any(
+      (x) => '${x.amountPkr}'.contains(q) || amountMatches(x.amountPkr, q),
+    );
 
 /// The invoice an entry belongs to, read from its reference: the sale
 /// carries the invoice number, a receipt the same number with RCP, a
@@ -190,12 +201,16 @@ buildLedger({
   num dr = 0, cr = 0;
   final lines = <LedgerLine>[];
   final end = to?.add(const Duration(days: 1));
+  final onPaper = pay.paymentNumbersOnPaper(papers);
+  final whole = q.isEmpty
+      ? const <String, pay.LedgerRow>{}
+      : pay.wholePayments(txns, onPaper: onPaper);
   final rows = parts
-      ? [for (final t in sorted) pay.LedgerRow([t])]
+      ? [for (final t in sorted) _part(t, onPaper)]
       : _payments(
           sorted,
           till: single?.isCash ?? false ? accountId : '',
-          papers: papers,
+          onPaper: onPaper,
         );
   for (final row in rows) {
     final t = row.first;
@@ -211,23 +226,25 @@ buildLedger({
     ]) {
       if (!wanted(id)) continue;
       final move = (isDebit ? amount : -amount) * sign;
+      // To the paisa: 15,250.3 + 10,880.4 - 26,130.7 is a hair below 0 to a
+      // computer, and a settled account closed at "(0)" in red.
       if (before) {
         if (counts && single != null) {
-          opening += move;
+          opening = money2(opening + move);
           bal = opening;
         }
         continue;
       }
       if (after) continue;
-      if (counts && single != null) bal += move;
+      if (counts && single != null) bal = money2(bal + move);
       if (_statusOf(t) != status && status != 'All') continue;
       if (voucher != null && t.voucher != voucher) continue;
-      if (!_found(row, q, matches)) continue;
+      if (!_found(row, q, matches, whole)) continue;
       if (counts) {
         if (isDebit) {
-          dr += amount;
+          dr = money2(dr + amount);
         } else {
-          cr += amount;
+          cr = money2(cr + amount);
         }
       }
       lines.add(
@@ -281,10 +298,14 @@ buildPartyLedger({
       [t.refNo, t.description, party.name, '${t.amountPkr}']
           .any((v) => v.toLowerCase().contains(q)) ||
       amountMatches(t.amountPkr, q);
+  final onPaper = pay.paymentNumbersOnPaper(papers);
+  final whole = q.isEmpty
+      ? const <String, pay.LedgerRow>{}
+      : pay.wholePayments(txns, onPaper: onPaper);
   for (final row in pay.ledgerRows([
     for (final t in sorted)
       if (t.partyId == party.id) t,
-  ], onPaper: pay.paymentNumbersOnPaper(papers))) {
+  ], onPaper: onPaper)) {
     final t = row.first;
     final signed = money2(
         row.txns.fold<num>(0, (s, t) => s + partySignedAmount(party, t)));
@@ -292,22 +313,22 @@ buildPartyLedger({
     final counts = !t.voided && t.approved;
     if (from != null && t.date.isBefore(from)) {
       if (counts) {
-        opening += signed;
+        opening = money2(opening + signed);
         bal = opening;
       }
       continue;
     }
     if (end != null && !t.date.isBefore(end)) continue;
-    if (counts) bal += signed;
+    if (counts) bal = money2(bal + signed);
     if (_statusOf(t) != status && status != 'All') continue;
     if (voucher != null && t.voucher != voucher) continue;
-    if (!_found(row, q, matches)) continue;
+    if (!_found(row, q, matches, whole)) continue;
     final isDebit = party.isReceivable ? signed > 0 : signed < 0;
     if (counts) {
       if (isDebit) {
-        dr += signed.abs();
+        dr = money2(dr + signed.abs());
       } else {
-        cr += signed.abs();
+        cr = money2(cr + signed.abs());
       }
     }
     lines.add(LedgerLine(
@@ -453,21 +474,17 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
         if (d.kind == 'invoice') d.number: d,
     };
     List<pay.PaymentTag> tagsOf(pay.LedgerRow r) => tagsOfPayment(r, byNumber);
-    // Where each part stands by itself it says of how much it is a part.
-    final whole = _grouped && !_lines
-        ? {
-            for (final r in pay.ledgerRows(txns,
-                onPaper: pay.paymentNumbersOnPaper(docs)))
-              if (r.isShared)
-                for (final t in r.txns)
-                  t.id: 'Part of a payment of ${rs(r.amountPkr)}',
-          }
-        : const <String, String>{};
-    String wordsOf(pay.LedgerRow r) => r.isShared
-        ? pay.paymentWords(r)
-        : [?whole[r.first.id], said(r.first)]
-              .where((v) => v.isNotEmpty)
-              .join(' · ');
+    // The bank and the agent have one payment on their papers. A line that is
+    // not all of it says of how much it is a part.
+    final numbers = pay.paymentNumbersOnPaper(docs);
+    final whole = pay.wholePayments(txns, onPaper: numbers);
+    final waiting = pay.paymentsWaiting(txns, onPaper: numbers);
+    String partOf(pay.LedgerRow r) =>
+        pay.partOfWhole(r, whole, waiting: waiting, say: rs);
+    String wordsOf(pay.LedgerRow r) => [
+      partOf(r),
+      r.isShared ? pay.paymentWords(r) : said(r.first),
+    ].where((v) => v.isNotEmpty).join(' · ');
     Set<String> namesOf(pay.LedgerRow r) => {
       for (final t in r.txns)
         if ((parties[t.partyId] ?? '').isNotEmpty) parties[t.partyId]!,
@@ -486,11 +503,10 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
           : const [];
     }
 
-    String paperWords(pay.LedgerRow r) => r.isShared
-        ? pay.paymentWords(r)
-        : [?whole[r.first.id], onPaper(r.first)]
-              .where((v) => v.isNotEmpty)
-              .join(' · ');
+    String paperWords(pay.LedgerRow r) => [
+      partOf(r),
+      r.isShared ? pay.paymentWords(r) : onPaper(r.first),
+    ].where((v) => v.isNotEmpty).join(' · ');
     // One that was switched off can be chosen as long as it has a ledger.
     final used = {
       for (final t in txns)
@@ -549,7 +565,7 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
       for (final g in ledgerGroups([for (final e in entries) e.first])) {
         if (g.invoice.isEmpty) {
           display.add((
-            row: pay.LedgerRow([g.entries.single]),
+            row: _part(g.entries.single, numbers),
             invoice: '',
             of: const [],
           ));
@@ -559,7 +575,7 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
         if (_openGroups.contains(g.invoice)) {
           for (final t in g.entries) {
             display.add((
-              row: pay.LedgerRow([t]),
+              row: _part(t, numbers),
               invoice: g.invoice,
               of: const [],
             ));
@@ -927,6 +943,14 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
         color: c ?? cc.textSecondary,
       ).copyWith(fontSize: 12.5),
     );
+
+    // On a phone, under the name of the account. The number has a line of its
+    // own: it is read against the bank's paper, whole.
+    String underName(FinTxn t, String number, String words) => [
+      '${_d(t.date)} · ${t.voucher.label}',
+      number,
+      words,
+    ].where((v) => v.isNotEmpty).join('\n');
 
     // The invoices a payment went on, under its line; a press opens one.
     Widget? tagsUnder(pay.LedgerRow row) {
@@ -1707,9 +1731,8 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
                                         overflow: TextOverflow.ellipsis,
                                       ),
                                       subtitle: Text(
-                                        '${_d(t.date)} · ${t.voucher.label} · '
-                                        '${e.number}',
-                                        maxLines: 1,
+                                        underName(t, e.number, partOf(e)),
+                                        maxLines: 3,
                                         overflow: TextOverflow.ellipsis,
                                       ),
                                       trailing: Text(
@@ -1736,10 +1759,8 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
                                       overflow: TextOverflow.ellipsis,
                                     ),
                                     subtitle: Text(
-                                      '${_d(t.date)} · ${t.voucher.label} · '
-                                      '${l.row.number}'
-                                      '${words.isEmpty ? '' : '\n$words'}',
-                                      maxLines: l.row.isShared ? 3 : 2,
+                                      underName(t, l.row.number, words),
+                                      maxLines: l.row.isShared ? 4 : 3,
                                       overflow: TextOverflow.ellipsis,
                                     ),
                                     trailing: Text(
