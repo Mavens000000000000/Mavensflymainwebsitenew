@@ -178,6 +178,20 @@ bool quotationHasRupeeLine({
     transport.any((t) => _isPkr(t.currency) && lineTotal(t) > 0) ||
     services.any((s) => _isPkr(s.currency) && serviceLineTotal(s) > 0);
 
+/// True when any priced line of the quotation is priced in riyals (a visa
+/// always is): only then does its Summary say the total in SAR too. One
+/// priced in rupees throughout has no SAR amounts (QA-02).
+bool quotationHasRiyalLine({
+  required List<HotelLine> hotels,
+  required List<VisaLine> visas,
+  required List<TransportLine> transport,
+  required List<ServiceLine> services,
+}) =>
+    hotels.any((h) => !h.inPkr && hotelLineTotal(h) > 0) ||
+    visas.any((v) => visaLineTotalSar(v) > 0) ||
+    transport.any((t) => !_isPkr(t.currency) && lineTotal(t) > 0) ||
+    services.any((s) => !_isPkr(s.currency) && serviceLineTotal(s) > 0);
+
 /// Phase 1 (wizard wiring) — a line counts as PRICED only when its
 /// computed total is above zero. A blank line (rate 0, qty 0, no nights)
 /// totals 0 and must NOT satisfy the "at least one priced line"
@@ -334,7 +348,7 @@ List<DocumentSection> buildQuotationSections({
           rateLabel: pkr
               ? 'PKR ${_fmtG(h.rateSar)} @ ${_fmt(roe)}'
               : 'SAR ${_fmt(h.rateSar)}',
-          amountNote: pkr ? 'SAR ${_fmt(total)}' : '',
+          amountNote: pkr ? 'PKR ${_fmtG(own)}' : '',
           amountSar: total,
           cardNote: [
             h.city,
@@ -430,7 +444,7 @@ List<DocumentSection> buildQuotationSections({
           rateLabel: pkr
               ? 'PKR ${_fmtG(t.rate)} @ ${_fmt(roe)}'
               : 'SAR ${_fmtG(t.rate)}',
-          amountNote: pkr ? 'SAR ${_fmt(sar)}' : '',
+          amountNote: pkr ? 'PKR ${_fmtG(total)}' : '',
           amountSar: sar,
         ),
       );
@@ -479,7 +493,7 @@ List<DocumentSection> buildQuotationSections({
           rateLabel: pkr
               ? 'PKR ${_fmtG(s.rate)} @ ${_fmt(roe)}'
               : '${s.currency} ${_fmtG(s.rate)}',
-          amountNote: pkr ? 'SAR ${_fmt(sar)}' : '',
+          amountNote: pkr ? 'PKR ${_fmtG(total)}' : '',
           amountSar: sar,
           cardNote: flight
               ? s.service

@@ -35,6 +35,7 @@ import '../widgets/console_components.dart';
 import 'admin_quotation_builder.dart';
 import 'admin_quotation_models.dart';
 import 'document/document_models.dart';
+import 'document/quotation_summary.dart';
 import 'document/document_wiring.dart';
 import 'quotation_adapter.dart';
 import 'quotation_draft_store.dart';
@@ -42,6 +43,7 @@ import 'quotation_new_flow.dart';
 import 'quotation_pdf_actions.dart';
 import 'quotation_conversion.dart';
 import 'quotation_detail.dart';
+import 'quotation_summary_bars.dart';
 import 'quotation_to_invoice.dart';
 
 /// A row in the quotation list. In the wired-up backend this is hydrated
@@ -1387,20 +1389,24 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
   /// Sends the quotation PDF by email from the console: the address
   /// saved on the quotation is filled in, the message can be edited.
   Future<void> _emailRow(QuotationRow r) async {
-    var to = '';
+    QuotationDraft? saved;
     try {
-      to = (await widget.adapter.getQuotation(r.number))?.draft?.header.email
-              .trim() ??
-          '';
+      saved = (await widget.adapter.getQuotation(r.number))?.draft;
     } catch (_) {}
     if (!mounted) return;
     final sent = await showSendDocumentEmail(
       context,
       kind: DocEmailKind.quotation,
       number: r.number,
-      to: to,
+      to: saved?.header.email.trim() ?? '',
       customerName: r.customer,
-      amountText: rs(r.netTotalPkr.toInt()),
+      // The words of its Summary; of a record without its lines, the
+      // total alone.
+      amountText: (saved == null
+              ? QuotationSummary.of(
+                  netPkr: r.netTotalPkr, roe: 0, sharedBy: 0)
+              : summaryOfDraft(saved, netPkr: r.netTotalPkr))
+          .words,
       buildPdf: () async =>
           (await renderSavedQuotationPdf(widget.adapter, r.number)).$1,
     );
@@ -1678,29 +1684,10 @@ class _AdminQuotationListState extends State<AdminQuotationList> {
                   fact('Prepared by', r.preparedBy),
                   fact('PDF', 'Made by the console on Download or Print'),
                   const SizedBox(height: 8),
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 14, vertical: 10),
-                    decoration: BoxDecoration(
-                      color: cc.mist,
-                      borderRadius: BorderRadius.circular(AppRadius.sm),
-                      border: Border.all(color: cc.line),
-                    ),
-                    child: Row(
-                      children: [
-                        Text(
-                          'Net total',
-                          style: AppType.bodySmall(color: cc.textTertiary),
-                        ),
-                        const Spacer(),
-                        Text(
-                          rs(r.netTotalPkr.toInt()),
-                          style: AppType.price(color: cc.textPrimary)
-                              .copyWith(fontSize: 18),
-                        ),
-                      ],
-                    ),
+                  SavedQuotationSummary(
+                    adapter: widget.adapter,
+                    number: r.number,
+                    netTotalPkr: r.netTotalPkr,
                   ),
                   const SizedBox(height: 16),
                   SizedBox(

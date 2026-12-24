@@ -154,7 +154,8 @@ class DocumentLine {
   /// Rate display (e.g. "SAR 450" or "PKR 115,000 @ 76.00").
   final String rateLabel;
 
-  /// Small note under the amount (e.g. converted-at-ROE line).
+  /// Small note under the amount: for a line priced in rupees its rupees
+  /// ("PKR 230,000"), the amount itself being in riyals.
   final String amountNote;
 }
 
