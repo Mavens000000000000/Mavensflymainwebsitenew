@@ -286,6 +286,12 @@ String _sha256(List<int> data) {
 /// `functions/booking-voucher.js` re-frozen 2026-12-22 (audit 29,
 /// BOOKINGS-E10): a traveller typed as "Name · Passport … · Male"
 /// prints with the name alone, never with the words after the dot.
+/// `functions/notify-outbox.js` and `server/triggers.js` re-frozen
+/// 2026-12-23 (permissions release: the messages of Accounts reach
+/// whoever the CEO gave the Accounts desk). That person gets a copy in
+/// his own bell: of a queued message before it is sent, and when a
+/// payment is handed in, from one listener more. A bell that fails
+/// stops nothing. Nothing else in the two files moved.
 const _frozen = <String, String>{
   'firestore.rules':
       '40c60a930d1f56a9287510efcf01ba1912ea1872cb0ea1e18aa8de3787523595',
@@ -302,9 +308,9 @@ const _frozen = <String, String>{
   'functions/booking-mirror.js':
       '6d5cfae1f24853b35b3c8d1e6ad865cedb1c34b5efd6810a9f74b17e1adee75d',
   'functions/notify-outbox.js':
-      'a2298beb35ffd983bf6882140762ec482ba2a44eecb3b132764cb28c1f096a3e',
+      '54514c0dacf8bfcc46a22194f804d8df5319e621e01375cf73d94522fa0e9c11',
   'server/triggers.js':
-      'a773d49a85e6a08e1baf0a58042eae434fcfc095ff53f7c5af0ce7765f8e8cb4',
+      'a95e0411787b29d93f352588904f6ad94d75778547a8e1023f60e7124342eab0',
   'lib/features/admin/booking_providers.dart':
       '166c014b1f7907750cbdb97015086470c16c2c3f75deab18c42beed39e7b8d62',
   'lib/features/admin/widgets/app_table.dart':

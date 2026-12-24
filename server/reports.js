@@ -5,6 +5,7 @@
  * login may open, a filtered and paged run, the CSV of a run, saved
  * views, and the scheduled email of a saved view.
  */
+const access = require("../functions/access.js");
 const mr = require("../functions/management-reports.js");
 
 function mountReports(app, { express, db, log, requireStaffAny,
@@ -17,23 +18,45 @@ function mountReports(app, { express, db, log, requireStaffAny,
   const scopeOf = async (email) => {
     const owner = SUPER_ADMINS.includes(email);
     const snap = owner ? null : await db.collection("staff").doc(email).get();
-    const staff = owner ? { name: "CEO", department: "super" }
+    const staff = owner ? { name: "CEO", department: "super", enabled: true }
       : (snap.exists ? snap.data() || {} : null);
-    if (!staff || staff.enabled === false) return null;
+    // On is only `true`, as at every gate and in the database rules.
+    if (!staff || staff.enabled !== true) return null;
     return { scope: viewerScope({ email, staff }),
-      perms: staff.perms || {} };
+      // "Reports" in the Permissions module: everybody saved before it.
+      opens: owner || access.holds(staff, "reports.view"),
+      marked: access.isMarked(staff), perms: staff.perms || {} };
+  };
+  /**
+   * Why [email] does not get report [key] by e-mail, in words; "" when it
+   * does. A login that is on, and the books only where it may open them.
+   */
+  const keptFrom = async (email, key) => {
+    const who = await scopeOf(email);
+    if (!who) return `${email} is switched off.`;
+    const kind = mr.REPORTS[key].access;
+    return kind === "sales" ||
+      (who.opens && mr.canOpen(kind, who.scope, who.perms))
+      ? "" : `${email} may not open this report.`;
   };
   const caller = async (req, res) => {
-    const gate = await requireStaffAny(req, ["quotations.view",
+    let gate = await requireStaffAny(req, ["quotations.view",
       "quotations.manage", "invoices.view", "bookings.view", "users.view",
       "finance.view"]);
+    let who = gate.ok ? await scopeOf(gate.email) : null;
+    if (gate.status === 403) {
+      // On a record the module saved, the option by name is enough.
+      const named = await requireStaffAny(req, ["reports.view"]);
+      const by = named.ok ? await scopeOf(named.email) : null;
+      if (by && by.marked) [gate, who] = [named, by];
+    }
     if (!gate.ok) {
       res.status(gate.status).json({ error: gate.error });
       return null;
     }
-    const who = await scopeOf(gate.email);
-    if (!who) {
-      res.status(403).json({ error: "not authorised" });
+    if (!who || !who.opens) {
+      res.status(403).json({ error: who ? access.refusal("reports.view")
+        : "not authorised" });
       return null;
     }
     return who;
@@ -74,6 +97,10 @@ function mountReports(app, { express, db, log, requireStaffAny,
     const key = String(body.report || "");
     if (!mr.REPORTS[key]) {
       return { ok: false, status: 400, error: "Unknown report." };
+    }
+    // Asked here as well: a scheduled report is run without a caller.
+    if (!who.opens) {
+      return { ok: false, status: 403, error: access.refusal("reports.view") };
     }
     if (!mr.canOpen(mr.REPORTS[key].access, who.scope, who.perms)) {
       return { ok: false, status: 403,
@@ -180,6 +207,12 @@ function mountReports(app, { express, db, log, requireStaffAny,
           `${e} is not a staff login. Scheduled reports go to staff only.` });
         return;
       }
+      // eslint-disable-next-line no-await-in-loop
+      const why = await keptFrom(e, v.report);
+      if (why) {
+        res.status(400).json({ error: `${why} Take the address out.` });
+        return;
+      }
     }
     if (id && !(await mine())) {
       res.status(404).json({ error: "That saved view was not found." });
@@ -223,9 +256,19 @@ function mountReports(app, { express, db, log, requireStaffAny,
             { all: true })
           : { ok: false, error: "the owner's login is switched off" };
         if (!r.ok) throw new Error(r.error);
+        // Asked again on the day: somebody may have left since.
+        const to = [];
+        const left = [];
+        for (const e of v.emails) {
+          // eslint-disable-next-line no-await-in-loop
+          ((await keptFrom(e, v.report)) ? left : to).push(e);
+        }
+        const without = left.length ? `Not sent to ${left.join(", ")}: ` +
+          "switched off, or may not open this report." : "";
+        if (!to.length) throw new Error(`Nobody was left to send to. ${without}`);
         // eslint-disable-next-line no-await-in-loop
         const er = await sendEmail(db, null, {
-          to: v.emails.join(","),
+          to: to.join(","),
           subject: `MavensFLY report: ${v.name} (${today})`,
           text: `${r.title} — ${v.name}\n${r.total} rows.\n` +
             "The report is attached as a CSV file.\n\n" +
@@ -237,7 +280,7 @@ function mountReports(app, { express, db, log, requireStaffAny,
           throw new Error((er && er.error) || "email not sent");
         }
         // eslint-disable-next-line no-await-in-loop
-        await d.ref.set({ lastSentDay: today, lastError: "" },
+        await d.ref.set({ lastSentDay: today, lastError: without },
           { merge: true });
         out.sent += 1;
       } catch (e) {

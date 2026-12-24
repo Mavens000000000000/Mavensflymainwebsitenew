@@ -142,6 +142,35 @@ function paymentSays(row, whole, docs) {
 }
 
 /**
+ * What is still open at the end of [asOf], by age: up to 30, 60, 90 days
+ * and older. Oldest charges are settled first; what is left ages from its
+ * date. [entries]: {date, amount}, a charge above 0, a payment below.
+ */
+function agingOf(opening, entries, asOf) {
+  const charges = [];
+  let payments = 0;
+  if (opening > 0) charges.push({ date: "2000-01-01", amount: opening });
+  else payments += -opening;
+  for (const t of entries) {
+    if (t.date > asOf) continue;
+    if (t.amount > 0) charges.push({ date: t.date, amount: t.amount });
+    else payments += -t.amount;
+  }
+  const aging = [0, 0, 0, 0];
+  for (const c of charges) {
+    let left = c.amount;
+    const settled = Math.min(payments, left);
+    left -= settled;
+    payments -= settled;
+    if (left <= 0) continue;
+    const age = Math.floor((Date.parse(`${asOf}T00:00:00Z`) -
+      Date.parse(`${c.date}T00:00:00Z`)) / 864e5);
+    aging[age <= 30 ? 0 : age <= 60 ? 1 : age <= 90 ? 2 : 3] += left;
+  }
+  return aging;
+}
+
+/**
  * The statement of [party] over [from]..[to] (both `yyyy-MM-dd`, both
  * optional), as of [today] for the ageing. A payment is one line with all of
  * its money, however many invoices it was shared over (payment-rows.js); the
@@ -213,44 +242,25 @@ function buildStatement(party, txns, { from = "", to = "", today,
       ...paymentSays(row, whole, docs) });
   }
 
-  // Oldest charges are settled first; what is left ages from its date.
   const asOf = to && to < today ? to : today;
-  const charges = [];
-  let payments = 0;
-  const open0 = partyOpening;
-  if (open0 > 0) charges.push({ date: "2000-01-01", amount: open0 });
-  else payments += -open0;
-  for (const t of mine) {
-    if (t.date > asOf) continue;
-    if (t.amount > 0) charges.push({ date: t.date, amount: t.amount });
-    else payments += -t.amount;
-  }
-  const aging = [0, 0, 0, 0];
-  for (const c of charges) {
-    let left = c.amount;
-    const settled = Math.min(payments, left);
-    left -= settled;
-    payments -= settled;
-    if (left <= 0) continue;
-    const age = Math.floor((Date.parse(`${asOf}T00:00:00Z`) -
-      Date.parse(`${c.date}T00:00:00Z`)) / 864e5);
-    aging[age <= 30 ? 0 : age <= 60 ? 1 : age <= 90 ? 2 : 3] += left;
-  }
+  const aging = agingOf(partyOpening, mine, asOf);
   return { opening, invoiced, received, balance, lines, aging, services,
     service };
 }
 
 /**
  * The accounts a login may open. Accounts, the CEO and system admins:
- * every customer and agent. Anyone else: those their department has
- * invoiced, or whom they invoiced themselves.
+ * every customer and agent. Anyone else: those their departments (one, or
+ * several: functions/access.js departmentsOf) have invoiced, or whom they
+ * invoiced themselves.
  */
-function allowedPartyIds({ all, department, saleTxnsOfDept, ownInvoiceNumbers,
-  saleTxnsByRef }) {
+function allowedPartyIds({ all, department = "", departments = [department],
+  saleTxnsOfDept, ownInvoiceNumbers, saleTxnsByRef }) {
   if (all) return null;
   const ids = new Set();
   for (const t of saleTxnsOfDept) {
-    if (live(t) && t.voucher === "sale" && t.dept === department && t.partyId) {
+    if (live(t) && t.voucher === "sale" && departments.includes(t.dept) &&
+        t.partyId) {
       ids.add(t.partyId);
     }
   }
@@ -261,5 +271,5 @@ function allowedPartyIds({ all, department, saleTxnsOfDept, ownInvoiceNumbers,
   return ids;
 }
 
-module.exports = { itemWords, documentDetails, signed, label, live, isoDay, buildStatement,
-  allowedPartyIds };
+module.exports = { itemWords, documentDetails, signed, label, live, isoDay, agingOf,
+  buildStatement, allowedPartyIds };

@@ -9,6 +9,7 @@
  * makes it once a day however often this runs.
  */
 const fx = require("./fx.js");
+const { copyForDesk } = require("./desk-notices.js");
 
 const PK_OFFSET_MS = 5 * 3600 * 1000;
 /** Not before 09:00 in Pakistan. */
@@ -53,8 +54,10 @@ async function runRoeReminder(db, { now = new Date() } = {}) {
     snap.docs.map((d) => d.data() || {}), today);
   const text = reminderText(missing);
   if (!text) return { sent: false, missing };
-  await ref.set({ ...text, type: "general", dept: "accounts", toEmail: "",
-    byEmail: "", at: now.toISOString(), readBy: [], refPath: "fx/daily-roe" });
+  const notice = { ...text, type: "general", dept: "accounts", toEmail: "",
+    byEmail: "", at: now.toISOString(), readBy: [], refPath: "fx/daily-roe" };
+  await ref.set(notice);
+  await copyForDesk(db, ref.id, notice);
   return { sent: true, missing };
 }
 

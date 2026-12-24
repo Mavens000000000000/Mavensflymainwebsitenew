@@ -103,10 +103,11 @@ function freeRow(FieldValue, p, reason) {
 }
 
 /** What the picker is shown of one imported row. */
-function publicRow(id, r) {
+function publicRow(id, r, prices) {
   const f = r.fields || {};
   const s = sp.serviceOf(r.service);
-  const item = sp.invoiceItem(r.service, r);
+  // Without the price the line does not say in which currency it was set.
+  const item = sp.invoiceItem(r.service, prices ? r : { ...r, saleFx: null });
   return { id: `row:${id}`, source: "sheet", service: r.service,
     serviceLabel: s.label, name: text(f.name), passport: text(f.passportNumber, 40),
     nationality: text(f.nationality, 40),
@@ -115,12 +116,15 @@ function publicRow(id, r) {
     account: text(r.agentName), note: text(f.note, 200),
     status: r.state && r.state !== "imported" ? "Needs checking"
       : r.agentId ? "Agent linked" : "Unallocated",
-    salePkr: Number(f.salePkr) || 0, title: item.title,
+    ...(prices ? { salePkr: Number(f.salePkr) || 0 } : {}), title: item.title,
     details: item.details };
 }
 
-/** Every traveller no invoice holds, for [services] (all when empty). */
-async function eligible(db, FieldValue, { services, sees }) {
+/**
+ * Every traveller no invoice holds, for [services]; [prices]: what each is
+ * to pay goes with him, for a login that reads invoices.
+ */
+async function eligible(db, FieldValue, { services, sees, prices = false }) {
   await releaseStale(db, FieldValue);
   const [rows, listed] = await Promise.all([
     db.collection("postingRows").get(),
@@ -132,7 +136,7 @@ async function eligible(db, FieldValue, { services, sees }) {
     if (r.state === "failed" || r.state === "rejected") continue;
     if (r.posting && r.posting.invoice) continue;
     if (!text((r.fields || {}).name)) continue;
-    out.push(publicRow(d.id, r));
+    out.push(publicRow(d.id, r, prices));
   }
   for (const d of listed.docs) {
     const t = d.data() || {};

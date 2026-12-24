@@ -29,6 +29,9 @@
 
 "use strict";
 
+const { isAccounts, worksIn } = require("./access.js");
+const { SUPER_ADMINS } = require("./staff-scope.js");
+
 /** Loudest first. The order matters: it is the comparison. */
 const PRIORITIES = ["urgent", "high", "normal", "low"];
 
@@ -342,6 +345,9 @@ function resolvePriority(eventId, { matrix = {} } = {}) {
  *   · Nobody outside the owning department receives a
  *     department-scoped event, EXCEPT a system admin and the owner —
  *     who are the two roles that exist to see everything.
+ *   · A person may work in several departments, and as Accounts from
+ *     another one (functions/access.js): they receive the messages of
+ *     each.
  */
 function resolveRecipients(eventId, staff, context = {}) {
   const def = eventFor(eventId);
@@ -351,7 +357,7 @@ function resolveRecipients(eventId, staff, context = {}) {
   const people = (staff || []).filter((s) =>
     s && s.enabled !== false && s.isTestAccount !== true);
   const isAdmin = (s) => s.role === "systemAdmin" ||
-    String(s.department || "") === "super";
+    SUPER_ADMINS.includes(String(s.email || "").toLowerCase());
 
   // An explicitly addressed notification goes to that person and the
   // people who see everything — not to their whole department. A
@@ -365,17 +371,16 @@ function resolveRecipients(eventId, staff, context = {}) {
     case AUDIENCE.OWNER:
       return people.filter(isAdmin);
     case AUDIENCE.ACCOUNTS:
-      return people.filter((s) =>
-        String(s.department || "") === "accounts" || isAdmin(s));
+      return people.filter((s) => isAccounts(s) || isAdmin(s));
     case AUDIENCE.ASSIGNEE:
       // Nobody named: fall back to the department, because an
       // unassigned overdue task is exactly the one somebody must see.
       return people.filter((s) =>
-        isAdmin(s) || !dept || String(s.department || "") === dept);
+        isAdmin(s) || !dept || worksIn(s, dept));
     case AUDIENCE.DEPARTMENT:
     default:
       return people.filter((s) =>
-        isAdmin(s) || !dept || String(s.department || "") === dept);
+        isAdmin(s) || !dept || worksIn(s, dept));
   }
 }
 

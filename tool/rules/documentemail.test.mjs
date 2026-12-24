@@ -82,6 +82,12 @@ console.log('\n2. the words a customer reads');
   const inv = de.defaultMessage('invoice', { amountText: 'Rs 1', dueText: 'Rs 1' });
   check('an invoice says its total and its balance, and a missing name is Customer',
     inv.startsWith('Dear Customer,') && inv.includes('Invoice total: Rs 1.') && inv.includes('Balance due: Rs 1.'));
+  // Above zero on a vendor's statement is what WE owe HIM.
+  const vendor = de.composeDocumentEmail({ kind: 'vendorStatement', number: 'ST-1', customerName: 'Swiss Hotels', dueText: 'Rs 85,000' });
+  check('a vendor reads that the balance is payable to him, never that he owes it',
+    /Balance payable to you: Rs 85,000\./.test(vendor.text) && /Balance payable to you<\/td>/.test(vendor.html) && !/Balance due/.test(vendor.text + vendor.html), vendor.text);
+  const agent = de.composeDocumentEmail({ kind: 'agentStatement', number: 'ST-1', customerName: 'Al Noor', dueText: 'Rs 85,000' });
+  check('and an agent that it is due', /Balance due: Rs 85,000\./.test(agent.text) && /Balance due<\/td>/.test(agent.html));
   const rem = de.defaultMessage('paymentReminder', { customerName: 'Tariq Mahmood',
     amountText: 'PKR 185,000', dueText: 'PKR 85,000' });
   check('a payment reminder is courteous, states the balance, and allows for a payment already made',
@@ -158,9 +164,13 @@ console.log('\n4. the route');
   check('staff without the invoice permission: 403, nothing sent', r.status === 403 && mails.length === 0);
   r = await post(good({ kind: 'bookingVoucher', number: 'MF-VCH-1' }));
   check('the same login may send a booking voucher', r.status === 200 && mails.length === 1);
-  who = 'sales.invoicer@example.test';
+  // A statement follows the option that opens it (functions/access.js).
   r = await post(good({ kind: 'customerStatement' }));
-  check('a sales login with invoices only cannot send a statement', r.status === 403 && mails.length === 1);
+  check('a login without customer statements cannot send one, and reads why',
+    r.status === 403 && mails.length === 1 && /"Customer statements"/.test(r.body.error || ''), r.body.error);
+  who = 'sales.invoicer@example.test';
+  r = await post(good({ kind: 'vendorStatement' }));
+  check('a sales login cannot send a vendor statement', r.status === 403 && mails.length === 1);
   r = await post(good({ kind: 'accountStatement', number: 'Al Noor Travels' }));
   check('but it can send the statement it reads itself, which has no cost in it',
     r.status === 200 && mails.length === 2 && mails[1].subject.includes('Statement of account Al Noor Travels')

@@ -143,23 +143,26 @@ function magicOk(ext, buf) {
 /**
  * May this login open the document? The uploader, the uploader's
  * department, the CEO and a manager always; otherwise the desks the
- * category is for. Company documents are the CEO's and a manager's.
+ * category is for. Company documents are the CEO's and a manager's. A
+ * person of several departments (`departments`) opens what each opens.
  */
 function canSee(who, d) {
   if (!who || !d) return false;
   if (who.owner || who.manager) return true;
   if (d.uploadedBy === who.email) return true;
   if (d.group === "company") return false;
-  if (d.dept && d.dept === who.department) return true;
+  const mine = who.departments || [who.department];
+  if (d.dept && mine.includes(d.dept)) return true;
   switch (d.group) {
     case "finance": return (who.accounts === true || who.department === "accounts");
-    case "operations": return OPS_DEPTS.includes(who.department);
-    case "sales": return SALES_DEPTS.includes(who.department);
+    case "operations": return mine.some((x) => OPS_DEPTS.includes(x));
+    case "sales": return mine.some((x) => SALES_DEPTS.includes(x));
     default: return false;
   }
 }
 
-/** May this login verify, or archive, the document? */
+/** May this login verify, or archive, the document? A Department Admin
+ * those of the department he heads, not of a second one he works in. */
 function canManage(who, d) {
   if (!who || !d) return false;
   if (who.owner || who.manager) return true;

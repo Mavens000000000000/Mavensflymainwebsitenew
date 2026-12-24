@@ -25,6 +25,7 @@
  * functions shell and the Coolify server share one implementation.
  */
 
+const { copyForDesk } = require("./desk-notices.js");
 const { normalizePhone } = require("./twilio");
 const {
   eventFor, resolveChannels, resolvePriority, resolveRecipients,
@@ -74,6 +75,10 @@ const MAX_DELIVERY_ATTEMPTS = 5;
 async function deliverOutbox(db, messaging, n, ref, deps) {
   const { sendWhatsApp, twilioConfig, now = () => new Date() } = deps;
   const at = now();
+  // First of all, and whatever the channels say: the bell of whoever works
+  // as Accounts from another department (functions/desk-notices.js). A bell
+  // that fails must not stop the delivery.
+  await copyForDesk(db, ref.id, n).catch(() => {});
   const settings =
     (await db.doc("settings/notifications").get()).data() || {};
   // Quiet hours live wherever the owner set them. The only screen that

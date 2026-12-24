@@ -4,15 +4,20 @@
  */
 const fs = require("fs");
 const { backupState, brokenOff } = require("../functions/offsite-backup.js");
+const access = require("../functions/access.js");
 const sg = require("../functions/safeguards.js");
+const vs = require("../functions/vendor-statement.js");
 
 module.exports = function mount(app, { db, express, requireStaffAny, SUPER_ADMINS, log,
   driveState, driveBackup }) {
   // Any login that works with invoices, quotations or the ledger.
   const STAFF = ["accounts.view", "invoices.view", "invoices.create",
     "quotations.manage"];
-  const whoOf = async (req, res) => {
-    const gate = await requireStaffAny(req, STAFF);
+  // And whoever takes out a statement may send it on WhatsApp.
+  const STATEMENTS = ["statements.agent", "statements.customer",
+    "statements.vendor"];
+  const whoOf = async (req, res, perms) => {
+    const gate = await requireStaffAny(req, perms);
     if (!gate.ok) {
       res.status(gate.status).json({ error: gate.error });
       return null;
@@ -20,14 +25,16 @@ module.exports = function mount(app, { db, express, requireStaffAny, SUPER_ADMIN
     const s = (await db.collection("staff").doc(gate.email).get()).data() || {};
     return { email: gate.email, name: String(s.name || gate.email),
       department: String(s.department || ""), role: String(s.role || ""),
-      accounts: s.department === "accounts" ||
-        (s.perms || {})["accounts.desk"] === true,
+      departments: access.departmentsOf(s),
+      accounts: access.isAccounts(s),
+      holds: (id) => access.holds(s, id,
+        { owner: SUPER_ADMINS.includes(gate.email) }),
       super: SUPER_ADMINS.includes(gate.email) };
   };
-  const route = (method, path, fn, json = true) => {
+  const route = (method, path, fn, json = true, perms = STAFF) => {
     const handler = async (req, res, next) => {
       try {
-        const who = await whoOf(req, res);
+        const who = await whoOf(req, res, perms);
         if (!who) return;
         const out = await fn(who, req, res);
         if (out) res.status(out.status).json(out.body);
@@ -38,7 +45,7 @@ module.exports = function mount(app, { db, express, requireStaffAny, SUPER_ADMIN
     if (method === "post") app.post(path, json ? express.json({ limit: "12mb" }) : (q, s, n) => n(), handler);
     else app.get(path, handler);
   };
-  const finance = (who) => who.super || who.department === "accounts"
+  const finance = (who) => who.super || who.accounts
     || who.role === "systemAdmin";
   const no = (error) => ({ status: 403, body: { error } });
 
@@ -75,6 +82,19 @@ module.exports = function mount(app, { db, express, requireStaffAny, SUPER_ADMIN
     return { status: 200, body: { ok: true, ...(await sg.overdue(db, { days })) } };
   });
 
+  // A vendor's statement (functions/vendor-statement.js): Accounts, the
+  // CEO, and whoever he gave "Vendor statements". Without "Statements of
+  // every account" only the vendors of the login's own bills.
+  const vendorReader = (who) => ({ email: who.email,
+    departments: who.departments, every: who.holds("statements.every"),
+    chart: finance(who) });
+  route("get", "/admin/vendor-accounts",
+    (who) => vs.vendorAccounts(db, vendorReader(who)),
+    true, ["statements.vendor"]);
+  route("get", "/admin/vendor-statement",
+    (who, req) => vs.vendorStatement(db, vendorReader(who), req.query),
+    true, ["statements.vendor"]);
+
   route("get", "/admin/backups", async (who) => (who.super
     ? { status: 200, body: { ok: true, ...(await backupState(db, driveState)) } }
     : no("Only the CEO sees the backups.")));
@@ -107,6 +127,13 @@ module.exports = function mount(app, { db, express, requireStaffAny, SUPER_ADMIN
 
   route("post", "/admin/whatsapp/send", async (who, req) => {
     const b = req.body || {};
+    // A statement follows its own option, as the statement itself does;
+    // every other paper asks what it always asked, not a statement's tick.
+    const paper = sg.statementOptions(b);
+    if (paper ? !paper.some((id) => who.holds(id))
+      : !(await requireStaffAny(req, STAFF)).ok) {
+      return no(access.refusal(paper || ["invoices.view", "quotations.manage"]));
+    }
     const out = await sg.sendWhatsapp({ to: b.to, message: b.message,
       pdfBase64: String(b.pdfBase64 || ""), filename: String(b.filename || "document.pdf") });
     if (out.status === 200) {
@@ -115,5 +142,5 @@ module.exports = function mount(app, { db, express, requireStaffAny, SUPER_ADMIN
         summary: `Sent ${String(b.label || "a message").slice(0, 80)} on WhatsApp` });
     } else if (out.status !== 503) log.warn("whatsapp send failed", { status: out.status });
     return out;
-  });
+  }, true, [...STATEMENTS, ...STAFF]);
 };

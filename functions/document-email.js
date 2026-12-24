@@ -10,7 +10,11 @@
  * read every word a customer will receive.
  */
 
-/** kind -> label, the permissions that may send it, and its wording. */
+/**
+ * kind -> label, the permissions of which one may send it, and its
+ * wording. A statement follows the option that opens the statement
+ * itself (functions/access.js): whoever may take it out may send it.
+ */
 const DOC_KINDS = {
   invoice: {
     label: "Invoice",
@@ -32,20 +36,26 @@ const DOC_KINDS = {
   },
   customerStatement: {
     label: "Statement of account",
-    permissions: ["accounts.view", "accounts.reports"],
+    permissions: ["statements.customer"],
     line: "Please find your statement of account attached.",
   },
   agentStatement: {
     label: "Agent statement",
-    permissions: ["accounts.view", "accounts.reports"],
+    permissions: ["statements.agent"],
     line: "Please find your agency statement of account attached.",
   },
   // The statement a selling desk reads through the API: invoices,
   // receipts, refunds and the balance, with no cost in it.
   accountStatement: {
     label: "Statement of account",
-    permissions: ["invoices.view"],
+    permissions: ["statements.agent", "statements.customer"],
     line: "Please find your statement of account attached.",
+  },
+  // What we owe a supplier, in his own words: his bills, our payments.
+  vendorStatement: {
+    label: "Vendor statement",
+    permissions: ["statements.vendor"],
+    line: "Please find the statement of your account with us attached.",
   },
   quotation: {
     label: "Quotation",
@@ -163,6 +173,10 @@ function defaultSubject(kind, number, company = "MavensFly Travel & Tours") {
   return `${k ? k.label : "Document"} ${number} from ${company}`;
 }
 
+/** What an open balance is called: on a vendor's statement we owe him. */
+const dueLabel = (kind) => (kind === "vendorStatement"
+  ? "Balance payable to you" : "Balance due");
+
 /** The message a send starts with; staff may change it. */
 function defaultMessage(kind, { customerName = "", amountText = "",
   dueText = "", periodText = "" } = {}) {
@@ -175,7 +189,7 @@ function defaultMessage(kind, { customerName = "", amountText = "",
         ? `Invoice total: ${amountText}.`
         : `Amount: ${amountText}.`);
   }
-  if (dueText) lines.push(`Balance due: ${dueText}.`);
+  if (dueText) lines.push(`${dueLabel(kind)}: ${dueText}.`);
   if (kind === "paymentReminder") {
     lines.push("", "If you have already paid, please disregard this " +
       "reminder, with our thanks.");
@@ -213,7 +227,7 @@ function composeDocumentEmail(v, sender = {}, company = {}) {
     ...(v.periodText ? [["Period", v.periodText]] : []),
     ...(v.amountText ? [[v.kind === "receipt" ? "Amount received"
       : "Amount", v.amountText]] : []),
-    ...(v.dueText ? [["Balance due", v.dueText]] : []),
+    ...(v.dueText ? [[dueLabel(v.kind), v.dueText]] : []),
   ].map(([l, val]) =>
     `<tr><td style="padding:6px 0;color:#5b6b82;font-size:13px">${esc(l)}` +
     `</td><td align="right" style="padding:6px 0;color:#10213f;` +

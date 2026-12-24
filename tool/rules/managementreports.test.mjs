@@ -15,7 +15,7 @@ const check = (name, cond, detail = '') => {
   if (cond) { console.log(`  ok    ${name}`); pass++; }
   else { console.log(`  FAIL  ${name}${detail ? `\n        ${detail}` : ''}`); fail++; }
 };
-const scope = (o = {}) => ({ email: 'ceo@mf.dev', name: 'CEO', department: 'super', isAdmin: true, hasIdentity: true, ...o });
+const scope = (o = {}) => ({ email: 'ceo@mf.dev', name: 'CEO', department: 'super', isOwner: !o.department, isAdmin: true, hasIdentity: true, ...o });
 const sana = scope({ email: 'sana@mf.dev', name: 'Sana', department: 'sales', isAdmin: false });
 const salesPerms = { 'quotations.view': true };
 const q = (number, o = {}) => ({ number, date: '2026-12-05', customer: 'Ali', type: 'UMR', clientType: 'B2C', totalPax: 2, netTotalPkr: 100000, status: 'Sent', preparedBy: 'Sana', createdBy: 'sana@mf.dev', quotation: {}, ...o });
@@ -65,10 +65,20 @@ console.log('\n2. who may run what');
   check('and are not on its catalogue', !mr.catalog(sana, salesPerms).some((c) => ['collections', 'vendorPayments', 'invoices'].includes(c.key)) && mr.catalog(sana, salesPerms).some((c) => c.key === 'quotations'));
   const acc = scope({ email: 'acc@mf.dev', name: 'Acc', department: 'accounts', isAdmin: false });
   check('Accounts reads every invoice and the collections', mr.run('invoices', data, acc, {}, { today: T }).total === 2 && mr.run('collections', data, acc, {}, { today: T }).ok);
-  r = mr.run('invoices', data, sana, { 'invoices.view': true }, { today: T });
-  check('a salesperson reads the invoices she made', r.total === 1 && r.rows[0].number === 'INV-1');
-  check('…not a Sales colleague\'s', mr.run('invoices', data, { ...sana, email: 'bilal@mf.dev', name: 'Bilal' }, { 'invoices.view': true }, { today: T }).total === 0);
-  check('a service desk reads its department\'s', mr.run('invoices', data, { ...sana, email: 'x@mf.dev', name: 'X', department: 'visas' }, { 'invoices.view': true }, { today: T }).total === 1);
+  // The register of invoices and what is outstanding are the Accounts
+  // desk's (owner, 23 Dec); by name ("Financial reports") on own records.
+  const claims = scope({ email: 'claims@mf.dev', name: 'Claims', department: 'super', isAdmin: false });
+  check('a record that only calls itself the owner opens nothing', mr.catalog(claims, {}).length === 0 && mr.run('vendorPayments', data, claims, {}, {}).status === 403);
+  const boss = scope({ email: 'boss@mf.dev', name: 'Boss', department: 'operations' });
+  check('invoices alone do not open the register or the receivables', ['invoices', 'receivables'].every((k) => mr.run(k, data, sana, { 'invoices.view': true }, { today: T }).status === 403));
+  check('nor does the role Admin (Manager), nor the company\'s money', ['invoices', 'receivables', 'collections', 'vendorPayments'].every((k) => mr.run(k, data, boss, {}, { today: T }).status === 403)
+    && mr.run('quotations', data, boss, {}, { today: T }).total === 5);
+  const byName = { 'invoices.view': true, 'accounts.reports': true };
+  r = mr.run('invoices', data, sana, byName, { today: T });
+  check('a salesperson with financial reports reads the invoices she made', r.total === 1 && r.rows[0].number === 'INV-1');
+  check('…not a Sales colleague\'s', mr.run('invoices', data, { ...sana, email: 'bilal@mf.dev', name: 'Bilal' }, byName, { today: T }).total === 0);
+  check('a service desk reads its department\'s', mr.run('invoices', data, { ...sana, email: 'x@mf.dev', name: 'X', department: 'visas' }, byName, { today: T }).total === 1);
+  check('and never the company\'s money', mr.run('collections', data, sana, byName, { today: T }).status === 403);
   check('a login with no identity gets nothing', mr.run('quotations', data, null, {}, { today: T }).status === 403);
   check('an unknown report is refused', mr.run('nope', data, scope(), {}, {}).status === 400);
 }
@@ -171,6 +181,8 @@ for (const d of data.invoices) await db.doc(`invoices/${d.number}`).set(d);
   check('another login does not see it, and cannot delete it', (await get('views')).body.views.length === 0 && (await post('views', { op: 'delete', id })).status === 404);
   r = await post('run', { report: 'quotations', filters: { preset: 'thisMonth' } });
   check('an Admin reads every quotation; a preset is resolved by the server', r.status === 200 && r.body.filters.from.endsWith('-01'));
+  check('an Admin reads no company money, and it is not on his list', (await post('run', { report: 'collections' })).status === 403
+    && !(await get('catalog')).body.reports.some((c) => ['invoices', 'receivables', 'collections', 'vendorPayments'].includes(c.key)));
   email = 'hr@mf.dev';
   r = await get('catalog');
   check('a login with none of the permissions has no report to open', (r.status === 403 || r.body.reports.length === 0) && (await post('run', { report: 'quotations' })).status === 403);
@@ -188,6 +200,42 @@ for (const d of data.invoices) await db.doc(`invoices/${d.number}`).set(d);
   out = await sched.runScheduled();
   check('a switched-off owner\'s report is not sent, and the reason is kept', out.failed === 1 && sent.length === 1 && /switched off/.test(((await db.collection('reportViews').doc(id).get()).data() || {}).lastError));
   email = 'sana@mf.dev';
+
+  // Who a report goes to: a login that is on, and for the books one that may open them.
+  const acc = { 'accounts.view': true, 'invoices.view': true };
+  await staff('nida@mf.dev', 'Nida', 'accounts', acc);
+  await staff('omar@mf.dev', 'Omar', 'accounts', acc);
+  await staff('left@mf.dev', 'Left', 'accounts', acc);
+  await staff('bilal@mf.dev', 'Bilal', 'sales', { 'quotations.view': true });
+  await db.doc('staff/left@mf.dev').set({ enabled: false }, { merge: true });
+  email = 'nida@mf.dev';
+  const plan = (report, emails, more = {}) => post('views', { name: `Bills ${emails}`, report, frequency: 'daily', emails, ...more });
+  r = await plan('vendorPayments', 'left@mf.dev');
+  check('a schedule to somebody switched off is refused in words', r.status === 400 && /left@mf\.dev is switched off\./.test(r.body.error), JSON.stringify(r));
+  r = await plan('vendorPayments', 'omar@mf.dev, bilal@mf.dev');
+  check('the books to somebody who may not open them too', r.status === 400 && /bilal@mf\.dev may not open this report/.test(r.body.error), JSON.stringify(r));
+  check('a sales report still goes to any colleague who is on', (await plan('quotations', 'bilal@mf.dev')).status === 200);
+  check('and the books to a colleague in Accounts', (await plan('vendorPayments', 'omar@mf.dev')).status === 200);
+  // Saved before this rule, or before somebody left.
+  const stored = (key, owner, report, emails) => db.doc(`reportViews/${key}`).set({ name: key, report, filters: {}, frequency: 'daily', emails, owner, ownerName: owner, lastSentDay: '' });
+  for (const d of (await db.collection('reportViews').get()).docs) await d.ref.delete();
+  await stored('mixed', 'nida@mf.dev', 'vendorPayments', ['left@mf.dev', 'bilal@mf.dev', 'omar@mf.dev']);
+  await stored('nobody', 'nida@mf.dev', 'vendorPayments', ['left@mf.dev', 'bilal@mf.dev']);
+  await stored('sales', 'nida@mf.dev', 'quotations', ['left@mf.dev', 'bilal@mf.dev']);
+  await staff('odd@mf.dev', 'Odd', 'accounts', acc); await staff('odd2@mf.dev', 'Odd', 'accounts', acc);
+  await db.doc('staff/odd@mf.dev').set({ enabled: 'false' }, { merge: true });
+  const noField = { ...db.store.get('staff/odd2@mf.dev') }; delete noField.enabled; db.store.set('staff/odd2@mf.dev', noField);
+  await stored('word', 'odd@mf.dev', 'vendorPayments', ['omar@mf.dev']); await stored('missing', 'odd2@mf.dev', 'vendorPayments', ['omar@mf.dev']);
+  sent.length = 0;
+  out = await sched.runScheduled();
+  const to = (key) => sent.filter((m) => m.subject.includes(` ${key} `)).map((m) => m.to).join();
+  const why = (key) => (db.store.get(`reportViews/${key}`) || {}).lastError || '';
+  check('the books go only to who may open them and is still here', to('mixed') === 'omar@mf.dev', to('mixed'));
+  check('and the view says who was left out', /left@mf\.dev, bilal@mf\.dev/.test(why('mixed')), why('mixed'));
+  check('with nobody left nothing is sent, and the reason is kept', to('nobody') === '' && /^Nobody/.test(why('nobody')), why('nobody'));
+  check('a sales report leaves out only who is switched off', to('sales') === 'bilal@mf.dev', to('sales'));
+  check('an owner whose record does not say he is on gets nothing out', to('word') === '' && to('missing') === '' && /switched off/.test(why('word')) && /switched off/.test(why('missing')), JSON.stringify([why('word'), why('missing')]));
+  check('three failed, two went', out.sent === 2 && out.failed === 3, JSON.stringify(out));
 }
 srv.close();
 

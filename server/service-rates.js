@@ -6,6 +6,7 @@
  * Accounts maintains none.
  */
 const sr = require("../functions/service-rates.js");
+const access = require("../functions/access.js");
 
 function mountServiceRates(app, { express, db, log, requireStaffAny,
   SUPER_ADMINS }) {
@@ -29,7 +30,7 @@ function mountServiceRates(app, { express, db, log, requireStaffAny,
     const admin = owner || granted ||
       (staff.role === "systemAdmin" && staff.department !== "accounts");
     // Supplier cost rates: only the logins that see booking costs.
-    const costs = admin || staff.department === "accounts" ||
+    const costs = admin || access.isAccounts(staff) ||
       (staff.perms || {})["accounts.costing"] === true;
     return { email: gate.email, costs, name: String(staff.name || gate.email),
       department: String(staff.department || ""), owner, admin };
