@@ -22,7 +22,13 @@ import 'quotation_summary_pdf.dart';
 const double _side = 30;
 
 /// Builds the premium [pw.Document] (sync - lets tests count pages).
-pw.Document buildPremiumQuotationDocument(QuotationDocument doc) {
+///
+/// One that is a few lines too long is set with less air where that saves a
+/// page ([inFewerPages]).
+pw.Document buildPremiumQuotationDocument(QuotationDocument doc) =>
+    inFewerPages((tight) => _build(doc, tight: tight));
+
+pw.Document _build(QuotationDocument doc, {required bool tight}) {
   final L = DocStrings(doc.language);
   final pdf = pw.Document(
     title: 'Quotation ${doc.quotationNo}',
@@ -31,7 +37,7 @@ pw.Document buildPremiumQuotationDocument(QuotationDocument doc) {
   final cross = L.rtl ? pw.CrossAxisAlignment.end : pw.CrossAxisAlignment.start;
   final roe = doc.pricing.roe;
   pw.Widget pad(pw.Widget child, {double top = 0}) => pw.Padding(
-    padding: pw.EdgeInsets.fromLTRB(_side, top, _side, 0),
+    padding: pw.EdgeInsets.fromLTRB(_side, tight ? top * .55 : top, _side, 0),
     child: child,
   );
 
@@ -77,8 +83,8 @@ pw.Document buildPremiumQuotationDocument(QuotationDocument doc) {
               top: 3,
             ),
         ],
-        pw.Inseparable(child: pad(_summary(doc, L), top: 12)),
-        pw.Inseparable(child: pad(_steps(L), top: 10)),
+        pw.Inseparable(child: pad(_summary(doc, L, tight: tight), top: 12)),
+        pw.Inseparable(child: pad(_steps(L, tight: tight), top: 10)),
         if (doc.included.isNotEmpty || doc.excluded.isNotEmpty)
           pad(
             pw.Row(
@@ -110,7 +116,7 @@ pw.Document buildPremiumQuotationDocument(QuotationDocument doc) {
           for (var i = 0; i < doc.terms.length; i++)
             pad(_numbered(i + 1, doc.terms[i], L), top: 3),
         ],
-        pw.Inseparable(child: pad(_help(doc, L), top: 10)),
+        pw.Inseparable(child: pad(_help(doc, L, tight: tight), top: 10)),
       ],
     ),
   );
@@ -294,20 +300,53 @@ pw.Widget _whoAndWhen(QuotationDocument doc, DocStrings l) {
   );
 }
 
+/// The name of a service, where the reader starts: at the right in Urdu.
+/// Beside it what the section says at a glance ("MAKKAH · 5 NIGHTS"); what
+/// finds no room there goes to a second line.
 pw.Widget _sectionHead(DocumentSection s, DocStrings l) => pw.Row(
-  mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
   crossAxisAlignment: pw.CrossAxisAlignment.end,
   children: rtl([
     _heading(l.urdu ? l.kicker(s.kicker) : s.title, l),
-    if (s.highlights.isNotEmpty)
-      pw.Padding(
+    pw.SizedBox(width: 12),
+    pw.Expanded(
+      child: pw.Padding(
         padding: const pw.EdgeInsets.only(bottom: 6),
-        child: pw.Text(
-          s.highlights.map((h) => l.urdu ? l.rsAuto(h) : h).join('   '),
-          style: l.b(10.5, DocPdfColors.navy, bold: true),
+        child: pw.Wrap(
+          alignment: l.rtl ? pw.WrapAlignment.start : pw.WrapAlignment.end,
+          spacing: 8.7,
+          runSpacing: 2,
+          children: [
+            for (final h in s.highlights)
+              pw.Text(
+                l.urdu ? l.rsAuto(h) : h,
+                style: l.b(10.5, DocPdfColors.navy, bold: true),
+              ),
+          ],
         ),
       ),
+    ),
   ], l),
+);
+
+/// [children] one after the other from the side the reader starts at, the
+/// right one in Urdu. What finds no room goes to the next line, never past
+/// the edge of the paper.
+pw.Widget _fromTheStart(
+  DocStrings l, {
+  required double spacing,
+  required double runSpacing,
+  required List<pw.Widget> children,
+}) => pw.Directionality(
+  textDirection: l.rtl ? pw.TextDirection.rtl : pw.TextDirection.ltr,
+  child: pw.Wrap(
+    spacing: spacing,
+    runSpacing: runSpacing,
+    children: [
+      for (final child in children)
+        // Their words are in drawing order already (see DocStrings).
+        pw.Directionality(textDirection: pw.TextDirection.ltr, child: child),
+    ],
+  ),
 );
 
 /// The facts of a line, labelled: its own, or the section's columns.
@@ -384,22 +423,15 @@ pw.Widget _lineRow(
               if (facts.isNotEmpty)
                 pw.Padding(
                   padding: const pw.EdgeInsets.only(top: 5),
-                  child: l.rtl
-                      ? pw.Row(
-                          mainAxisAlignment: pw.MainAxisAlignment.end,
-                          children: [
-                            for (final f in facts.reversed)
-                              pw.Padding(
-                                padding: const pw.EdgeInsets.only(left: 18),
-                                child: fact(f),
-                              ),
-                          ],
-                        )
-                      : pw.Wrap(
-                          spacing: 20,
-                          runSpacing: 4,
-                          children: [for (final f in facts) fact(f)],
-                        ),
+                  // Urdu begins at the right: there the dates of a hotel with
+                  // a confirmation number and meals used to stand outside the
+                  // sheet.
+                  child: _fromTheStart(
+                    l,
+                    spacing: l.rtl ? 18 : 20,
+                    runSpacing: 4,
+                    children: [for (final f in facts) fact(f)],
+                  ),
                 ),
             ],
           ),
@@ -463,7 +495,7 @@ pw.Widget _subtotal(DocumentSection s, DocStrings l, double roe) =>
 /// The Summary: how the total came about, where there is more to say than
 /// the bars do; then every figure in a bar of its own; then the money
 /// received, if any.
-pw.Widget _summary(QuotationDocument doc, DocStrings l) {
+pw.Widget _summary(QuotationDocument doc, DocStrings l, {bool tight = false}) {
   final p = doc.pricing;
   // QA-07: the by-age prices are before any discount, so what is left
   // for the other services is the price BEFORE discount less them.
@@ -523,12 +555,17 @@ pw.Widget _summary(QuotationDocument doc, DocStrings l) {
           words('Other services and charges: PKR ${pdfMoney0(otherPkr)}'),
         pw.SizedBox(height: 3),
       ],
+      // The two parts of a quotation in two currencies, each named by what it
+      // is: "Total in SAR" below is the whole quotation in riyals.
       if (mixed) ...[
         line(
-          l.pick('Price in Saudi Riyal', 'قیمت ریال میں'),
+          l.pick('Services priced in riyals', 'ریال والی سروسز'),
           l.moneySar(riyals),
         ),
-        line(l.pick('Priced in rupees', 'روپے والی سروسز'), l.moneyPkr(rupees)),
+        line(
+          l.pick('Services priced in rupees', 'روپے والی سروسز'),
+          l.moneyPkr(rupees),
+        ),
       ],
       if (p.discountPkr > 0) ...[
         line(
@@ -540,7 +577,7 @@ pw.Widget _summary(QuotationDocument doc, DocStrings l) {
         line(l.discount, l.seq(['-', l.moneyPkr(p.discountPkr)])),
       ],
       if (mixed || p.discountPkr > 0) pw.SizedBox(height: 4),
-      summaryBars(QuotationSummary.ofDocument(doc), l),
+      summaryBars(QuotationSummary.ofDocument(doc), l, tight: tight),
       if (p.totalReceivedPkr > 0) ...[
         pw.SizedBox(height: 3),
         line(l.totalReceived, l.moneyPkr(p.totalReceivedPkr)),
@@ -550,14 +587,14 @@ pw.Widget _summary(QuotationDocument doc, DocStrings l) {
   );
 }
 
-pw.Widget _steps(DocStrings l) => pw.Container(
+pw.Widget _steps(DocStrings l, {bool tight = false}) => pw.Container(
   width: double.infinity,
   decoration: pw.BoxDecoration(
     color: DocPdfColors.paper,
     border: pw.Border.all(color: DocPdfColors.hairline, width: 0.8),
     borderRadius: pw.BorderRadius.circular(6),
   ),
-  padding: const pw.EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+  padding: pw.EdgeInsets.symmetric(horizontal: 12, vertical: tight ? 6 : 9),
   child: pw.Column(
     crossAxisAlignment: l.rtl
         ? pw.CrossAxisAlignment.end
@@ -567,16 +604,28 @@ pw.Widget _steps(DocStrings l) => pw.Container(
         l.pick('How to book', 'بکنگ کیسے کریں'),
         style: l.b(12, DocPdfColors.navy, bold: true),
       ),
-      pw.SizedBox(height: 4),
-      for (final step in l.howToPaySteps)
-        pw.Padding(
-          padding: const pw.EdgeInsets.only(top: 2),
-          child: pw.Text(
-            step,
-            textAlign: blockAlign(l),
-            style: l.b(9.5, DocPdfColors.ink, height: 1.3),
+      pw.SizedBox(height: tight ? 2 : 4),
+      if (tight)
+        // Beside each other as far as the line goes.
+        _fromTheStart(
+          l,
+          spacing: 14,
+          runSpacing: 2,
+          children: [
+            for (final step in l.howToPaySteps)
+              pw.Text(step, style: l.b(9.5, DocPdfColors.ink, height: 1.3)),
+          ],
+        )
+      else
+        for (final step in l.howToPaySteps)
+          pw.Padding(
+            padding: const pw.EdgeInsets.only(top: 2),
+            child: pw.Text(
+              step,
+              textAlign: blockAlign(l),
+              style: l.b(9.5, DocPdfColors.ink, height: 1.3),
+            ),
           ),
-        ),
     ],
   ),
 );
@@ -633,8 +682,19 @@ pw.Widget _numbered(int n, String text, DocStrings l) => pw.Row(
 );
 
 /// "Questions? Call or WhatsApp us" with every way to reach the desk.
-pw.Widget _help(QuotationDocument doc, DocStrings l) {
+pw.Widget _help(QuotationDocument doc, DocStrings l, {bool tight = false}) {
   final c = doc.company;
+  final question = pw.Text(
+    l.helpStrip,
+    textAlign: blockAlign(l),
+    style: l.b(12, DocPdfColors.navy, bold: true),
+  );
+  final mail = pw.Text(
+    '${c.email} · ${c.website}',
+    style: l.b(9, DocPdfColors.ink),
+  );
+  // The Urdu question and the address are wider together than the box.
+  final beside = tight && !l.rtl;
   return pw.Container(
     width: double.infinity,
     decoration: pw.BoxDecoration(
@@ -642,25 +702,31 @@ pw.Widget _help(QuotationDocument doc, DocStrings l) {
       border: pw.Border.all(color: DocPdfColors.gold, width: 0.8),
       borderRadius: pw.BorderRadius.circular(6),
     ),
-    padding: const pw.EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+    padding: pw.EdgeInsets.symmetric(horizontal: 12, vertical: tight ? 6 : 9),
     child: pw.Column(
       crossAxisAlignment: l.rtl
           ? pw.CrossAxisAlignment.end
           : pw.CrossAxisAlignment.start,
       children: [
-        pw.Text(
-          l.helpStrip,
-          textAlign: blockAlign(l),
-          style: l.b(12, DocPdfColors.navy, bold: true),
-        ),
+        if (beside)
+          pw.SizedBox(
+            width: double.infinity,
+            child: pw.Wrap(
+              alignment: pw.WrapAlignment.spaceBetween,
+              crossAxisAlignment: pw.WrapCrossAlignment.end,
+              spacing: 12,
+              children: [question, mail],
+            ),
+          )
+        else
+          question,
         pw.SizedBox(height: 3),
         pw.Text(
           l.contactLine(c.managerPhone, c.supportPhone),
           textAlign: blockAlign(l),
           style: l.b(10.5, DocPdfColors.ink, bold: true),
         ),
-        pw.SizedBox(height: 2),
-        pw.Text('${c.email} · ${c.website}', style: l.b(9, DocPdfColors.ink)),
+        if (!beside) ...[pw.SizedBox(height: 2), mail],
       ],
     ),
   );

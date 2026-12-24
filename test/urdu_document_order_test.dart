@@ -621,6 +621,17 @@ void main() {
                   infantsNotCounted: true),
               SummaryFigure.perPerson),
           'فی شخص رقم (2 مسافر، شیر خوار شامل نہیں)');
+      // Rooms of different sizes: the share of one person is an average.
+      final average = QuotationSummary.of(
+          netPkr: 1250000, roe: 76, sharedBy: 5, average: true);
+      expect([
+        for (final f in SummaryFigure.values) ur.summaryLabelText(average, f),
+      ], [
+        'کل رقم',
+        'فی شخص اوسط رقم (5 مسافر)',
+        'کل رقم ریال میں',
+        'فی شخص اوسط رقم ریال میں',
+      ]);
       expect([
         for (final f in SummaryFigure.values) ur.summaryAmount(_five, f),
       ], [

@@ -97,6 +97,28 @@ void main() {
         ['MAKKAH · 3 NIGHTS']);
   });
 
+  test('a night counts once, however many rooms the group sleeps in', () {
+    // A double, a triple and a quad for the same five nights in Makkah and
+    // the same four in Madinah said "15 NIGHTS", "12 NIGHTS", "27 TOTAL".
+    final s = _sections(QuotationType.umrahFullPackage, hotels: [
+      for (var room = 0; room < 3; room++) ...[
+        _hotel('Makkah', 'Swissotel', 10, 5),
+        _hotel('Madinah', 'Pullman Zamzam', 15, 4),
+      ],
+    ]).single;
+    expect(s.highlights,
+        ['MAKKAH · 5 NIGHTS', 'MADINAH · 4 NIGHTS', '9 NIGHTS TOTAL']);
+    expect(s.lines, hasLength(6));
+    // Two hotels one after the other in one city add up; a night they share
+    // does not.
+    expect(
+        _sections(QuotationType.hotel, hotels: [
+          _hotel('Makkah', 'X', 10, 3),
+          _hotel('makkah ', 'Y', 12, 4),
+        ]).single.highlights,
+        ['MAKKAH · 6 NIGHTS']);
+  });
+
   test('flights lead with the sector; a group says so; tours are cards', () {
     final g = _sections(QuotationType.groupTicket,
         services: [_svc('PIA group', 'LHE-JED-LHE')]).single;

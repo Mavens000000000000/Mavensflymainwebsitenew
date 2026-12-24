@@ -18,6 +18,11 @@ const caseNumber = 'MFLY-UMR-2026-8801';
 /// in riyals, 1 SAR = PKR 76.
 const agreedCase = 'Five adults, priced in riyals, an agreed total';
 
+/// The everyday family: one visa line for the adults, one for the children,
+/// both at one price.
+const familyCase =
+    'Adults and children pay the same visa: one price per person';
+
 final quotationCases = [
   for (final c
       in (json.decode(
