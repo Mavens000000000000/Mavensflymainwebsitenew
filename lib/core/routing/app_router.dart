@@ -879,8 +879,10 @@ class _AdminErrorBoundaryState extends State<_AdminErrorBoundary> {
                 const Icon(Icons.error_outline,
                     size: 40, color: AppColors.gold600),
                 const SizedBox(height: 12),
+                // The page is light in the night look too: its words say
+                // their colour, or they stand white on white.
                 Text('The console failed to render',
-                    style: AppType.h3()),
+                    style: AppType.h3(color: AppColors.textPrimary)),
                 const SizedBox(height: 8),
                 SelectableText('${error.exception}',
                     textAlign: TextAlign.center,
@@ -893,7 +895,9 @@ class _AdminErrorBoundaryState extends State<_AdminErrorBoundary> {
                     child: SingleChildScrollView(
                       child: SelectableText('$stack',
                           style: const TextStyle(
-                              fontSize: 11, fontFamily: 'monospace')),
+                              fontSize: 11,
+                              fontFamily: 'monospace',
+                              color: AppColors.textSecondary)),
                     ),
                   ),
                 ],

@@ -90,6 +90,51 @@ class _Fs extends FirebaseFirestorePlatform {
   DocumentReferencePlatform doc(String p) => _Doc(this, p);
   @override
   WriteBatchPlatform batch() => _Batch(this);
+
+  /// One transaction, as Release 3's writer makes it: every read sees the
+  /// ledger as it stands (a failing look-up fails here too), every write
+  /// lands as ONE batch, counted once in [HeldLedger.commits], refused as
+  /// a whole by [HeldLedger.refuse]. Nobody else writes meanwhile in a
+  /// test, so one attempt is the transaction.
+  @override
+  Future<T?> runTransaction<T>(TransactionHandler<T> transactionHandler,
+      {Duration timeout = const Duration(seconds: 30),
+      int maxAttempts = 5}) async {
+    final tx = _Txn(this);
+    final out = await transactionHandler(tx);
+    await tx.batch.commit();
+    return out;
+  }
+}
+
+class _Txn extends TransactionPlatform {
+  _Txn(this.fs) : batch = _Batch(fs);
+  final _Fs fs;
+  final _Batch batch;
+
+  @override
+  Future<DocumentSnapshotPlatform> get(String documentPath) =>
+      _Doc(fs, documentPath).get();
+
+  @override
+  TransactionPlatform delete(String documentPath) {
+    batch.delete(documentPath);
+    return this;
+  }
+
+  @override
+  TransactionPlatform update(
+      String documentPath, Map<FieldPath, dynamic> data) {
+    batch.update(documentPath, data);
+    return this;
+  }
+
+  @override
+  TransactionPlatform set(String documentPath, Map<String, dynamic> data,
+      [SetOptions? options]) {
+    batch.set(documentPath, data, options);
+    return this;
+  }
 }
 
 class _Doc extends DocumentReferencePlatform {
@@ -182,6 +227,7 @@ class _Batch extends WriteBatchPlatform {
   /// Fields laid over a document that is there already (a merged set, or
   /// an update): how a whole entry is voided in one batch.
   final _merges = <String, Map<String, dynamic>>{};
+  final _deletes = <String>{};
   @override
   void set(String documentPath, Map<String, dynamic> data,
       [SetOptions? options]) {
@@ -199,6 +245,8 @@ class _Batch extends WriteBatchPlatform {
         for (final e in data.entries) e.key.components.join('.'): e.value,
       };
   @override
+  void delete(String documentPath) => _deletes.add(documentPath);
+  @override
   Future<void> commit() async {
     final led = fs.led;
     led._onTheWay.add(_sets);
@@ -208,6 +256,9 @@ class _Batch extends WriteBatchPlatform {
     led.docs.addAll(_sets);
     for (final e in _merges.entries) {
       led.docs[e.key] = {...?led.docs[e.key], ...e.value};
+    }
+    for (final path in _deletes) {
+      led.docs.remove(path);
     }
     led.commits++;
     led.changes.add(null);

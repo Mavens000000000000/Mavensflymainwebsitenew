@@ -18,6 +18,7 @@ import '../../../core/utils/format.dart';
 import '../../../data/invoice_costs.dart'
     show kCostServices, costServiceForCategory, vendorsForService;
 import '../../../data/models/cms_models.dart';
+import '../../../data/models/finance_access.dart';
 import '../../../data/quotation_link.dart';
 import '../admin_finance.dart' show showPartyDialog;
 import '../admin_providers.dart';
@@ -725,7 +726,15 @@ class _DetailState extends ConsumerState<QuotationDetailDialog> {
               if (mounted) await _load();
             },
             icon: const Icon(Icons.payments_outlined, size: 18),
-            label: const Text('Submit or verify a payment'),
+            // Accounts verifies there; a selling desk hands its money in.
+            label: Text(
+              showsFinance(
+                    ref.watch(staffSelfProvider).value,
+                    FinanceOption.desk,
+                  )
+                  ? 'Submit or verify a payment'
+                  : 'Submit a payment',
+            ),
           ),
         ),
     ],
@@ -1452,8 +1461,10 @@ class _CostEntryState extends State<CostEntryDialog> {
       setState(() {
         if (r.missing) {
           _rate.clear();
-          _rateNote = 'No daily $cur rate. Add it in Daily ROE Management, '
-              'or type the rate agreed with the vendor.';
+          _rateNote = r.canManage
+              ? 'No daily $cur rate. Add it in Daily ROE Management, '
+                  'or type the rate agreed with the vendor.'
+              : 'No daily $cur rate. Type the rate agreed with the vendor.';
         } else {
           _rate.text = r.rate;
           _rateNote = 'Daily rate ${r.rate}'

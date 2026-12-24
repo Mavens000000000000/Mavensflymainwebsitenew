@@ -221,6 +221,41 @@ void main() {
       expect(owed(), 0);
     });
 
+    // The VOID box named who voided a journal or a receipt, and nobody for
+    // a vendor's bill.
+    testWidgets('a voided bill says who voided it and when, until it comes '
+        'back', (t) async {
+      inv = invoice('0001', [visa('ZZ Test One')]);
+      put(inv, '1', 240000);
+      await desks(t);
+      await register(t, ceo);
+      await press(t, ceo, 'voucher-void-$_n-COST-1');
+      await answer(t, ceo, 'Void entry');
+      Object? stored(String field) =>
+          store.docs['finTxns/$_n-COST-1']![field];
+      expect(stored('voided'), isTrue);
+      expect(stored('voidedBy'), ceo.perms.email);
+      expect(
+        DateTime.now().difference(DateTime.parse('${stored('voidedAt')}')),
+        lessThan(const Duration(hours: 1)),
+      );
+      await entry(t, ceo, '$_n-COST-1');
+      expect(
+        on(
+          ceo,
+          find.descendant(
+            of: find.byKey(const ValueKey('voucher-detail-dialog')),
+            matching: find.textContaining('Voided by ceo on '),
+          ),
+        ),
+        findsOneWidget,
+      );
+      await press(t, ceo, 'voucher-detail-unvoid');
+      await answer(t, ceo, 'Un-void entry');
+      expect(stored('voided'), isFalse);
+      expect([stored('voidedBy'), stored('voidedAt')], [null, null]);
+    });
+
     testWidgets('the story of a correction says "cancelled"', (t) async {
       inv = invoice('0001', [visa('ZZ Test One')]);
       put(inv, '1', 240000);

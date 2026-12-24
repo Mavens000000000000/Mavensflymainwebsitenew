@@ -298,9 +298,14 @@ class LedgerRow extends StatefulWidget {
       this.faded = false,
       this.minHeight = 46,
       this.focusNode,
-      this.autofocus = false});
+      this.autofocus = false,
+      this.below});
   final List<LedgerCol> cols;
   final List<Widget> cells;
+
+  /// A line of its own under the cells, from the second column to the end of
+  /// the row: what no column has the width for.
+  final Widget? below;
   final VoidCallback? onTap;
   final bool faded;
   final double minHeight;
@@ -313,6 +318,13 @@ class LedgerRow extends StatefulWidget {
 
 class _LedgerRowState extends State<LedgerRow> {
   bool _hover = false;
+
+  Widget _cells() => Row(children: [
+        for (final (i, c) in widget.cols.indexed) ...[
+          if (i > 0) const SizedBox(width: 12),
+          c.wrap(widget.cells[i]),
+        ],
+      ]);
 
   @override
   Widget build(BuildContext context) => MouseRegion(
@@ -333,16 +345,64 @@ class _LedgerRowState extends State<LedgerRow> {
                     const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
                 decoration: BoxDecoration(
                     border: Border(bottom: BorderSide(color: cc.line))),
-                child: Row(children: [
-                  for (final (i, c) in widget.cols.indexed) ...[
-                    if (i > 0) const SizedBox(width: 12),
-                    c.wrap(widget.cells[i]),
-                  ],
-                ]),
+                child: widget.below == null
+                    ? _cells()
+                    : Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          _cells(),
+                          Padding(
+                            padding: EdgeInsets.only(
+                                left: (widget.cols.first.width ?? 0) + 12,
+                                top: 5,
+                                bottom: 2),
+                            child: widget.below,
+                          ),
+                        ]),
               ),
             ),
           ),
         ),
+      );
+}
+
+/// A line of a list on a phone, where there are no columns: what stands in
+/// [LedgerRow.below] on a laptop stands under it, and a press beside that is a
+/// press on the line. (A press shows on the white of the list, which hides it
+/// without a Material.)
+class LineWithBelow extends StatelessWidget {
+  const LineWithBelow(
+      {super.key,
+      required this.line,
+      this.below,
+      this.onTap,
+      this.indent = 16});
+  final Widget line;
+  final Widget? below;
+  final VoidCallback? onTap;
+
+  /// Where the words of [line] begin.
+  final double indent;
+
+  @override
+  Widget build(BuildContext context) => Material(
+        type: MaterialType.transparency,
+        child: below == null
+            ? line
+            : InkWell(
+                onTap: onTap,
+                excludeFromSemantics: true,
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      line,
+                      Padding(
+                          padding: EdgeInsets.fromLTRB(indent, 0, 16, 10),
+                          child: below),
+                    ]),
+              ),
       );
 }
 

@@ -134,6 +134,11 @@ const step = (db, changes) => runTransaction(db, async (tx) => {
   for (const [path, change] of changes) tx.update(doc(db, path), change);
 }, { maxAttempts: 1 });
 
+// A void carries who and when (the VOID box of an entry reads them); what
+// comes back carries neither.
+const gone = (by) => ({ voided: true, voidedBy: by, voidedAt: '2026-12-23T09:00:00.000Z' });
+const back = { voided: false, voidedBy: null, voidedAt: null };
+
 console.log('\n1. the new bill alone, while the pair of November waits');
 await check('COST-2 (December) approved on its own: taken', () =>
   assertSucceeds(step(approver, [[`finTxns/${n}-COST-2`, { approved: true }]])));
@@ -149,7 +154,7 @@ console.log('\n3. the cancellation of the closed month on its own');
 await check('COST-1-REV (30 November) approved: refused while November is closed', () =>
   assertFails(updateDoc(doc(approver, `finTxns/${n}-COST-1-REV`), { approved: true })));
 await check('COST-1 (20 November) voided: refused as well', () =>
-  assertFails(updateDoc(doc(approver, `finTxns/${n}-COST-1`), { voided: true })));
+  assertFails(updateDoc(doc(approver, `finTxns/${n}-COST-1`), gone('approver@example.test'))));
 
 console.log('\n4. the department the invoice had before it moved');
 await check('the cancellation of a Visas cost on an Umrah invoice: refused', () =>
@@ -162,13 +167,15 @@ await check('the same entry once the department is put back: taken', () =>
 console.log('\n5. a desk that may void but not approve');
 await check('un-void of the bill, approved along: refused', () =>
   assertFails(step(head, [
-    ['finTxns/MF-INV-261222-0003-COST-1', { voided: false, approved: true }],
-    ['finTxns/MF-INV-261222-0003-COST-1-REV', { voided: false }],
+    ['finTxns/MF-INV-261222-0003-COST-1', { ...back, approved: true }],
+    ['finTxns/MF-INV-261222-0003-COST-1-REV', back],
   ])));
 await check('un-void of the cancellation alone: taken', () =>
-  assertSucceeds(updateDoc(doc(head, 'finTxns/MF-INV-261222-0003-COST-1-REV'), { voided: false })));
+  assertSucceeds(updateDoc(doc(head, 'finTxns/MF-INV-261222-0003-COST-1-REV'), back)));
+await check('and voided again by the same desk, with who and when: taken', () =>
+  assertSucceeds(updateDoc(doc(head, 'finTxns/MF-INV-261222-0003-COST-1-REV'), gone('head@example.test'))));
 await check('the same un-void, approved along, by an approver: taken', () =>
-  assertSucceeds(updateDoc(doc(approver, 'finTxns/MF-INV-261222-0003-COST-1'), { voided: false, approved: true })));
+  assertSucceeds(updateDoc(doc(approver, 'finTxns/MF-INV-261222-0003-COST-1'), { ...back, approved: true })));
 
 console.log('\n6. the month reopened');
 await env.withSecurityRulesDisabled((ctx) => deleteDoc(doc(ctx.firestore(), 'settings/books')));

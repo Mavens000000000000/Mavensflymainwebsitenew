@@ -38,7 +38,7 @@ import 'package:intl/intl.dart' show DateFormat;
 
 import '../core/utils/format.dart';
 import 'models/cms_models.dart' show InvoiceDoc, StaffMember;
-import 'models/finance_models.dart' show FinTxn;
+import 'models/finance_models.dart' show FinTxn, VoucherType;
 import 'models/permissions.dart' show kPermCatalog, staffCan;
 
 /// The receipt number (and voucher reference) for one instalment:
@@ -60,10 +60,12 @@ String instalmentRefPrefix(String invoiceNumber) =>
 
 /// The invoice a receipt was issued against, read from the receipt's own
 /// number: `MF-RCP-260821-000001-P65000-2` was received on
-/// `MF-INV-260821-000001`.
+/// `MF-INV-260821-000001`, and so was the riyal settle receipt
+/// `MF-RCP-260821-000001-F1` (functions/fx-ledger.js numbers them `-F<n>`;
+/// Release 3 reads them back here too, the one place for the guess).
 String invoiceNumberFromReceipt(String receiptNumber) => receiptNumber
     .replaceFirst('RCP', 'INV')
-    .replaceAll(RegExp(r'-P[\d.]+(-\d+)?$'), '');
+    .replaceAll(RegExp(r'-[PF][\d.]+(-\d+)?$'), '');
 
 /// Why a payment amount cannot be recorded, in the operator's words —
 /// or null when it can. The same three refusals the Mark-paid path
@@ -270,26 +272,87 @@ bool isNumberOfPayment(String number, String payment) =>
 /// payment that is shared over invoices and the account has a receipt for each
 /// part, all under one number. [voided]: the numbers whose entry the ledger
 /// has as voided; money that is gone is no part any more.
+///
+/// The screens hold the newest papers only. Who can read the [ledger] gives it
+/// too: a part whose paper is not in [all] is then written from its entry, so
+/// that the parts always come to the whole payment.
+///
+/// With [gone] it is the other way round: the parts that were voided, for the
+/// paper of a payment that was voided.
 List<InvoiceDoc> otherPartsOf(InvoiceDoc receipt, Iterable<InvoiceDoc> all,
-        {Set<String> voided = const {}}) =>
-    receipt.kind != 'receipt' || receipt.receiptGroup.isEmpty
-        ? const []
-        : ([
-            for (final d in all)
-              if (d.kind == 'receipt' &&
-                  d.number != receipt.number &&
-                  d.receiptGroup == receipt.receiptGroup &&
-                  d.createdBy == receipt.createdBy &&
-                  d.status != 'cancelled' &&
-                  !voided.contains(d.number))
-                d,
-          ]..sort((a, b) => a.againstText.compareTo(b.againstText)));
+    {Set<String> voided = const {},
+    Iterable<FinTxn> ledger = const [],
+    bool gone = false}) {
+  final payment = receipt.receiptGroup;
+  if (receipt.kind != 'receipt' || payment.isEmpty) return const [];
+  final entries = {
+    for (final t in ledger)
+      if (t.voucher == VoucherType.receipt &&
+          t.createdBy == receipt.createdBy &&
+          t.description.contains(payment) &&
+          saysPartOf(t.description, payment))
+        t.refNo: t,
+  };
+  final papers = {
+    for (final d in all)
+      if (d.kind == 'receipt' &&
+          d.receiptGroup == payment &&
+          d.createdBy == receipt.createdBy)
+        d.number: d,
+  };
+  return [
+    for (final d in [
+      ...papers.values,
+      for (final t in entries.values)
+        if (!papers.containsKey(t.refNo)) _paperOfEntry(t, receipt),
+    ])
+      if (d.number != receipt.number &&
+          (d.status == 'cancelled' ||
+                  voided.contains(d.number) ||
+                  (entries[d.number]?.voided ?? false)) ==
+              gone)
+        d,
+  ]..sort((a, b) => a.againstText.compareTo(b.againstText));
+}
 
-/// Said wherever one receipt of a payment is shown, corrected, voided or
-/// deleted while the payment has [others]: this is a part, how much the whole
-/// was, and where the rest of it stands. The part that stays on the account
-/// has the number of the whole payment, and looked like all of it. '' for a
-/// receipt that is a whole payment. [then]: what becomes of the rest here.
+/// The receipt of the entry [t], a part of the same payment as [like], written
+/// from the entry: what is the same on every part of a payment is taken from
+/// [like].
+InvoiceDoc _paperOfEntry(FinTxn t, InvoiceDoc like) => InvoiceDoc(
+      number: t.refNo,
+      kind: 'receipt',
+      partyType: like.partyType,
+      agentId: like.agentId,
+      customerName: like.customerName,
+      agencyName: like.agencyName,
+      phone: like.phone,
+      email: like.email,
+      dept: t.dept ?? like.dept,
+      items: const [],
+      currency: t.currency,
+      fxRate: t.isForeign ? '${t.fxRate}' : '',
+      totalFx: t.isForeign ? t.amountFx : 0,
+      paidPkr: t.amountPkr,
+      status: t.voided ? 'cancelled' : 'paid',
+      notes: like.notes,
+      payerName: like.payerName,
+      receiptGroup: like.receiptGroup,
+      onAccount: t.onAccount,
+      offInvoice: t.offInvoice,
+      createdBy: t.createdBy,
+      createdAt: t.createdAt,
+      paidAt: t.date,
+      paymentMethod: like.paymentMethod,
+      relatedNumber:
+          t.moneyOnAccount ? null : invoiceNumberFromReceipt(t.refNo),
+    );
+
+/// Said wherever one receipt of a payment is shown, corrected or deleted while
+/// the payment has [others]: this is a part, how much the whole was, and where
+/// the rest of it stands. The part that stays on the account has the number of
+/// the whole payment, and looked like all of it. '' for a receipt that is a
+/// whole payment. [then]: what becomes of the rest here. A void takes the
+/// whole payment and names every part itself (lib/data/ledger_entry.dart).
 String partOfPaymentText(InvoiceDoc receipt, List<InvoiceDoc> others,
     {String then = ''}) {
   if (others.isEmpty) return '';
