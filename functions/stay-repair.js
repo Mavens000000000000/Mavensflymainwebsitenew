@@ -1,8 +1,10 @@
 /**
- * The one-time repair of older hotel bookings (owner, 19 Dec; D17, 21 Dec).
+ * The one-time repair of older bookings (owner, 19 Dec; D17, 21 Dec; the
+ * transfers 23 Dec).
  *
  * Invoices saved before invoice-stays.js was there may have hotel stays that
- * Hotel check-ins does not show, or shows with old dates. The CEO first reads
+ * Hotel check-ins does not show, or shows with old dates, and transfers that
+ * Transport dispatch knows only by their words. The CEO first reads
  * what would change (planOldStays, which writes nothing), then has it put
  * right, at most fifty invoices at a time (repairStays). A second check that
  * finds nothing is the proof that it is done.
@@ -20,8 +22,10 @@
 const { count } = require("./read-meter");
 const { isTestName } = require("./quotation-migrate.js");
 const { bookingNumberOf } = require("./invoice-booking.js");
-const { staysOfInvoice, read, inWords, decide, syncInvoiceStays, OWNED } =
+const { staysOfInvoice, read, linkOf, inWords, decide, syncInvoiceStays, OWNED } =
   require("./invoice-stays.js");
+const { transfersOfInvoice, readTransfer, OWNED: OWN_TRIP } =
+  require("./invoice-transfers.js");
 
 const HOUR = 3600000;
 /** The board shows a stay until this many days after its check-out. */
@@ -51,7 +55,8 @@ function skipReason(number, booking, invoice) {
   }
   const services = list(b.components).map((c) => c.fields || {});
   const words = [inv.customerName, inv.agencyName, inv.notes, b.customerName, b.notes,
-    ...list(inv.items).map((i) => i.title), ...staysOfInvoice(inv).map((x) => x.s.travellers),
+    ...list(inv.items).map((i) => i.title),
+    ...[...staysOfInvoice(inv), ...transfersOfInvoice(inv)].map((x) => x.s.travellers),
     ...services.map((f) => f.title), ...services.map((f) => f.travellers)];
   return b.isTest === true || inv.isTest === true || words.some(isTestName)
     ? "marked TEST" : "";
@@ -107,39 +112,56 @@ const WHY = { removed: "taken off the invoice", cancelled: "the invoice was canc
 const GETS = { checkIn: "dates", checkOut: "dates", hotelName: "hotel", city: "city",
   country: "country", roomType: "room type", mealPlan: "meal plan", rooms: "rooms",
   adults: "guests", children: "guests", infants: "guests", pax: "guests",
-  hcn: "confirmation number", travellers: "guest names" };
+  hcn: "confirmation number", travellers: "guest names", day: "day", time: "time",
+  route: "route", pickupPoint: "route", dropPoint: "route", vehicle: "vehicle",
+  flightNo: "flight", ref: "company reference" };
 /** Reasons of `decide` in the words of the CEO's list; others stand as they are. */
 const LEFT = { "the number is taken": "its booking number is already used",
   "no booking": "its number is not an MF-INV number" };
 
 const hotelsOf = (inv) => staysOfInvoice(inv).filter((x) => !x.s.weak);
+const isTrip = (c) => c.kind === "transport";
+/** The day a service is on its board, "" when it is on none. */
+const boardDay = (c) => (isTrip(c) ? readTransfer(c, "day")
+  : c.kind === "hotel" ? read(c, "checkIn") : "");
+/** Where: the hotel's name, or the way of a transfer. */
+const placeOf = (c) => (isTrip(c) ? readTransfer(c, "route") ||
+  [readTransfer(c, "pickupPoint"), readTransfer(c, "dropPoint")].filter(Boolean).join(" › ") ||
+  "Transfer" : read(c, "hotelName") || text(c.supplierName) || "Hotel");
 
-/** What one plan changes on one booking: {show, cancel, flag} rows. */
-function rowsOf({ number, booking, name, plan, created = false }) {
+/**
+ * What one plan changes on one booking: {show, cancel, flag} rows. [was]: the
+ * booking as it stands. A transfer without a day has its place too, in the
+ * list above the board, but a sheet row was saved as "other" and is in none.
+ */
+function rowsOf({ number, booking, name, plan, was, created = false }) {
   const out = { show: [], cancel: [], flag: [] };
+  const known = new Set(list((was || {}).components).filter(isTrip).map((c) => c.id));
   const about = new Set([...plan.events.map((e) => e.id), ...plan.changes.map((c) => c.componentId)]);
   for (const c of plan.components.filter((x) => about.has(x.id))) {
     const mine = plan.events.filter((e) => e.id === c.id);
     const has = (what) => mine.find((e) => e.what === what);
-    const link = plan.invoiceStays[c.id] || {};
+    const link = linkOf(plan, c.id);
     const changed = plan.changes.filter((x) => x.componentId === c.id);
-    const row = (what) => ({ invoice: number, booking, name,
-      hotel: read(c, "hotelName") || text(c.supplierName) || "Hotel",
-      checkIn: read(c, "checkIn"), checkOut: read(c, "checkOut"), what });
-    if (has("cancelled")) out.cancel.push(row(WHY[has("cancelled").why]));
-    else if (has("kept")) {
+    const row = (what) => ({ invoice: number, booking, name, hotel: placeOf(c),
+      checkIn: boardDay(c), checkOut: isTrip(c) ? "" : read(c, "checkOut"), what });
+    const lost = isTrip(c) && !boardDay(c) && !known.has(c.id);
+    if (has("cancelled")) {
+      out.cancel.push(row(WHY[has("cancelled").why].replace(/stay$/, isTrip(c) ? "transfer" : "stay")));
+    } else if (has("kept")) {
       out.flag.push(row(WHY[has("kept").why] +
         (link.kept === "bill" ? "; a supplier's bill still stands" : "")));
-    } else if (has("says")) out.flag.push(row(`the invoice says ${inWords(link.says)}`));
-    else if (c.status !== "cancelled" && read(c, "checkIn")) {
-      const gets = [...new Set(changed.map((x) => GETS[x.field]))];
-      out.show.push({ ...row(created || has("added") ? "new on the board"
-        : has("back") ? "back on its invoice"
-          : gets.includes("dates") ? "gets its dates"
+    } else if (has("says")) out.flag.push(row(`the invoice says ${inWords(link.says, isTrip(c))}`));
+    else if (c.status !== "cancelled" && (boardDay(c) || lost)) {
+      const gets = [...new Set(changed.map((x) => (isTrip(c) && GETS[x.field] === "guests"
+        ? "passengers" : isTrip(c) && x.field === "travellers" ? "passenger names" : GETS[x.field])))];
+      out.show.push({ ...row(lost ? "new, without a day"
+        : created || has("added") ? "new on the board" : has("back") ? "back on its invoice"
+          : gets.includes("dates") ? "gets its dates" : gets.includes("day") ? "gets its day"
             : gets.length ? `gets its ${gets.join(", ").replace(/, ([^,]*)$/, " and $1")}`
               : "linked to its invoice"),
       // Nobody could mark a stay the board did not show.
-      fresh: !!has("added") || changed.some((x) => x.field === "checkIn" && !x.from) });
+      fresh: !isTrip(c) && (!!has("added") || changed.some((x) => x.field === "checkIn" && !x.from)) });
     }
   }
   return out;
@@ -191,20 +213,22 @@ async function planOldStays(db, { now = new Date() } = {}) {
     if (d.note) {
       const b = d.number ? look.booking(d.number).data() : null;
       const docs = look.invoicesOf(number).map((x) => x.data());
-      const live = docs.find((x) => x.status !== "cancelled" && hotelsOf(x).length);
+      const live = docs.find((x) => x.status !== "cancelled" &&
+        (hotelsOf(x).length || transfersOfInvoice(x).length));
       // An invoice that no longer stands is only named when its stay does.
       const stands = !docs.some((x) => x.status !== "cancelled") &&
         skipReason(d.number, b, d.invoice) !== "" && list((b || {}).components).some((c) =>
-        c.kind === "hotel" && c.status !== "cancelled" && OWNED.test(c.id) && read(c, "checkIn"));
+        c.status !== "cancelled" && (OWNED.test(c.id) || OWN_TRIP.test(c.id)) && boardDay(c));
       if (live || stands) {
         leave(number, b ? d.number : "", b, live || d.invoice, LEFT[d.note] || d.note);
       }
       continue;
     }
     const name = text(d.plan.header.customerName) || text(d.booking.customerName);
-    const parts = [rowsOf({ number, booking: d.target.id, name, plan: d.plan, created: d.created }),
-      ...d.others.map((x) => rowsOf({ number, booking: x.copy.id, plan: x.plan,
-        name: text(x.copy.data().customerName) }))];
+    const parts = [rowsOf({ number, booking: d.target.id, name, plan: d.plan,
+      was: d.booking, created: d.created }),
+    ...d.others.map((x) => rowsOf({ number, booking: x.copy.id, plan: x.plan,
+      was: x.copy.data(), name: text(x.copy.data().customerName) }))];
     const sale = { number, show: parts.flatMap((p) => p.show),
       cancel: parts.flatMap((p) => p.cancel), flag: parts.flatMap((p) => p.flag) };
     const rows = [...sale.show, ...sale.cancel, ...sale.flag];

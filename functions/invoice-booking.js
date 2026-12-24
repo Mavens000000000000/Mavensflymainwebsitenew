@@ -4,15 +4,18 @@
  * `invoiceNumber`, so a booking made from a quotation and invoiced later
  * is never doubled. Written once; the desk owns it afterwards.
  *
- * Its hotel stays are the exception: they follow the invoice for as long
- * as nobody has worked on them (functions/invoice-stays.js, owner, 21 Dec).
+ * Its hotel stays and its transfers are the exception: they follow the
+ * invoice for as long as nobody has worked on them (functions/invoice-stays.js,
+ * owner, 21 Dec; functions/invoice-transfers.js, owner, 23 Dec).
  */
 "use strict";
 
 const { isDeepStrictEqual } = require("util");
 const { count } = require("./read-meter");
-const { stayOfItem, kindOfLine, workedOn, planInvoiceStays, syncInvoiceStays,
-  rollUpDates } = require("./invoice-stays.js");
+const { stayOfItem, kindOfLine, workedOn, planInvoice, linkOf, isLinked,
+  syncInvoiceStays, rollUpDates } = require("./invoice-stays.js");
+
+const { transferOfItem } = require("./invoice-transfers.js");
 
 const KIND = { ticketing: "flight", groupTickets: "flight", hotels: "hotel",
   visas: "visa", transport: "transport", tours: "tour" };
@@ -54,9 +57,13 @@ function bookingOf(inv, at) {
   // A price by age continues the stay of the line before it.
   let prev = null;
   const lines = items.map((it, i) => {
-    const stay = stayOfItem(it, prev);
-    const line = { it, i, hotel: !!stay && !stay.weak,
-      kind: kindOfLine(it, prev, kindOfItem(it, dept)) };
+    const stay = stayOfItem(it, prev); const hotel = !!stay && !stay.weak;
+    const named = kindOfItem(it, dept);
+    const trip = !hotel && !!transferOfItem(it, named === "transport");
+    const kind = trip ? "transport" : kindOfLine(it, prev, named);
+    // "Transport · ADEEL SAMPLE · Passport …" bills one person: no transfer.
+    const line = { it, i, kept: hotel || trip,
+      kind: kind === "transport" && !trip ? "other" : kind };
     if (stay && !stay.bare) prev = stay;
     return line;
   });
@@ -72,8 +79,8 @@ function bookingOf(inv, at) {
     invoiceNumber: number,
     partyType: inv.partyType === "b2b" ? "b2b" : "b2c",
     agentId: text(inv.agentId, 80),
-    // The first forty lines, and after them every further hotel stay.
-    components: lines.filter((l) => l.i < 40 || l.hotel).map(({ it, i, kind }) => ({
+    // The first forty lines, and after them every further stay and transfer.
+    components: lines.filter((l) => l.i < 40 || l.kept).map(({ it, i, kind }) => ({
       id: `inv${i + 1}`,
       kind,
       status: "draft",
@@ -152,10 +159,9 @@ const REFUSED = {
 
 /**
  * Puts the invoice's travel details on its booking (made if missing).
- * Its hotels are stays and go with the stays of its lines, each with its
- * own id for ever (invoice-stays.js). Its transfers and flights are
- * replaced here; what the desk added to one since (status, supplier,
- * cost) is kept.
+ * Its hotels and transfers go with those of its lines, each with its own id
+ * for ever (invoice-stays.js, invoice-transfers.js). Its flights are replaced
+ * here; what the desk added to one since (status, supplier, cost) is kept.
  */
 async function syncInvoiceTravel(db, id, now = new Date(), by = "") {
   const made = await syncInvoiceStays(db, { id: String(id || "x"), now, by });
@@ -165,7 +171,7 @@ async function syncInvoiceTravel(db, id, now = new Date(), by = "") {
   const all = travelComponents(inv);
   // The booking form rewrites a service whole, so they are known by their
   // id alone.
-  const mine = (c) => /^trv[TF]\d+$/.test(String((c || {}).id || ""));
+  const mine = (c) => /^trvF\d+$/.test(String((c || {}).id || ""));
   const want = all.filter(mine);
   const ref = db.collection("confirmedBookings").doc(made.number);
   await db.runTransaction(async (tx) => {
@@ -196,7 +202,7 @@ async function syncInvoiceTravel(db, id, now = new Date(), by = "") {
     tx.update(ref, { components: next, updatedAt: now.toISOString(),
       ...rollUpDates({ ...booking, components: next }, now.getTime()) });
     const n = (kind, word) => {
-      const k = want.filter((c) => c.kind === kind).length;
+      const k = all.filter((c) => c.kind === kind).length;
       return `${k} ${word}${k === 1 ? "" : "s"}`;
     };
     tx.set(ref.collection("timeline").doc(), {
@@ -214,7 +220,7 @@ const isMap = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const BY = "automatic check";
 /** What the check below remembers of a database until the process stops. */
 const memory = new WeakMap();
-const linked = (doc) => !!doc && isMap(doc.data().invoiceStays);
+const linked = (doc) => !!doc && isLinked(doc.data());
 
 /**
  * Whether nobody has saved an invoice's own copy or worked on a service of
@@ -223,7 +229,7 @@ const linked = (doc) => !!doc && isMap(doc.data().invoiceStays);
  */
 const untouched = (b) => text(b.updatedAt, 40) === text(b.createdAt, 40) &&
   !(Array.isArray(b.components) ? b.components : []).filter(isMap).some((c) => {
-    const link = (isMap(b.invoiceStays) ? b.invoiceStays : {})[c.id] || {};
+    const link = linkOf(b, c.id);
     return workedOn(b, link.by === "sync" ? { ...c, status: link.prev } : c, link);
   });
 
@@ -285,7 +291,7 @@ async function runInvoiceBookingSweep(db, { limit = 500, log, now = new Date() }
     }
     const b = booking.data();
     const behind = () => linked(booking) && !["cancelled", "completed"].includes(b.stage) &&
-      planInvoiceStays({ booking: b, invoice: r.inv, number: r.inv.number,
+      planInvoice({ booking: b, invoice: r.inv, number: r.inv.number,
         doc: r.id, mode: live(r) ? "live" : "cancelled" }).changed;
     // A booking of the staff that names the invoice of a copy is the same
     // sale: the copy's stays go to it first.
@@ -324,6 +330,6 @@ async function runInvoiceBookingSweep(db, { limit = 500, log, now = new Date() }
   return { ok: true, made, caught };
 }
 
-module.exports = { bookingOf, bookingNumberOf, ensureInvoiceBooking,
+module.exports = { kindOfItem, bookingOf, bookingNumberOf, ensureInvoiceBooking,
   travelComponents, syncInvoiceTravel,
   runInvoiceBookingSweep };

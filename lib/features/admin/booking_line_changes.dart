@@ -1,8 +1,10 @@
-/// What changed on a hotel stay, for the booking's history (D17).
+/// What changed on a hotel stay (D17) or a transfer (owner, 23 Dec 2026),
+/// for the booking's history.
 ///
 /// The server writes the same keys for a change an invoice made
-/// (functions/invoice-stays.js), so both read alike in the stay window:
-/// one word for each fact, and every day a day in Pakistan.
+/// (functions/invoice-stays.js, functions/invoice-transfers.js), so both
+/// read alike in the window of a stay and of a trip: one word for each
+/// fact, and every day a day in Pakistan.
 ///
 /// Pure. A price is never one of the facts, and a guest's name is copied
 /// without a passport number a clerk may have typed beside it.
@@ -32,6 +34,43 @@ const kStayFactWords = <String, String>{
   'supplierName': 'Supplier',
 };
 
+/// The facts of a transfer with the word each has on screen, in the order a
+/// dispatcher asks for them.
+const kTripFactWords = <String, String>{
+  'day': 'Day',
+  'time': 'Time',
+  'route': 'Route',
+  'pickupPoint': 'From',
+  'dropPoint': 'To',
+  'vehicle': 'Vehicle',
+  'adults': 'Adults',
+  'children': 'Children',
+  'infants': 'Infants',
+  'pax': 'Passengers',
+  'flightNo': 'Flight',
+  'ref': 'Company reference',
+  'travellers': 'Passenger names',
+  'driverName': 'Driver',
+  'status': 'Status',
+  'supplierName': 'Company',
+};
+
+/// The facts of one kind of service: their words, and how each is read.
+typedef ServiceFacts = ({
+  Map<String, String> words,
+  String Function(BookingComponent c, String field) read,
+});
+
+const ServiceFacts kStayFacts = (words: kStayFactWords, read: stayFact);
+const ServiceFacts kTripFacts = (words: kTripFactWords, read: tripFact);
+
+/// The facts whose changes a service of [kind] tells, or null.
+ServiceFacts? factsOfKind(String kind) => switch (kind) {
+      'hotel' => kStayFacts,
+      'transport' => kTripFacts,
+      _ => null,
+    };
+
 const _counts = {'rooms', 'adults', 'children', 'infants', 'pax'};
 
 /// One fact of [c] as the server reads it; '' when it is not there.
@@ -44,6 +83,27 @@ String stayFact(BookingComponent c, String field) => switch (field) {
       'supplierName' => c.supplierName.trim(),
       _ => _text(c.fields[field]),
     };
+
+/// The transfers an invoice itself made (functions/invoice-transfers.js).
+final _madeByInvoice = RegExp(r'^(inv|trvT)\d+$');
+
+/// One fact of the transfer [c] as the server reads it: the day and the hour
+/// of its voucher; '' when it is not there.
+String tripFact(BookingComponent c, String field) {
+  final pick = voucherPickup(c);
+  return switch (field) {
+    'day' => pick.day?.iso ?? '',
+    'time' => pick.clock ?? _text(c.fields['pickupTime']),
+    // The invoice's own service was given the quantity of its line, which
+    // is vehicles.
+    'pax' when _text(c.fields[field]).isEmpty =>
+      c.pax > 0 && !_madeByInvoice.hasMatch(c.id) ? '${c.pax}' : '',
+    'ref' => c.supplierRef.trim(),
+    'status' => c.status.id,
+    'supplierName' => c.supplierName.trim(),
+    _ => _text(c.fields[field]),
+  };
+}
 
 String _day(DateTime? at) =>
     at == null ? '' : OpsDay.ofInstant(at, OpsZone.pk.offsetHours).iso;
@@ -62,17 +122,18 @@ bool sameStayFact(String field, String a, String b) =>
 
 bool _none(String v) => v.isEmpty || v == '0';
 
-/// The facts of a stay that differ between [before] and [after], as the
-/// history stores them. A stay that is new ([before] is null) has
-/// nothing to compare with.
+/// The facts of a stay or a transfer that differ between [before] and
+/// [after], as the history stores them; none for any other service. One
+/// that is new ([before] is null) has nothing to compare with.
 List<Map<String, String>> lineChanges(
     BookingComponent? before, BookingComponent after) {
-  if (before == null) return const [];
+  final facts = factsOfKind(after.kind);
+  if (before == null || facts == null) return const [];
   String fact(BookingComponent c, String k) => k == 'travellers'
       ? guestNamesIn(c.fields[k]).join('\n')
-      : stayFact(c, k);
+      : facts.read(c, k);
   return [
-    for (final k in kStayFactWords.keys)
+    for (final k in facts.words.keys)
       if ((fact(before, k), fact(after, k)) case (final from, final to)
           when !sameStayFact(k, from, to))
         {'componentId': after.id, 'field': k, 'from': from, 'to': to},
@@ -119,7 +180,7 @@ String stayDayWords(String iso) {
 
 /// A stored value of [field] as a person reads it.
 String stayFactValue(String field, String value) => switch (field) {
-      'checkIn' || 'checkOut' =>
+      'checkIn' || 'checkOut' || 'day' =>
         value.isEmpty ? 'not set' : stayDayWords(value),
       'travellers' => switch (guestNamesIn(value)) {
           [] => 'none',
@@ -130,8 +191,9 @@ String stayFactValue(String field, String value) => switch (field) {
     };
 
 /// `Check-out 15 Jan 2027 › 17 Jan 2027`; '' for a field unknown here.
-String changeWords(String field, String from, String to) {
-  final word = kStayFactWords[field];
+String changeWords(String field, String from, String to,
+    [ServiceFacts facts = kStayFacts]) {
+  final word = facts.words[field];
   return word == null
       ? ''
       : '$word ${stayFactValue(field, from)} › ${stayFactValue(field, to)}';

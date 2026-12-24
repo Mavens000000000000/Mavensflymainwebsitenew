@@ -330,6 +330,28 @@ void main() {
       final b = _booking([_line(time: '')]);
       expect(tripsOn([b], _today).single.pickupAt, isNull);
     });
+    test('a transfer that names nobody shows the names of its booking', () {
+      ConfirmedBooking of(Map<String, dynamic> fields) =>
+          ConfirmedBooking.fromMap('MF-BKG-1', {
+            'number': 'MF-BKG-1',
+            'stage': 'confirmed',
+            'customerName': 'Al Noor Travels',
+            'partyType': 'b2b',
+            'pilgrims': [
+              {'name': 'Adeel Sample', 'passportNumber': 'ZZ0000001'},
+              {'name': 'Sana Sample ZZ0000002'},
+            ],
+            'components': [_line(fields: fields).toMap()],
+          });
+      final whole = tripsOn([of(const {})], _today).single;
+      expect(whole.names, ['Adeel Sample', 'Sana Sample']);
+      expect(whole.leadPassenger, 'Adeel Sample');
+      expect(whole.partyLine, 'Agent: Al Noor Travels');
+      expect(whole.passengers, isNull, reason: 'nobody counted who drives');
+      final own =
+          tripsOn([of(const {'travellers': 'Umar Sample'})], _today).single;
+      expect(own.names, ['Umar Sample']);
+    });
     test('only transport lines are trips', () {
       final b = _booking([
         const BookingComponent(id: 'h1', kind: 'hotel'),
@@ -351,19 +373,38 @@ void main() {
           ],
           ['c1']);
       expect(crossMidnightUrgent([b], now: _now, todaySa: _today), isEmpty);
+      // The transfer of a cancelled invoice alarms nobody.
+      final sold = _booking([_line(id: 'inv1', day: '2026-12-09', time: '00:20')])
+          .copyWith(invoiceNumber: 'MF-INV-1');
+      List<TripView> urgent(Set<String> cancelled) =>
+          crossMidnightUrgent([sold],
+              now: at2230, todaySa: _today, cancelledInvoices: cancelled);
+      expect(urgent(const {}), hasLength(1));
+      expect(urgent({'MF-INV-1'}), isEmpty);
     });
-    test('undated trips on live bookings are counted', () {
+    test('undated trips on live bookings stand in a list of their own', () {
       final b = _booking([
         const BookingComponent(id: 'c1', kind: 'transport'),
         const BookingComponent(
             id: 'c2', kind: 'transport', status: ComponentStatus.cancelled),
         _line(id: 'c3'),
       ]);
-      expect(undatedTripCount([b]), 1);
+      List<String> asked(ConfirmedBooking b, OpsDay today) =>
+          [for (final t in undatedTrips(allTrips([b]), today)) t.line.id];
+      expect(asked(b, _today), ['c1']);
       expect(
-          undatedTripCount(
-              [_booking(b.components, stage: BookingStage.cancelled)]),
-          0);
+          asked(_booking(b.components, stage: BookingStage.cancelled), _today),
+          isEmpty);
+      // The last day of the booking is that of c3, then of its hotel; 15 days
+      // later the journey is over and nobody is asked any more.
+      expect(asked(b, _today.addDays(15)), ['c1']);
+      expect(asked(b, _today.addDays(16)), isEmpty);
+      final hotel = b.copyWith(travelEndAt: DateTime.utc(2026, 12, 14, 19));
+      expect(asked(hotel, _today.addDays(22)), ['c1']);
+      expect(asked(hotel, _today.addDays(23)), isEmpty);
+      final alone = _booking([const BookingComponent(id: 'c1', kind: 'transport')]);
+      expect(asked(alone, _today.addDays(300)), ['c1'],
+          reason: 'nothing says it is over');
     });
   });
 
@@ -833,6 +874,20 @@ void main() {
             'dropPoint': 'Makkah',
           })),
           'Swissotel Al M › Makkah');
+      for (final (route, short) in const [
+        ('Jeddah Airport › Makkah hotel', 'Jeddah › Makkah'),
+        ('Jeddah Airport to Makkah', 'Jeddah › Makkah'),
+        ('Makkah ziyarat', ''),
+        ('Jeddah › Makkah › Madinah', ''),
+      ]) {
+        expect(
+            shortRoute(_trip(fields: {
+              'pickupPoint': '',
+              'dropPoint': '',
+              'route': route,
+            })),
+            short);
+      }
     });
   });
 

@@ -1,10 +1,12 @@
 "use strict";
 
 /**
- * Hotel check-ins on the server (owner, 19 Dec; decision D17, 21 Dec).
+ * Hotel check-ins on the server (owner, 19 Dec; decision D17, 21 Dec), and
+ * Transport dispatch with them (owner, 23 Dec).
  *
  * 1. After every route that makes or changes an invoice, the invoice's
- *    hotel stays are brought onto its booking (functions/invoice-stays.js).
+ *    hotel stays and transfers are brought onto its booking
+ *    (functions/invoice-stays.js, functions/invoice-transfers.js).
  *    The routes themselves are not touched: this listens for their answer.
  *    The two routes that already make a booking, /admin/invoice-ledger and
  *    /admin/invoice-travel, do it through functions/invoice-booking.js.
@@ -93,7 +95,7 @@ function mountHotelCheckins(app, { express, db, log, requireStaffAny,
         if (out.changed) {
           try {
             await db.collection("activity").doc().set({ user: gate.email,
-              action: "Older hotel bookings put on Hotel check-ins",
+              action: "Older bookings put on Hotel check-ins and Transport dispatch",
               detail: `${out.changed} booking${out.changed === 1 ? "" : "s"}`,
               at: new Date().toISOString(), module: "settings" });
           } catch (e) {
