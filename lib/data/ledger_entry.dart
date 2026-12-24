@@ -820,7 +820,16 @@ InvoiceClaim? entryInvoiceOf(List<FinTxn> lines, {InvoiceDoc? receiptDoc}) {
 
 /// The actions a plan is for; [EntryWords.verb] words each one in the
 /// closed-month refusal.
-enum EntryAction { voidEntry, approveEntry, unvoidEntry, editDetails, correct }
+enum EntryAction {
+  voidEntry,
+  approveEntry,
+  unvoidEntry,
+  editDetails,
+  correct,
+
+  /// The tick against the bank's statement (`setReconciled`).
+  reconcile,
+}
 
 /// Why a plan refused, for the caller. [applied] is shown with Release 2's
 /// `refuseIfApplied` dialog (one rule, one dialog: OVERLAP C1), not with
@@ -2467,6 +2476,7 @@ abstract final class EntryWords {
     EntryAction.approveEntry => 'approved',
     EntryAction.unvoidEntry => 'un-voided',
     EntryAction.editDetails || EntryAction.correct => 'changed',
+    EntryAction.reconcile => 'ticked',
   };
 
   // Void (C-5, G9).
