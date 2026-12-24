@@ -39,6 +39,7 @@ import 'admin_invoices.dart';
 import 'admin_providers.dart';
 import 'combined_receipt_dialog.dart'
     show combinedReceiptDoc, showCombinedReceipt;
+import 'invoice_posting_queue.dart' show canPostLedger;
 import 'payment_entry.dart' show printPaymentEntry, showPaymentEntry;
 import 'receipt_edit_dialog.dart' show showReceiptEditor;
 import 'widgets/admin_ui.dart' show rs;
@@ -676,6 +677,7 @@ class PostedCard extends StatelessWidget {
     this.whyNotEdit = '',
     this.printLabel = 'Print',
     this.onPrint,
+    this.onDownload,
     this.onWhatsapp,
     this.onEmail,
     this.anotherLabel = 'Add another',
@@ -690,7 +692,7 @@ class PostedCard extends StatelessWidget {
   final String place;
   final List<String> says, warns;
   final Key? saysKey;
-  final VoidCallback? onBack, onForward, onView, onEdit, onPrint;
+  final VoidCallback? onBack, onForward, onView, onEdit, onPrint, onDownload;
   final VoidCallback? onWhatsapp, onEmail, onAnother, onClose;
   final void Function(PostedPart part)? onPart;
   final String viewLabel, whyNotEdit, printLabel, anotherLabel;
@@ -776,6 +778,16 @@ class PostedCard extends StatelessWidget {
       ),
     );
 
+    // A number stands in one piece, in smaller letters where its line is
+    // short; words go on in the next line.
+    Widget whole(String words, TextStyle style) => words.contains(' ')
+        ? Text(words, style: style)
+        : FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(words, softWrap: false, style: style),
+          );
+
     Widget fact(String label, String value) => Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: Row(
@@ -788,7 +800,7 @@ class PostedCard extends StatelessWidget {
               style: AppType.bodySmall(color: cc.textSecondary),
             ),
           ),
-          Expanded(child: Text(value, style: tab)),
+          Expanded(child: whole(value, tab)),
         ],
       ),
     );
@@ -801,13 +813,14 @@ class PostedCard extends StatelessWidget {
         child: Row(
           children: [
             Expanded(
-              child: Text(
+              child: whole(
                 p.label,
-                style: tab.copyWith(
+                tab.copyWith(
                   decoration: p.voided ? TextDecoration.lineThrough : null,
                 ),
               ),
             ),
+            const SizedBox(width: 8),
             if (p.voided) ...[
               const StatusChip.cancelled('VOID'),
               const SizedBox(width: 8),
@@ -870,6 +883,13 @@ class PostedCard extends StatelessWidget {
           onPressed: onPrint,
           icon: const Icon(Icons.print_outlined, size: 17),
           label: Text(printLabel),
+        ),
+      if (onDownload != null)
+        OutlinedButton.icon(
+          key: const ValueKey('posted-download'),
+          onPressed: onDownload,
+          icon: const Icon(Icons.download_outlined, size: 17),
+          label: const Text('Download'),
         ),
       if (onWhatsapp != null || onEmail != null)
         MenuAnchor(
@@ -1223,21 +1243,26 @@ class _SittingState extends ConsumerState<PostedSittingCard> {
     final me = ref.watch(staffSelfProvider).value;
     final mine = postedBy(ref.watch(postedSittingProvider), perms.email);
     if (mine.isEmpty) return const SizedBox.shrink();
+    // A selling desk posts its invoice through the server and does not read
+    // the ledger: the card then tells it as it was written.
+    final reads = canPostLedger(me);
     final found = mine.indexWhere((e) => e.number == _number);
     final at = found < 0 ? mine.length - 1 : found;
     final e = mine[at];
     final v = postedView(
       e,
-      ledger: ref.watch(finTxnsProvider).value ?? const [],
+      ledger: reads ? ref.watch(finTxnsProvider).value ?? const [] : const [],
       papers: ref.watch(invoicesProvider).value ?? const [],
       accounts: {
-        for (final a
-            in ref.watch(finAccountsProvider).value ?? const <FinAccount>[])
-          a.id: a,
+        if (reads)
+          for (final a
+              in ref.watch(finAccountsProvider).value ?? const <FinAccount>[])
+            a.id: a,
       },
       parties: {
-        for (final p in ref.watch(partiesProvider).value ?? const <Party>[])
-          p.id: p,
+        if (reads)
+          for (final p in ref.watch(partiesProvider).value ?? const <Party>[])
+            p.id: p,
       },
     );
     final journal = e.kind == PostedKind.journal;
@@ -1301,13 +1326,15 @@ class _SittingState extends ConsumerState<PostedSittingCard> {
       onEdit: v.voided || whyNotEdit.isNotEmpty ? null : () => _edit(e, v),
       whyNotEdit: whyNotEdit,
       printLabel: paper == null
-          ? 'Print voucher'
+          ? 'Print'
           : e.invoice != null
           ? 'Print invoice'
           : 'Print receipt',
+      // As in the payment's own window: Print opens the paper, Download keeps
+      // it as a file.
       onPrint: paper != null
           ? () => runPdfGuarded(
-              () => printInvoicePdf(
+              () => previewInvoicePdf(
                 paper,
                 bankDetails: bank,
                 docSettings: settings,
@@ -1319,6 +1346,16 @@ class _SittingState extends ConsumerState<PostedSittingCard> {
           : perms.can('export') && !(journal && e.rows.length > 1)
           ? () => _printVoucher(e, v)
           : null,
+      onDownload: paper == null
+          ? null
+          : () => runPdfGuarded(
+              () => printInvoicePdf(
+                paper,
+                bankDetails: bank,
+                docSettings: settings,
+              ),
+              label: 'PDF for ${paper.number}',
+            ),
       onWhatsapp: sends
           ? () => sendPaperOnWhatsapp(
               context,

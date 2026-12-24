@@ -15,7 +15,8 @@ import 'package:intl/intl.dart';
 import '../../core/design/console_palette.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
-import '../../core/utils/app_messenger.dart' show showRootSnack;
+import '../../core/utils/app_messenger.dart'
+    show MessagesOnTop, showRootSnack;
 import '../../core/utils/export/csv_import.dart';
 import '../../core/utils/format.dart';
 import '../../core/utils/export/exporter.dart';
@@ -2886,11 +2887,10 @@ Future<void> showVoucherDialog(BuildContext context, VoucherType type,
           // page's messages ("Write a narration first", "Journal failed
           // — nothing was posted"). In a window those appeared behind
           // it, dimmed or covered, so a refused Post looked like
-          // nothing had happened. Its own messenger shows them here.
-          child: ScaffoldMessenger(
-            child: Scaffold(
-              backgroundColor: Colors.transparent,
-              body: LayoutBuilder(builder: (context, box) {
+          // nothing had happened. Its own messenger shows them here,
+          // and what is said of a paper made from the card.
+          child: MessagesOnTop(
+              child: LayoutBuilder(builder: (context, box) {
                 // Until the form puts its summary at the side (1080),
                 // its lines reach the right edge and the cross lay over
                 // their own buttons ("Remove line" on a tablet), so there
@@ -2920,7 +2920,6 @@ Future<void> showVoucherDialog(BuildContext context, VoucherType type,
                   ),
                 ]);
               }),
-            ),
           ),
         ),
       ),

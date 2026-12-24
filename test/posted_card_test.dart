@@ -203,6 +203,17 @@ void main() {
     expect(text, contains('Cr Al Noor Travels — PKR 3,500'));
     expect(find.text('Open this voucher'), findsOneWidget);
     expect(find.text('Add another voucher'), findsOneWidget);
+    // A paper made from the card is told in the window, not behind it.
+    var opened = 0;
+    showRootSnack(
+      'Download started: voucher.pdf.',
+      actionLabel: 'Open',
+      onAction: () => opened++,
+    );
+    await settle(t);
+    await t.tap(find.text('Open'));
+    await settle(t);
+    expect(opened, 1);
     await press(t, key('journal-done'));
     expect(find.byType(Dialog), findsNothing);
   });
@@ -395,6 +406,7 @@ void main() {
     await openDesk(t, const PostingCenterScreen());
     await receiveFromAlNoor(t);
     expect(find.text('Print receipt'), findsOneWidget);
+    expect(key('posted-download'), findsOneWidget);
     await press(t, key('posted-send'));
     expect(key('posted-send-whatsapp'), findsOneWidget);
     await t.tap(key('posted-send-email'));
@@ -430,6 +442,7 @@ void main() {
     await saveVoucher(t);
     expect(said(t), contains('Transfer posted'));
     await press(t, key('posted-close'));
+    await nextSecond(t);
     await press(t, key('bank-pay'));
     await choosePerson(t, 'voucher-party-browse', makkahRooms);
     await t.enterText(key('voucher-amount-pkr'), '1000');

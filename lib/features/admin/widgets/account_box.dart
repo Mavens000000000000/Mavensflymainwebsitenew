@@ -423,7 +423,7 @@ class _AccountBoxState extends State<AccountBox> with WidgetsBindingObserver {
           labelText: 'Account',
           hintText: 'Search any account',
           helperText: widget.chosen == null
-              ? 'Open the list, or type a name.'
+              ? 'Any account: open the list, or type a name.'
               : widget.detail,
           helperMaxLines: 2,
           isDense: true,
