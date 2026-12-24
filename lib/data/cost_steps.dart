@@ -217,6 +217,26 @@ CostEntries? _placeTakenBy(CostEntries gone, List<CostEntries> costs,
   return next.firstOrNull;
 }
 
+/// What a person who holds the number [billRef] has to know when that bill was
+/// taken back: which bill has its place now, or that none has. '' for one that
+/// stands, and for one that [txns] do not have.
+///
+/// A payment keeps the number of the bill it was made for, and the vendor's
+/// statement shows only the bills that stand (owner, 22 Dec).
+String takenBackWords(String billRef, Iterable<FinTxn> txns) {
+  if (billRef.lastIndexOf('-COST-') <= 0) return '';
+  final costs = costsWith(billRef, txns);
+  if (costs.isEmpty || !costs.first.takenBack) return '';
+  CostEntries? now = costs.first;
+  final seen = <CostEntries>{};
+  while (now != null && now.takenBack && seen.add(now)) {
+    now = _placeTakenBy(now, costs);
+  }
+  return now == null || now.takenBack
+      ? '$billRef was cancelled since.'
+      : '$billRef was corrected: now ${now.bill.refNo}.';
+}
+
 /// [own] and those of [costs] that are one cost with it: what it took the
 /// place of, one after the other, and what corrected it since. A cost that
 /// only came to a line after [own] was taken off it is settled with [own]

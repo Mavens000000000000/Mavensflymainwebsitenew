@@ -46,7 +46,15 @@ void main() {
       EntryWords.receiptVoidOnAccount(150000),
       EntryWords.receiptVoidOnAccount(150000, party: 'Sample Agency'),
       EntryWords.onAccountLine(150000, party: 'Sample Agency'),
+      EntryWords.onAccountLine(150000, party: 'Sample Agency', waiting: true),
       EntryWords.onAccountVoidedBefore('MF-CRV-261222-000001'),
+      EntryWords.combinedVoid(
+        1,
+        [EntryWords.onAccountLine(150000, waiting: true)],
+        onAccount: 1,
+        amountPkr: 150000,
+        waiting: 'MF-CRV-261222-000001',
+      ),
       EntryWords.combinedVoid(
         2,
         [EntryWords.onAccountLine(150000)],
@@ -57,7 +65,7 @@ void main() {
       EntryWords.combinedTooMany('MF-CRV-261222-000001', 30, [
         EntryWords.onAccountShare('MF-CRV-261222-000001'),
       ], onAccount: true),
-      EntryWords.voidSharesButton(3, onAccount: true),
+      EntryWords.voidPartsButton(3),
       EntryWords.unvoidOnAccount(150000, party: 'Sample Agency'),
       EntryWords.onAccountVoided('MF-CRV-261222-000001', 150000),
       EntryWords.nowPaid(invoice, 150000),
@@ -69,10 +77,16 @@ void main() {
       EntryWords.editWhich(EntryKind.vendorPayment),
       EntryWords.paymentIsVoid(canUnvoid: true),
       EntryWords.paymentIsVoid(canUnvoid: false),
+      EntryWords.whoUnvoids,
       EntryWords.cannotVoidHereTitle('$invoice-ADV'),
       EntryWords.advanceRefused(invoice),
       EntryWords.advanceAppliedExtra(invoice),
       EntryWords.permissionRefused(invoice),
+      EntryWords.paymentPermissionRefused('MF-CRV-261222-000001', [
+        invoice,
+        'MF-INV-261201-0003',
+      ]),
+      EntryWords.paperRefused('MF-CRV-261222-000001'),
       EntryWords.twoInvoices(invoice, ref),
       EntryWords.twoInvoicesEdit(invoice),
       EntryWords.invoiceUnreadable(invoice),
@@ -107,10 +121,28 @@ void main() {
       EntryWords.approveWhole(2, EntryKind.journalVoucher, 150000),
       EntryWords.approveHalfVoided(1, 2, ref),
       EntryWords.unvoidTitle(ref),
+      EntryWords.unvoidPaymentTitle(ref),
       EntryWords.unvoidAllButton(2),
+      EntryWords.unvoidAllButton(2, parts: true),
       EntryWords.unvoidOneLine(150000),
       EntryWords.unvoidWhole(2),
+      EntryWords.unvoidWhole(2, parts: true),
+      EntryWords.unvoidWaiting(1),
+      EntryWords.unvoidWaiting(2, parts: true),
       EntryWords.unvoidReceiptPaid(invoice, 110000, 150000),
+      EntryWords.unvoidReceiptCancelled(invoice, 110000, 150000),
+      EntryWords.unvoidOtherAccount(
+        invoice: invoice,
+        ref: ref,
+        amountPkr: 150000,
+      ),
+      EntryWords.unvoidOtherAccount(
+        invoice: invoice,
+        ref: ref,
+        amountPkr: 150000,
+        stands: 'Sample Agency',
+        party: 'Sample Travels',
+      ),
       EntryWords.unvoidPaidNotLowered(invoice, 150000),
       EntryWords.unvoidBeforeTracking(invoice),
       EntryWords.unvoidWouldPassTotal(
@@ -146,6 +178,7 @@ void main() {
       EntryWords.outOfBalanceVoid(2, 3),
       EntryWords.outOfBalance(150000, 100000),
       EntryWords.voidedBy('accounts', DateTime(2026, 12, 16)),
+      EntryWords.enteredOn(DateTime(2026, 12, 16, 9, 5)),
       EntryWords.reason('tax reduced to zero'),
       EntryWords.voidReceiptHeading,
       EntryWords.voidReceiptNote,
@@ -161,6 +194,7 @@ void main() {
         'Accounts Receivable',
         150000,
         party: 'Sample Agency',
+        bill: '$invoice-COST-1',
       ),
       EntryWords.voidWhole(2, [
         EntryWords.line('Dr', 'Rent', 150000),
@@ -174,6 +208,11 @@ void main() {
       EntryWords.nothingToUnvoid(ref),
       EntryWords.unvoidInvoiceGone(invoice),
       EntryWords.unvoidPermissionRefused(invoice),
+      EntryWords.unvoidPaymentPermissionRefused('MF-CRV-261222-000001', [
+        invoice,
+        'MF-INV-261201-0003',
+      ]),
+      EntryWords.unvoidPaperRefused('MF-CRV-261222-000001'),
     ];
     test('every sentence renders, with no arrow glyph and no empty slot', () {
       for (final s in rendered) {
@@ -246,6 +285,44 @@ void main() {
         '$ref cannot be un-voided here',
       );
       expect(EntryWords.unvoidTitle(ref), 'Un-void $ref?');
+    });
+    test('a payment is one payment in every sentence: its parts, never lines '
+        'or shares, and every invoice of it in a refusal', () {
+      const paid = 'MF-CRV-261222-000001';
+      List<String> on(int n) => [
+        for (var i = 1; i <= n; i++) 'MF-INV-261201-000$i',
+      ];
+      expect(EntryWords.voidPartsButton(3), 'Void all 3 parts');
+      expect(EntryWords.unvoidAllButton(3, parts: true), 'Un-void all 3 parts');
+      expect(EntryWords.unvoidPaymentTitle(paid), 'Un-void payment $paid?');
+      expect(
+        EntryWords.paymentPermissionRefused(paid, on(3)),
+        '$paid: voiding this payment also lowers Paid on 3 invoices '
+        '(MF-INV-261201-0001, MF-INV-261201-0002, MF-INV-261201-0003), and '
+        'your account may not change invoices. Ask the CEO or the Accounts '
+        'Manager. Nothing was changed.',
+      );
+      expect(
+        EntryWords.unvoidPaymentPermissionRefused(paid, on(1)),
+        startsWith(
+          '$paid: un-voiding this payment also raises Paid on '
+          'MF-INV-261201-0001, and',
+        ),
+      );
+      expect(
+        EntryWords.paymentPermissionRefused(paid, on(9)),
+        contains('9 invoices ('),
+      );
+      expect(
+        EntryWords.paymentPermissionRefused(paid, on(9)),
+        contains('MF-INV-261201-0006 and 3 more), and'),
+      );
+    });
+    test('the day and the minute an entry was made', () {
+      expect(
+        EntryWords.enteredOn(DateTime(2026, 12, 24, 9, 5)),
+        '24 Dec 2026, 09:05',
+      );
     });
     test('the size guard is a named constant the words use', () {
       expect(kEntryVoidMaxLines, greaterThanOrEqualTo(2));

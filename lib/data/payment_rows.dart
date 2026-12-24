@@ -445,13 +445,26 @@ String paymentWords(LedgerRow row) {
   ]).join(' · ');
 }
 
-/// [words] with every reference the parts of [row] have, not the first part's
-/// alone. Where one part was corrected to another they differ, and either may
-/// be the one on the bank's paper.
+/// [words] with every reference the parts of [row] have, and every way they
+/// say it came, not the first part's alone. Where one part was corrected to
+/// another they differ, and either may be the one on the bank's paper.
 List<String> _withReferences(LedgerRow row, List<String> words) {
+  if (!row.isShared) return words;
+  final ways = {for (final t in row.txns) paymentFacts(t.narration).method};
+  final first = paymentFacts(row.first.narration).method;
+  if (first.isNotEmpty && ways.length > 1) {
+    words = [
+      for (final p in words)
+        p.replaceFirst(
+          RegExp('via ${RegExp.escape(first)}(?=:|\$)'),
+          'via ${ways.where((w) => w.isNotEmpty).join(', ')}',
+        ),
+    ];
+  }
   bool names(String p) => p.startsWith('Ref: ');
   final all = {
-    for (final t in row.txns) ?t.narration.split(' · ').where(names).firstOrNull,
+    for (final t in row.txns)
+      ?t.narration.split(' · ').where(names).firstOrNull,
   };
   if (all.isEmpty) return words;
   final said = 'Ref: ${all.map((p) => p.substring(5)).join(', ')}';
@@ -469,7 +482,7 @@ String billPaidBy(FinTxn t) => _toVendor.firstMatch(t.narration)?[2] ?? '';
 final _toVendor = RegExp(r'^(.*?) against (\S*\d\S*)(?= · |$)');
 
 String _inCurrency(LedgerRow row) =>
-    '${row.first.currency} ${money(row.amountFx)} at ${_plain(row.fxRate)}';
+    '${row.first.currency} ${money(row.amountFx)} at ${rateText(row.fxRate)}';
 
 /// Money in its own currency: `SAR 2,000 at 76`, `SAR 40 at ROE 76.5`, and
 /// `SAR 2,000` on a paper that shows no rupees.
@@ -493,5 +506,5 @@ final _ofOneBill = RegExp(
   r'^(?:[A-Z]{3} [\d.,]+ at ROE [\d.]+|settled|.* still outstanding)$',
 );
 
-/// 2000 and not 2000.0; 26.5 stays.
-String _plain(num v) => v == v.roundToDouble() ? '${v.round()}' : '$v';
+/// A rate as a person writes it: 76 and not 76.0; 26.5 stays.
+String rateText(num v) => v == v.roundToDouble() ? '${v.round()}' : '$v';

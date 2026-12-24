@@ -1138,7 +1138,7 @@ void main() {
       expect(
         plan.message,
         contains(
-          'This payment of Rs 60,000 was shared over 3 invoices. All 3 shares are voided together:',
+          'This payment of Rs 60,000 was shared over 3 invoices. All 3 parts are voided together:',
         ),
       );
       expect(
@@ -1153,7 +1153,7 @@ void main() {
         plan.message,
         contains('MF-INV-261222-0005: paid Rs 50,000 › Rs 20,000'),
       );
-      expect(plan.confirmLabel, 'Void all 3 shares');
+      expect(plan.confirmLabel, 'Void all 3 parts');
       for (final c in plan.receipts) {
         expect(c.documentStatus, 'cancelled');
         expect(c.receiptNumber, isNotEmpty);
@@ -1187,7 +1187,7 @@ void main() {
       expect(plan.lines.map((t) => t.id), ['s4']);
       expect(plan.receipts.single.lineId, 's4');
       expect(plan.title, 'Void ${lines[1].refNo}?');
-      expect(plan.message, contains('only this share is voided now'));
+      expect(plan.message, contains('only this part is voided now'));
       expect(plan.message, contains('MF-INV-261222-0003, MF-INV-261222-0005'));
       expect(plan.confirmLabel, 'Void receipt');
       final before = [
@@ -1218,7 +1218,7 @@ void main() {
       expect(
         p2.message,
         contains(
-          'This payment of Rs 60,000 was shared over 3 invoices. The 2 shares that are left are voided together:',
+          'This payment of Rs 60,000 was shared over 3 invoices. The 2 parts that are left are voided together:',
         ),
       );
       expect(
@@ -1227,7 +1227,7 @@ void main() {
           "${lines[0].refNo} was voided before and MF-INV-261222-0003's Paid was not lowered then",
         ),
       );
-      expect(p2.confirmLabel, 'Void all 2 shares');
+      expect(p2.confirmLabel, 'Void all 2 parts');
     });
   });
 

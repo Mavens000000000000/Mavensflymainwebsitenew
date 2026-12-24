@@ -57,6 +57,7 @@ import 'invoice_payment.dart'
         statusAfterPayment;
 import 'models/cms_models.dart' show InvoiceDoc;
 import 'models/finance_models.dart';
+import 'payment_rows.dart' show billPaidBy;
 import 'safeguards_api.dart' show monthKey, monthName;
 
 // ── Named constants ─────────────────────────────────────────────────────
@@ -871,11 +872,16 @@ enum EntryRefusal {
   paidFloor,
 
   /// The invoice was cancelled and the money a cancellation paid back
-  /// stands: the receipt is not voided (decision 2; `refundedReceiptText`).
+  /// stands, also once the invoice was deleted: the receipt is not voided
+  /// (decision 2; [refundOver], `refundedReceiptText`).
   refundStands,
 
   /// Un-void would take Paid past the invoice's total (L-1).
   paidWouldPassTotal,
+
+  /// Un-void would mark an invoice as paid that went to another account since,
+  /// with money that is not that account's.
+  otherAccount,
 
   /// Nothing to do: no pending line to approve, no person-voided line to
   /// bring back.
@@ -959,6 +965,7 @@ class ReceiptPaidChange {
     required this.documentStatus,
     this.markPkr,
     this.onAccount = false,
+    this.invoice,
   });
 
   /// The part of a payment that is on no invoice ([FinTxn.moneyOnAccount]):
@@ -975,6 +982,7 @@ class ReceiptPaidChange {
        statusBefore = '',
        statusAfter = '',
        markPkr = null,
+       invoice = null,
        onAccount = true;
 
   final String lineId;
@@ -1004,6 +1012,10 @@ class ReceiptPaidChange {
 
   /// Whether this is money on account ([ReceiptPaidChange.onAccount]).
   final bool onAccount;
+
+  /// The invoice as an un-void was planned on it: the writer refuses when it
+  /// went to another account since.
+  final InvoiceDoc? invoice;
 
   num get movedPkr => money2(paidAfter - paidBefore);
 
@@ -1134,15 +1146,62 @@ bool inClosedMonth(DateTime date, String closedThrough) =>
 /// The live refund a cancellation of [inv] posted, among [all]: the one
 /// that credits [accountId] first, else any (`_liveRefund` in the
 /// repository); null when none stands.
-FinTxn? liveRefundOf(Iterable<FinTxn> all, InvoiceDoc inv, String accountId) {
+FinTxn? liveRefundOf(Iterable<FinTxn> all, InvoiceDoc inv, String accountId) =>
+    _liveRefund(all, inv.number, accountId, invoiceId: inv.id);
+
+/// [invoiceId] null: whichever invoice the refund names.
+FinTxn? _liveRefund(
+  Iterable<FinTxn> all,
+  String number,
+  String accountId, {
+  String? invoiceId,
+}) {
   final live = [
     for (final t in all)
       if (!t.voided &&
-          isRefundEntry(t, invoiceNumber: inv.number, invoiceId: inv.id))
+          isRefundEntry(
+            t,
+            invoiceNumber: number,
+            invoiceId: invoiceId ?? t.invoiceId ?? '',
+          ))
         t,
   ];
   return live.where((t) => t.creditAccountId == accountId).firstOrNull ??
       live.firstOrNull;
+}
+
+/// The live refund in [ledger] that paid back what [line] put on the invoice
+/// [number]: the invoice was cancelled, and money that was paid back stays in
+/// the books (decision 2). Null while the invoice stands.
+///
+/// [invoices] are the ones that are there. When [number] is on none of them,
+/// the invoice was deleted since: its refund stands under its number all the
+/// same (`_refusePaidBack` in the repository). [invoiceId] is the invoice
+/// [line] names, '' when it names none: two old invoices may carry one number.
+FinTxn? refundOver(
+  FinTxn line,
+  String number, {
+  required Iterable<InvoiceDoc> invoices,
+  required Iterable<FinTxn> ledger,
+  String invoiceId = '',
+}) {
+  if (number.isEmpty) return null;
+  final there = [
+    for (final i in invoices)
+      if (i.kind != 'receipt' && i.number == number) i,
+  ];
+  final cancelled = there.where((i) => i.status == 'cancelled').firstOrNull;
+  if (cancelled != null) {
+    return liveRefundOf(ledger, cancelled, line.debitAccountId);
+  }
+  return there.isNotEmpty
+      ? null
+      : _liveRefund(
+          ledger,
+          number,
+          line.debitAccountId,
+          invoiceId: invoiceId.isEmpty ? null : invoiceId,
+        );
 }
 
 num _appliedOn(String number, Map<String, num>? appliedPkr, List<FinTxn> all) {
@@ -1225,6 +1284,9 @@ String _lineWords(LedgerEntry e, FinTxn t, EntryNames names) {
     names.account(t.creditAccountId),
     t.amountPkr,
     party: party,
+    // Three bills paid with one transfer were three lines that differed in
+    // nothing but the amount.
+    bill: t.voucher == VoucherType.payment ? billPaidBy(t) : '',
   );
 }
 
@@ -1298,8 +1360,9 @@ num _sumPkr(LedgerEntry e, Iterable<FinTxn> lines) {
 ///
 /// Money on account is on no invoice: its share of a payment, or a payment
 /// that is all of it, is voided with its paper. A login that may void and
-/// not change papers voids such an entry alone, and the books are right: who
-/// reads the ledger sees the paper as void (`withVoidedOnAccount`).
+/// not change papers is refused: the receipt would go on saying "paid" for
+/// money that is void, to everybody who sees it and not the ledger.
+/// [paperHidden] says that this login may not even read whether there is one.
 EntryPlan planVoid(
   LedgerEntry e, {
   String closedThrough = '',
@@ -1311,6 +1374,7 @@ EntryPlan planVoid(
   int maxLines = kEntryVoidMaxLines,
   EntryNames names = entryNamesByIds,
   Map<String, ShareDocs> shares = const {},
+  bool paperHidden = false,
 }) {
   final ref = e.ref;
   var targets = e.live;
@@ -1355,8 +1419,8 @@ EntryPlan planVoid(
     if (t.voucher != VoucherType.receipt) continue;
     final d = _docsOf(e, t, shares);
     if (t.moneyOnAccount) {
-      final paper = d.receiptDoc?.number ?? '';
-      if (canEditInvoices && paper.isNotEmpty) {
+      final paper = d.receiptDoc?.number ?? (paperHidden ? t.refNo : '');
+      if (paper.isNotEmpty) {
         changes.add(
           ReceiptPaidChange.onAccount(
             lineId: t.id,
@@ -1482,41 +1546,47 @@ EntryPlan planVoid(
     (c) => c.invoiceId.isNotEmpty || c.receiptNumber.isNotEmpty,
   );
   if (!canEditInvoices && movesInvoices) {
-    final named = changes
-        .firstWhere(
-          (c) => c.invoiceNumber.isNotEmpty,
-          orElse: () => changes.first,
-        )
-        .invoiceNumber;
+    final on = _invoicesOf(changes);
     return _refused(
       EntryRefusal.permission,
       EntryWords.cannotVoidHereTitle(ref),
-      EntryWords.permissionRefused(
-        named.isEmpty ? e.invoiceClaim?.number ?? ref : named,
-      ),
+      changes.every((c) => c.onAccount)
+          ? EntryWords.paperRefused(ref)
+          : e.kind == EntryKind.combinedReceipt && on.isNotEmpty
+          ? EntryWords.paymentPermissionRefused(ref, on)
+          : EntryWords.permissionRefused(
+              on.firstOrNull ?? e.invoiceClaim?.number ?? ref,
+            ),
     );
   }
 
-  // A receipt of a cancelled invoice whose refund stands (decision 2).
+  // A receipt of a cancelled invoice whose refund stands (decision 2), also
+  // when the invoice itself was deleted since.
   for (final c in changes) {
-    if (c.statusBefore != 'cancelled') continue;
-    final inv = invoiceOfLine[c.lineId];
+    if (c.onAccount) continue;
     final line = targets.firstWhere((t) => t.id == c.lineId);
-    if (inv == null) continue;
-    final refund = liveRefundOf(all, inv, line.debitAccountId);
-    if (refund == null && !refundStands) continue;
+    final refund = refundOver(
+      line,
+      c.invoiceNumber,
+      invoices: [?invoiceOfLine[c.lineId]],
+      ledger: all,
+      invoiceId: line.invoiceId ?? '',
+    );
+    if (refund == null && !(refundStands && c.statusBefore == 'cancelled')) {
+      continue;
+    }
     return _refused(
       EntryRefusal.refundStands,
       EntryWords.cannotVoidHereTitle(line.refNo),
       refund != null
           ? refundedReceiptText(
-              invoiceNumber: inv.number,
+              invoiceNumber: c.invoiceNumber,
               paidBackPkr: line.amountPkr,
               on: refund.date,
               entry: refund.refNo,
               notDone: 'Not voided',
             )
-          : EntryWords.refundStands(inv.number, line.amountPkr),
+          : EntryWords.refundStands(c.invoiceNumber, line.amountPkr),
     );
   }
 
@@ -1526,22 +1596,18 @@ EntryPlan planVoid(
   // came from is not voided while that refund is live.
   for (final t in targets) {
     for (final a in t.invoiceAllocations) {
-      final inv = invoices
-          .where(
-            (i) =>
-                i.kind != 'receipt' &&
-                i.number == a.invoiceNumber &&
-                i.status == 'cancelled',
-          )
-          .firstOrNull;
-      if (inv == null) continue;
-      final refund = liveRefundOf(all, inv, t.debitAccountId);
+      final refund = refundOver(
+        t,
+        a.invoiceNumber,
+        invoices: invoices,
+        ledger: all,
+      );
       if (refund == null) continue;
       return _refused(
         EntryRefusal.refundStands,
         EntryWords.cannotVoidHereTitle(t.refNo),
         refundedReceiptText(
-          invoiceNumber: inv.number,
+          invoiceNumber: a.invoiceNumber,
           paidBackPkr: a.amountPkr,
           on: refund.date,
           entry: refund.refNo,
@@ -1613,6 +1679,7 @@ EntryPlan planVoid(
         return EntryWords.onAccountLine(
           t.amountPkr,
           party: names.party(t.partyId),
+          waiting: !t.approved,
         );
       }
       final c = changeOf[t.id];
@@ -1669,13 +1736,11 @@ EntryPlan planVoid(
         before: k,
         onAccount: onAccount,
         amountPkr: _sumPkr(e, counted),
+        waiting: waiting ? ref : '',
       );
       button = targets.length == 1
           ? EntryWords.voidReceiptButton
-          : EntryWords.voidSharesButton(
-              targets.length,
-              onAccount: onAccount > 0,
-            );
+          : EntryWords.voidPartsButton(targets.length);
     }
   } else if (sentences.isNotEmpty || changes.isNotEmpty) {
     // A receipt on an invoice or on the account, with or without its
@@ -1840,9 +1905,11 @@ EntryPlan planApprove(
 /// (decision 3).
 ///
 /// [canEditInvoices] false refuses when Paid or a receipt document must
-/// move (the same rule as Void); [shares] as for [planVoid]. A receipt
-/// whose invoice does not exist any more comes back with its document and
-/// the mark removed; there is no Paid to raise.
+/// move (the same rule as Void); [shares] and [paperHidden] as for [planVoid].
+/// A receipt whose invoice does not exist any more comes back with its document
+/// and the mark removed; there is no Paid to raise. Refused too when the
+/// invoice went to another account while its receipt was void: one account's
+/// money would mark another's invoice as paid.
 EntryPlan planUnvoid(
   LedgerEntry e, {
   String closedThrough = '',
@@ -1852,6 +1919,7 @@ EntryPlan planUnvoid(
   int maxLines = kEntryVoidMaxLines,
   EntryNames names = entryNamesByIds,
   Map<String, ShareDocs> shares = const {},
+  bool paperHidden = false,
 }) {
   final ref = e.ref;
   final p = e.pressed;
@@ -1926,13 +1994,19 @@ EntryPlan planUnvoid(
   // The receipt shares: Paid goes back up by the mark (L-1).
   final changes = <ReceiptPaidChange>[];
   final sentences = <String>[];
+  final one = targets.length == 1;
+  final payment = e.kind == EntryKind.combinedReceipt;
   for (final t in targets) {
     if (t.voucher != VoucherType.receipt) continue;
     final d = _docsOf(e, t, shares);
     if (t.moneyOnAccount) {
-      // Its paper comes back with it, by a login that may change papers.
-      final paper = d.receiptDoc?.number ?? '';
-      if (canEditInvoices && paper.isNotEmpty) {
+      // Its paper comes back with it. One that says "paid" all the while was
+      // left so by an older void, and a login that may not change papers has
+      // nothing to change.
+      final doc = d.receiptDoc;
+      final paper = doc?.number ?? (paperHidden ? t.refNo : '');
+      if (paper.isNotEmpty &&
+          (canEditInvoices || doc == null || doc.status == 'cancelled')) {
         changes.add(
           ReceiptPaidChange.onAccount(
             lineId: t.id,
@@ -1941,7 +2015,8 @@ EntryPlan planUnvoid(
           ),
         );
       }
-      if (targets.length > 1) {
+      // What waits for approval is on no account until then.
+      if (targets.length > 1 && t.approved) {
         sentences.add(
           EntryWords.unvoidOnAccount(
             t.amountPkr,
@@ -1989,6 +2064,23 @@ EntryPlan planUnvoid(
       }
       continue;
     }
+    final stands = _accountOf(its, all);
+    if (its.status != 'cancelled' &&
+        stands.isNotEmpty &&
+        (t.partyId ?? '').isNotEmpty &&
+        stands != t.partyId) {
+      return _refused(
+        EntryRefusal.otherAccount,
+        EntryWords.cannotUnvoidHereTitle(ref),
+        EntryWords.unvoidOtherAccount(
+          invoice: its.number,
+          ref: ref,
+          amountPkr: t.amountPkr,
+          stands: names.party(stands),
+          party: names.party(t.partyId),
+        ),
+      );
+    }
     final paid = money2(its.paidPkr);
     var after = paid;
     var status = its.status;
@@ -2016,7 +2108,13 @@ EntryPlan planUnvoid(
         paidAfterPkr: after,
         status: its.status,
       );
-      sentences.add(EntryWords.unvoidReceiptPaid(its.number, paid, after));
+      sentences.add(
+        its.status == 'cancelled'
+            ? EntryWords.unvoidReceiptCancelled(its.number, paid, after)
+            : payment && !one
+            ? EntryWords.shareLine(its.number, paid, after)
+            : EntryWords.unvoidReceiptPaid(its.number, paid, after),
+      );
     }
     changes.add(
       ReceiptPaidChange(
@@ -2029,6 +2127,7 @@ EntryPlan planUnvoid(
         statusBefore: its.status,
         statusAfter: status,
         documentStatus: 'paid',
+        invoice: its,
       ),
     );
   }
@@ -2036,35 +2135,59 @@ EntryPlan planUnvoid(
     (c) => c.invoiceId.isNotEmpty || c.receiptNumber.isNotEmpty,
   );
   if (!canEditInvoices && movesInvoices) {
-    final named = changes
-        .firstWhere(
-          (c) => c.invoiceNumber.isNotEmpty,
-          orElse: () => changes.first,
-        )
-        .invoiceNumber;
+    final on = _invoicesOf(changes);
     return _refused(
       EntryRefusal.permission,
       EntryWords.cannotUnvoidHereTitle(ref),
-      EntryWords.unvoidPermissionRefused(named.isEmpty ? ref : named),
+      changes.every((c) => c.onAccount)
+          ? EntryWords.unvoidPaperRefused(ref)
+          : payment && on.isNotEmpty
+          ? EntryWords.unvoidPaymentPermissionRefused(ref, on)
+          : EntryWords.unvoidPermissionRefused(on.firstOrNull ?? ref),
     );
   }
-  final one = targets.length == 1;
   return EntryGo(
     action: EntryAction.unvoidEntry,
     lines: targets,
-    title: EntryWords.unvoidTitle(ref),
+    title: payment
+        ? EntryWords.unvoidPaymentTitle(ref)
+        : EntryWords.unvoidTitle(ref),
     message: [
-      one
+      targets.every((t) => !t.approved)
+          ? EntryWords.unvoidWaiting(targets.length, parts: payment)
+          : one
           ? EntryWords.unvoidOneLine(targets.single.amountPkr)
-          : EntryWords.unvoidWhole(targets.length),
-      ...sentences,
+          : EntryWords.unvoidWhole(targets.length, parts: payment),
+      // Of a payment one line for each part, as its void has them.
+      if (sentences.isNotEmpty) sentences.join(payment ? '\n' : '\n\n'),
     ].join('\n\n'),
     confirmLabel: one
         ? EntryWords.unvoidButton
-        : EntryWords.unvoidAllButton(targets.length),
+        : EntryWords.unvoidAllButton(targets.length, parts: payment),
     activity: EntryWords.activityUnvoided(ref, targets.length),
     receipts: changes,
   );
+}
+
+/// The invoices whose Paid [changes] moves, each once.
+List<String> _invoicesOf(Iterable<ReceiptPaidChange> changes) => {
+  for (final c in changes)
+    if (c.invoiceNumber.isNotEmpty) c.invoiceNumber,
+}.toList();
+
+/// The account [inv] stands on: the one its live sale is posted to, else the
+/// travel agent saved on it; '' when neither says.
+String _accountOf(InvoiceDoc inv, Iterable<FinTxn> all) {
+  for (final t in all) {
+    if (t.voided || t.voucher != VoucherType.sale || t.refNo != inv.number) {
+      continue;
+    }
+    // Another invoice may carry the same number.
+    final of = t.invoiceId ?? '';
+    if (of.isNotEmpty && inv.id.isNotEmpty && of != inv.id) continue;
+    if ((t.partyId ?? '').isNotEmpty) return t.partyId!;
+  }
+  return inv.agentId;
 }
 
 /// R-5 (b): what [t] is to the cancelled invoice [inv] when Cancel would
@@ -2207,8 +2330,7 @@ EditRoute editRouteOf(LedgerEntry e, {bool paperRead = false}) {
       );
     }
   } else if ((isReceiptLine || isExchangeLine) &&
-      (e.receiptDoc != null ||
-          (!paperRead && unreadReceiptOf(e).isNotEmpty))) {
+      (e.receiptDoc != null || (!paperRead && unreadReceiptOf(e).isNotEmpty))) {
     return const EditRoute(
       kind: EditRouteKind.receiptEditor,
       label: EntryWords.editReceiptLabel,
@@ -2486,8 +2608,7 @@ abstract final class EntryWords {
   static String voidRemainingButton(int m) =>
       'Void the remaining $m ${_lines(m)}';
   static const String voidReceiptButton = 'Void receipt';
-  static String voidSharesButton(int n, {bool onAccount = false}) =>
-      'Void all $n ${onAccount ? 'parts' : 'shares'}';
+  static String voidPartsButton(int n) => 'Void all $n parts';
 
   /// Today's one-line sentence, kept.
   static String voidOneLine(num amountPkr) =>
@@ -2506,14 +2627,16 @@ abstract final class EntryWords {
 
   /// One listed line with both its sides, for an entry without a clearing
   /// account: "• Dr Bank · Cr Accounts Receivable Rs 40,000 (Sample Agency)".
+  /// [bill] is the vendor's bill that this part of a payment is for.
   static String pairLine(
     String debit,
     String credit,
     num amountPkr, {
     String party = '',
+    String bill = '',
   }) =>
-      '• Dr $debit · Cr $credit ${rs(amountPkr)}'
-      '${party.isEmpty ? '' : ' ($party)'}';
+      '• ${bill.isEmpty ? '' : '$bill · '}Dr $debit · Cr $credit '
+      '${rs(amountPkr)}${party.isEmpty ? '' : ' ($party)'}';
 
   /// [waiting]: every line is still waiting for approval (G9), so the
   /// closing sentence says it counts nowhere yet instead of "leave every
@@ -2635,13 +2758,38 @@ abstract final class EntryWords {
       '${canUnvoid ? ' Un-void below brings all of it back exactly as '
                 'posted.' : ''}';
 
-  /// One share's line in the combined confirm.
+  /// Of a payment of [n] parts [k] are void and the rest is not: its void or
+  /// its un-void stopped on the way (a payment over many invoices goes in
+  /// steps), or a part was voided by itself before 24 December 2026.
+  static String paymentHalfVoid(
+    int k,
+    int n, {
+    required bool mayVoid,
+    required bool canUnvoid,
+  }) =>
+      '$k of the $n parts of this payment ${k == 1 ? 'is' : 'are'} void, the '
+      'other ${n - k == 1 ? 'one still counts' : '${n - k} still count'}.'
+      '${mayVoid ? ' Void payment below takes out the rest.' : ''}'
+      '${canUnvoid ? ' Un-void payment brings back what is void.' : ''}';
+
+  /// In the VOID box of a login that may void and not un-void.
+  static const String whoUnvoids =
+      'The CEO or the Accounts Manager can bring it back.';
+
+  /// One share's line in the question before a payment is voided, and before it
+  /// comes back.
   static String shareLine(String invoice, num paidPkr, num newPaidPkr) =>
       '$invoice: paid ${rs(paidPkr)} › ${rs(newPaidPkr)}';
 
-  /// The line of the part of a payment that is on no invoice.
-  static String onAccountLine(num amountPkr, {String party = ''}) =>
-      'On account: ${rs(amountPkr)} comes off ${_theAccount(party)}';
+  /// The line of the part of a payment that is on no invoice. While it waits
+  /// for approval it is on no account either.
+  static String onAccountLine(
+    num amountPkr, {
+    String party = '',
+    bool waiting = false,
+  }) =>
+      'On account: ${rs(amountPkr)} '
+      '${waiting ? 'is not counted yet' : 'comes off ${_theAccount(party)}'}';
 
   /// How that part is named among the others ([combinedTooMany]).
   static String onAccountShare(String receipt) => 'on account ($receipt)';
@@ -2649,21 +2797,27 @@ abstract final class EntryWords {
   /// All of a payment, whichever part was pressed: the [n] parts that are
   /// voided now, beside [before] that were voided one by one earlier;
   /// [onAccount] of them all are on no invoice, and the whole of it was
-  /// [amountPkr].
+  /// [amountPkr]. [waiting] is its number while all of it waits for approval.
+  ///
+  /// The way to correct an amount is "Edit payment" in the payment's window
+  /// and "Edit receipt" in that of a part: both begin with Edit.
   static String combinedVoid(
     int n,
     List<String> shares, {
     int before = 0,
     int onAccount = 0,
     num amountPkr = 0,
+    String waiting = '',
   }) => [
+    if (waiting.isNotEmpty) '${waitingVoid(waiting)}\n',
     'This payment${amountPkr > 0 ? ' of ${rs(amountPkr)}' : ''} '
         '${_wentOn(n + before - onAccount, onAccount: onAccount > 0)}. '
-        '${_together(n, onAccount > 0 ? 'part' : 'share', left: before > 0)}:',
+        '${_together(n, left: before > 0)}:',
     ...shares,
-    'Use this for a returned cheque, or money that never arrived. The '
-        'receipts stay in the Register, struck through.\n\nIf only the '
-        'amount is wrong, use Edit receipt instead.',
+    'Use this for a returned cheque, or money that never arrived.'
+        '${waiting.isEmpty ? ' The receipts stay in the Register, struck '
+                  'through.' : ''}\n\nIf only the amount is wrong, use Edit '
+        'instead.',
   ].join('\n');
 
   static String shareVoidedBefore(String receipt, String invoice) =>
@@ -2678,11 +2832,11 @@ abstract final class EntryWords {
       ? 'was shared over ${_invoices(invoices)}'
       : 'is ${invoices > 0 ? 'on ${_invoices(invoices)} and ' : ''}on account';
 
-  static String _together(int n, String part, {required bool left}) => !left
-      ? 'All $n ${part}s are voided together'
+  static String _together(int n, {required bool left}) => !left
+      ? 'All $n parts are voided together'
       : n == 1
-      ? 'The $part that is left is voided'
-      : 'The $n ${part}s that are left are voided together';
+      ? 'The part that is left is voided'
+      : 'The $n parts that are left are voided together';
 
   /// More shares than one transaction may write (decision 4): the pressed
   /// share alone, and the others named. [n] invoices, and [onAccount] when a
@@ -2694,7 +2848,7 @@ abstract final class EntryWords {
     bool onAccount = false,
   }) =>
       'This payment was shared over ${_invoices(n)}'
-      '${onAccount ? ' and the account' : ''}; only this share is voided '
+      '${onAccount ? ' and the account' : ''}; only this part is voided '
       'now. Void the other ${others.length} too: ${others.join(', ')}.';
 
   // Refusals (L-1, OVERLAP C2 and C3, R-2, R-7, decision 4).
@@ -2722,6 +2876,30 @@ abstract final class EntryWords {
       'Voiding this receipt also lowers Paid on $invoice, and your account '
       'may not change invoices. Ask the CEO or the Accounts Manager. Nothing '
       'was changed.';
+
+  /// The same for a payment of several parts: it is one payment, and every
+  /// invoice it is on is named. It begins with the payment's number, for the
+  /// bar of a list says no more than this.
+  static String paymentPermissionRefused(String ref, List<String> invoices) =>
+      '$ref: voiding this payment also lowers Paid on ${_named(invoices)}, '
+      'and your account may not change invoices. Ask the CEO or the Accounts '
+      'Manager. Nothing was changed.';
+
+  /// `MF-INV-1`, or `3 invoices (MF-INV-1, MF-INV-2, MF-INV-3)`; of a long
+  /// list the first six.
+  static String _named(List<String> invoices) {
+    if (invoices.length == 1) return invoices.single;
+    final more = invoices.length - 6;
+    return '${_invoices(invoices.length)} (${invoices.take(6).join(', ')}'
+        '${more > 0 ? ' and $more more' : ''})';
+  }
+
+  /// Money on account is on no invoice: what its void changes beside the
+  /// ledger is its receipt.
+  static String paperRefused(String ref) =>
+      'Voiding $ref also marks its receipt VOID, and your account may not '
+      'change receipts. Ask the CEO or the Accounts Manager. Nothing was '
+      'changed.';
 
   static String twoInvoices(String number, String ref) =>
       'Two invoices carry $number, so the console cannot tell which one $ref '
@@ -2826,20 +3004,58 @@ abstract final class EntryWords {
 
   // Un-void (C-5, L-1, decision 3).
   static String unvoidTitle(String ref) => 'Un-void $ref?';
+  static String unvoidPaymentTitle(String ref) => 'Un-void payment $ref?';
   static const String unvoidButton = 'Un-void entry';
-  static String unvoidAllButton(int n) => 'Un-void all $n lines';
+
+  /// [parts]: of a payment, as its void says them.
+  static String unvoidAllButton(int n, {bool parts = false}) =>
+      'Un-void all $n ${parts ? 'parts' : 'lines'}';
 
   /// Today's one-line sentence, kept.
   static String unvoidOneLine(num amountPkr) =>
       '${rs(amountPkr)} will count again in every balance, statement and '
       'report, exactly as originally posted.';
 
-  static String unvoidWhole(int n) =>
-      'All $n lines will count again in every balance, statement and report, '
-      'exactly as originally posted.';
+  static String unvoidWhole(int n, {bool parts = false}) =>
+      'All $n ${parts ? 'parts' : 'lines'} will count again in every balance, '
+      'statement and report, exactly as originally posted.';
+
+  /// What waited for approval when it was voided comes back waiting.
+  static String unvoidWaiting(int n, {bool parts = false}) => n == 1
+      ? 'It comes back as it was posted: it waits for approval, and counts '
+            'nowhere until then.'
+      : 'All $n ${parts ? 'parts' : 'lines'} come back as they were posted: '
+            'they wait for approval, and count nowhere until then.';
 
   static String unvoidReceiptPaid(String invoice, num paidPkr, num againPkr) =>
       '$invoice goes from ${rs(paidPkr)} to ${rs(againPkr)} paid';
+
+  /// The same on an invoice that was cancelled: nothing is owed on it, so the
+  /// money stands to the account's credit.
+  static String unvoidReceiptCancelled(
+    String invoice,
+    num paidPkr,
+    num againPkr,
+  ) =>
+      '$invoice was cancelled: its Paid goes from ${rs(paidPkr)} to '
+      '${rs(againPkr)} and its status stays cancelled. The money is then a '
+      'credit on the account.';
+
+  /// The invoice went to another account while the payment [ref] was void.
+  /// [stands] is whose it is now, [party] whose money it was; '' when the
+  /// names are not known.
+  static String unvoidOtherAccount({
+    required String invoice,
+    required String ref,
+    required num amountPkr,
+    String stands = '',
+    String party = '',
+  }) =>
+      '$invoice is on ${stands.isEmpty ? 'another account' : _theAccount(stands)}'
+      ' now, and $ref on ${party.isEmpty ? 'the one it left' : _theAccount(party)}: '
+      'un-voiding would mark the invoice as paid with ${rs(amountPkr)} that is '
+      "not that account's. Nothing was changed. If this money did arrive, post "
+      'it as a receipt on ${_theAccount(party)} and use Excess Amount.';
 
   /// The part of a payment that is on no invoice, back on its account.
   static String unvoidOnAccount(num amountPkr, {String party = ''}) =>
@@ -2859,6 +3075,21 @@ abstract final class EntryWords {
       'Un-voiding this receipt also raises Paid on $invoice, and your '
       'account may not change invoices. Ask the CEO or the Accounts '
       'Manager. Nothing was changed.';
+
+  /// The same for a payment of several parts ([paymentPermissionRefused]).
+  static String unvoidPaymentPermissionRefused(
+    String ref,
+    List<String> invoices,
+  ) =>
+      '$ref: un-voiding this payment also raises Paid on ${_named(invoices)}, '
+      'and your account may not change invoices. Ask the CEO or the Accounts '
+      'Manager. Nothing was changed.';
+
+  /// And for money on account ([paperRefused]).
+  static String unvoidPaperRefused(String ref) =>
+      'Un-voiding $ref also takes VOID off its receipt, and your account may '
+      'not change receipts. Ask the CEO or the Accounts Manager. Nothing was '
+      'changed.';
 
   /// L-1: a receipt voided by Release 3 whose void lowered nothing.
   static String unvoidPaidNotLowered(String invoice, num paidPkr) =>
@@ -2994,6 +3225,10 @@ abstract final class EntryWords {
 
   static String voidedBy(String name, DateTime at) =>
       'Voided by $name on ${DateFormat('d MMM yyyy').format(at.toLocal())}';
+
+  /// When an entry was made, to the minute: it tells two of one day apart.
+  static String enteredOn(DateTime at) =>
+      DateFormat('d MMM yyyy, HH:mm').format(at.toLocal());
 
   static String reason(String voidReason) => 'Reason: $voidReason';
 

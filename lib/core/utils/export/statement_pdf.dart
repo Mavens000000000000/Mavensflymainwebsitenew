@@ -33,6 +33,8 @@ class StatementLine {
     this.payment = false,
     this.tags = const [],
     this.tagsFx = const [],
+    this.tagsCurrency = '',
+    this.note = '',
     this.wholePkr = 0,
     this.wholeFx = 0,
   });
@@ -43,9 +45,27 @@ class StatementLine {
   final bool payment;
 
   /// The invoices a payment went on, and how much of it each took; [tagsFx]
-  /// the same in the currency it came in, empty for rupees.
+  /// the same in the currency it came in ([tagsCurrency]), empty for rupees.
   final List<PaymentTag> tags;
   final List<num> tagsFx;
+  final String tagsCurrency;
+
+  /// What tag [i] is in the currency of the payment: `SAR 200`, or ''.
+  String tagInCurrency(int i) => i < tagsFx.length && tagsCurrency.isNotEmpty
+      ? '$tagsCurrency ${_rs(tagsFx[i])}'
+      : '';
+
+  /// Tag [i] in words. Its rupees are at the rate of the payment, and the
+  /// invoice stands on the statement at its own: Rs 15,200 on an invoice of
+  /// Rs 15,000 is SAR 200 on SAR 200, so the riyals are said too.
+  String tagText(int i) => [
+        paymentTagText(tags[i]),
+        if (tagInCurrency(i) case final also when also.isNotEmpty) also,
+      ].join(' · ');
+
+  /// What has to be known beside the tags, in a whole sentence, or '': that a
+  /// bill they name was corrected and has another number now.
+  final String note;
 
   /// The whole payment, where the statement of one service shows only the part
   /// of it that is of that service; 0 when the line is all of it.
@@ -60,8 +80,9 @@ class StatementLine {
   /// of a sheet says.
   String get detailsWithTags => [
         details,
-        for (final t in tags) paymentTagText(t),
+        for (var i = 0; i < tags.length; i++) tagText(i),
         if (wholePkr != 0) partOfWords(),
+        if (note.isNotEmpty) note,
       ].join('\n');
 
   /// The invoice the entry belongs to, or "On account" for money that is on
@@ -706,6 +727,7 @@ final _costBillHead = RegExp(
         '${said.reference.isEmpty ? '' : ', reference ${said.reference}'}'
         '${said.payer.isEmpty ? '' : ', paid by ${said.payer}'}.'
         '${part.isEmpty ? '' : ' $part.'}'
+        '${l.note.isEmpty ? '' : ' ${l.note}'}'
         '${said.more.isEmpty ? '' : ' ${_asSentence(said.more)}'}',
   );
 }
@@ -1124,6 +1146,7 @@ Future<Uint8List> buildPartyStatementPdfBytes({
             for (final t in l.tags)
               (number: t.number, amountPkr: c(t.amountPkr)),
           ],
+          note: l.note,
           wholePkr: c(l.wholePkr),
         ),
     ];
@@ -1141,7 +1164,7 @@ Future<Uint8List> buildPartyStatementPdfBytes({
             details: stripRupeeFigures(l.details),
             debit: l.fx! > 0 ? l.fx! : 0,
             credit: l.fx! < 0 ? -l.fx! : 0,
-            balance: bal += l.fx!,
+            balance: money2(bal += l.fx!),
             invoiceNo: l.invoiceNo,
             passenger: l.passenger,
             service: l.service,
@@ -1152,6 +1175,7 @@ Future<Uint8List> buildPartyStatementPdfBytes({
                 if (i < l.tagsFx.length)
                   (number: t.number, amountPkr: l.tagsFx[i]),
             ],
+            note: l.note,
             wholePkr: l.wholeFx,
           ),
     ];
@@ -1400,8 +1424,8 @@ Future<Uint8List> buildPartyStatementPdfBytes({
                   spacing: 5,
                   runSpacing: 4,
                   children: [
-                    for (final t in l.tags.skip(i).take(_tagsInRow))
-                      _tagBox(paymentTagText(t)),
+                    for (var j = i; j < l.tags.length && j < i + _tagsInRow; j++)
+                      _tagBox(l.tagText(j)),
                   ],
                 ),
                 top: 3,

@@ -145,7 +145,7 @@ void main() {
               expect(asked, contains(n));
             }
             expect(voided(), {false}, reason: 'nothing before the answer');
-            await press(t, find.text('Void all 3 shares'));
+            await press(t, find.text('Void all 3 parts'));
             await settle(t, 20);
             expect(voided(), {true});
             expect(paid(), [0, 0, 0]);

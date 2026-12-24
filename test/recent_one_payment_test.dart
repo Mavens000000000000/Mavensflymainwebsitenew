@@ -187,7 +187,7 @@ void main() {
       'Void',
       'posting-recent-void-',
       'Void payment $kNoorPaid? | This payment of Rs 200,000 was shared over 3 '
-          'invoices. All 3 shares are voided together:',
+          'invoices. All 3 parts are voided together:',
     ),
     (
       'Edit',

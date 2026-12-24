@@ -9,16 +9,25 @@
 // whose share of a cancelled invoice was paid back. And the number of a
 // deleted receipt stays on the invoice, so the next payment takes "-2".
 //
+// Void takes a whole payment (Release 3), whichever part of it is pressed: it
+// is refused for the same money, also once the CEO deleted the cancelled
+// invoice, by the plan and by the write behind it.
+//
 // The real AdminRepo on the in-memory Firestore.
+import 'package:cloud_firestore/cloud_firestore.dart' show FirebaseFirestore;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/intl.dart';
+import 'package:mavensfly/data/finance_providers.dart' show partyBalance;
 import 'package:mavensfly/data/invoice_money_move.dart';
 import 'package:mavensfly/data/invoice_payment.dart';
+import 'package:mavensfly/data/ledger_entry.dart';
+import 'package:mavensfly/data/ledger_entry_writer.dart';
 import 'package:mavensfly/data/models/cms_models.dart';
 import 'package:mavensfly/data/models/finance_models.dart';
 import 'package:mavensfly/features/admin/admin_providers.dart';
 
 import 'support/gill_ledger.dart';
+import 'support/one_payment.dart';
 
 final _day = DateTime(2026, 12, 20);
 
@@ -341,6 +350,119 @@ void main() {
       expect(store.docs.containsKey('invoices/$r'), isFalse);
       expect(inv(id).deletedReceiptNumbers, [r]);
     });
+  });
+
+  group('Void of a payment of which some was paid back', () {
+    const onD = 'MF-INV-261221-0002';
+    const onE = 'MF-INV-261221-0003';
+
+    /// What Void does to the entry of [ref], as every door plans it: with the
+    /// papers read from the database, and [ledger] what the screen holds.
+    Future<EntryPlan> plan(String ref, {List<FinTxn>? ledger}) async {
+      final all = ledger ?? txns();
+      final read = await resolveEntryDocs(
+        ledgerEntryOf(live(ref).single, all, const []),
+        FirestoreEntryInvoiceReader(FirebaseFirestore.instance),
+      );
+      return planVoid(
+        read.entry,
+        invoices: (await repo.invoicesNamedBy(read.entry.live))!,
+        all: all,
+        shares: read.shares,
+      );
+    }
+
+    Future<void> paidBack(String number) => repo.cancelInvoiceDoc(
+      noorInvoice(number),
+      refund: true,
+      refundPkr: noorInvoice(number).paidPkr,
+    );
+
+    // The payment, the part that Void is pressed on, the invoice that was
+    // cancelled, and how much of the payment it paid back.
+    final stories =
+        <String, ({Future<void> Function() pay, String on, String of, num pkr})>{
+          'on account, and put on the invoice with Excess Amount': (
+            pay: () => payExample(on: const {}, onAccount: 40000),
+            on: kNoorPaid,
+            of: onE,
+            pkr: 40000,
+          ),
+          'its part on account put on the invoice, Void on another part': (
+            pay: () => payExample(on: const {onD: 60000}, onAccount: 40000),
+            on: 'MF-RCP-261221-0002-P60000',
+            of: onE,
+            pkr: 40000,
+          ),
+          'shared over three invoices, Void on the part of another': (
+            pay: () => payExample(
+              on: const {kNoorA: 15250, kNoorB: 110880, kNoorC: 73870},
+            ),
+            on: 'MF-RCP-261221-0001-P73870',
+            of: kNoorA,
+            pkr: 15250,
+          ),
+        };
+
+    for (final MapEntry(key: name, value: s) in stories.entries) {
+      for (final deleted in [false, true]) {
+        test('$name: refused in words, and the books stay as they are'
+            '${deleted ? ', also when the invoice was deleted since' : ''}', () async {
+          await seedExample();
+          await raiseNoor(onD, 60000);
+          await raiseNoor(onE, 90000);
+          await s.pay();
+          if (s.of == onE) {
+            await repo.allocateExcessAmount(
+              txn: live(kNoorPaid).single,
+              invoice: noorInvoice(onE),
+              amountPkr: s.pkr,
+            );
+          }
+          await paidBack(s.of);
+          if (deleted) await _boss.deleteInvoiceDoc(noorInvoice(s.of));
+          expect(store.docs.containsKey('invoices/${noorIds[s.of]}'), !deleted);
+          final before = {...store.docs};
+          final held = (bank(), partyBalance(alNoor, txns()));
+          final why =
+              'Not voided: ${s.of} was cancelled and this '
+              'Rs ${NumberFormat('#,##0').format(s.pkr)} was paid back on '
+              '${_today()} (entry ${s.of}-REFUND). Money that was paid back '
+              'stays in the books.';
+
+          final said = await plan(s.on);
+          expect(said, isA<EntryRefused>(), reason: 'the bank would be short');
+          said as EntryRefused;
+          expect((said.why, said.message), (EntryRefusal.refundStands, why));
+
+          // A screen that never saw the refund asks its question, and the
+          // write refuses.
+          final go = await plan(
+            s.on,
+            ledger: [
+              for (final t in txns())
+                if (!t.refNo.endsWith('-REFUND')) t,
+            ],
+          );
+          expect(go, isA<EntryGo>());
+          go as EntryGo;
+          await expectLater(
+            FirestoreLedgerEntryWriter(
+              FirebaseFirestore.instance,
+              byEmail: 'accounts@example.test',
+            ).setVoided(
+              go.lines,
+              voided: true,
+              receipts: go.receipts,
+              logAs: go.activity,
+            ),
+            refusal(why),
+          );
+          expect(store.docs, before);
+          expect((bank(), partyBalance(alNoor, txns())), held);
+        });
+      }
+    }
   });
 
   group('Receipt numbers never repeat', () {

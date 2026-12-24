@@ -217,7 +217,8 @@ List<num> partyAging(Party p, List<FinTxn> txns, DateTime asOf) {
                 : 3;
     buckets[idx] += remaining;
   }
-  return buckets;
+  // A settled account has 0 there, not the hair that adding up leaves.
+  return [for (final b in buckets) money2(b)];
 }
 
 /// One trial-balance row.

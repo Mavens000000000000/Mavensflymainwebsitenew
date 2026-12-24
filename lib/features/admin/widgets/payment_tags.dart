@@ -18,9 +18,14 @@ class PaymentTags extends StatelessWidget {
     this.onOpen,
     this.onMore,
     this.most = 0,
+    this.also = const [],
   });
 
   final List<PaymentTag> tags;
+
+  /// What stands behind the amount of each tag, in the same order: the riyals
+  /// it is (`SAR 200`), '' for none.
+  final List<String> also;
 
   /// Opens the invoice of a tag; without it the tags only say.
   final void Function(String invoiceNumber)? onOpen;
@@ -35,28 +40,31 @@ class PaymentTags extends StatelessWidget {
   /// the tag it hides.
   final int most;
 
+  String _text(int i) => [
+    paymentTagText(tags[i]),
+    if (i < also.length && also[i].isNotEmpty) also[i],
+  ].join(' · ');
+
   @override
   Widget build(BuildContext context) {
     if (tags.isEmpty) return const SizedBox.shrink();
-    final shown = most > 0 && tags.length > most + 1
-        ? tags.take(most).toList()
-        : tags;
+    final shown = most > 0 && tags.length > most + 1 ? most : tags.length;
     return Wrap(
       spacing: 6,
       runSpacing: 4,
       children: [
-        for (final t in shown) _tag(t),
-        if (shown.length < tags.length)
+        for (var i = 0; i < shown; i++) _tag(tags[i], _text(i)),
+        if (shown < tags.length)
           Tooltip(
             message: [
-              for (final t in tags.skip(shown.length)) paymentTagText(t),
+              for (var i = shown; i < tags.length; i++) _text(i),
             ].join('\n'),
             child: _pressed(
               'payment-tags-more',
               onMore,
               _box(
                 Text(
-                  '+ ${tags.length - shown.length} more',
+                  '+ ${tags.length - shown} more',
                   style: AppType.bodySmall(
                     color: cc.textSecondary,
                   ).copyWith(fontSize: 12),
@@ -68,7 +76,7 @@ class PaymentTags extends StatelessWidget {
     );
   }
 
-  Widget _tag(PaymentTag t) {
+  Widget _tag(PaymentTag t, String text) {
     final open = t.number.isEmpty ? null : onOpen;
     final box = _box(
       Row(
@@ -84,7 +92,7 @@ class PaymentTags extends StatelessWidget {
           const SizedBox(width: 3),
           Flexible(
             child: Text(
-              paymentTagText(t),
+              text,
               // Where it is narrow the amount goes under the number: neither
               // is ever cut off.
               style: AppType.bodySmall(color: cc.textPrimary).copyWith(
