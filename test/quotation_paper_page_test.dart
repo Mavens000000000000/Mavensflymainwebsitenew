@@ -7,6 +7,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mavensfly/core/utils/export/pdf_branding.dart' show mfNavy;
 import 'package:mavensfly/features/admin/quotation/admin_quotation_models.dart';
 import 'package:mavensfly/features/admin/quotation/document/document_models.dart';
 import 'package:mavensfly/features/admin/quotation/document/document_pdf_fonts.dart';
@@ -110,6 +111,19 @@ const _ride = TransportLine(
   qty: 1,
   rate: 1750,
 );
+
+int _pages(Paper p) =>
+    1 + p.words.map((w) => w.page).reduce((a, b) => a > b ? a : b);
+
+/// How far apart the feet of the first two bars of the Summary stand.
+double _barStep(Paper p) {
+  final white = {
+    for (final w in p.words)
+      if (w.colour == '1.00 1.00 1.00' && w.size == 12.5) (w.page, w.y),
+  }.toList();
+  expect(white.length, greaterThanOrEqualTo(4), reason: 'four bars: $white');
+  return white[0].$2 - white[1].$2;
+}
 
 void main() {
   setUpAll(() async {
@@ -224,6 +238,85 @@ void main() {
         reason: '$kicker: ${drawn.first}',
       );
     }
+  });
+
+  // A visa for a family went out on two pages, the second with nothing but
+  // "Questions? Call or WhatsApp us".
+  group('a short quotation is one page, with three included lines and four '
+      'terms:', () {
+    final short = {
+      'a visa in riyals': (DocumentTheme t) =>
+          _draft(theme: t, visas: const [_visa]),
+      'one hotel': (DocumentTheme t) =>
+          _draft(theme: t, hotels: [_stay('Makkah', 10, 15)]),
+      'a ride': (DocumentTheme t) => _draft(theme: t, transport: const [_ride]),
+      'tickets in riyals': (DocumentTheme t) => _draft(
+        theme: t,
+        services: const [
+          ServiceLine(
+            service: 'Imaginary Air, return',
+            route: 'LHE - JED - LHE',
+            basis: RateBasis.perTicket,
+            qty: 3,
+            rate: 1550,
+          ),
+        ],
+      ),
+    };
+    for (final theme in DocumentTheme.values) {
+      for (final MapEntry(key: what, value: draft) in short.entries) {
+        test('${theme.label}, $what', () async {
+          final p = await _paper(draft(theme));
+          expect(_pages(p), 1);
+          // Nothing was left out for it: four bars with their letters, the
+          // rate, every term, and the way to reach the desk.
+          expect(p.fills.where((f) => f == colourOf(mfNavy)), hasLength(4));
+          final said = {for (final w in p.words) w.text};
+          expect(
+            said,
+            containsAll(
+              [
+                ...['76', 'insurance', 'expiry.', 'received.', 'authorities.'],
+                if (theme == DocumentTheme.premium) ...[
+                  ...['Questions?', '03115166057', '03700752804', 'voucher'],
+                  'mavensflytravelandtours@gmail.com',
+                ],
+              ].where(
+                (word) =>
+                    theme == DocumentTheme.premium ||
+                    // The Simple format has no list of what is included.
+                    word != 'insurance',
+              ),
+            ),
+          );
+        });
+      }
+    }
+
+    test('its bars keep their letters and stand apart, and a paper with room '
+        'keeps its air', () async {
+      final d = _draft(visas: const [_visa]);
+      final tight = _barStep(await _paper(d));
+      final airy = _barStep(await _paper(d, withLists: false));
+      // The letters are 12.5 points high; a bar is never thinner than one
+      // and a half of them.
+      expect(tight, inInclusiveRange(19, 27));
+      expect(airy, greaterThan(tight + 5));
+    });
+
+    test('a long quotation is not set tighter: a page more or less says '
+        'nothing there', () async {
+      final p = await _paper(
+        _draft(
+          transport: [
+            for (var i = 0; i < 60; i++)
+              TransportLine(service: 'Ride $i', qty: 1, rate: 100.0 + i),
+          ],
+        ),
+      );
+      expect(_pages(p), greaterThan(4));
+      expect(_barStep(p), greaterThan(28));
+    });
   });
 
   // "Price in Saudi Riyal SAR 16,580.00" stood above "Total in SAR SAR
