@@ -2310,12 +2310,60 @@ class AdminRepo {
             existingId: existingId,
             paidWhenOpened: paidWhenOpened,
             opened: opened));
-    // The Posting Center follows the invoice as saved (owner,
-    // 21 Dec): a traveller taken off here goes back to Unposted
-    // there, account cleared, amount retained. Best effort — the
-    // save above is never undone by this.
-    if (doc.kind == 'invoice') await syncPostingInvoice(doc.number);
+    if (doc.kind == 'invoice') {
+      if (existingId != null && existingId.isNotEmpty) {
+        await _entriesFollow(existingId, doc);
+      }
+      // The Posting Center follows the invoice as saved (owner,
+      // 21 Dec): a traveller taken off here goes back to Unposted
+      // there, account cleared, amount retained. Best effort — the
+      // save above is never undone by this.
+      await syncPostingInvoice(doc.number);
+    }
     return result;
+  }
+
+  /// The other entries of the invoice [id] follow it to the department it is
+  /// saved for: what was received on it, what its vendors billed for it and
+  /// what we paid them.
+  ///
+  /// The sale, the tax and the advance follow by themselves ([_autoPost]). The
+  /// rest stayed on the department the invoice had left. The statement of one
+  /// service then showed the invoice without its money; and as the database
+  /// holds an entry against the department of its invoice, nobody could tick,
+  /// void or approve one of them any more, nor the payment it was a part of.
+  ///
+  /// Best effort, like the Posting Center: an entry of a closed month stays as
+  /// it is, a selling desk may not write the ledger (the server does it for
+  /// them, functions/invoice-ledger.js), and what did not follow here does
+  /// when it is ticked against the bank's statement.
+  Future<void> _entriesFollow(String id, InvoiceDoc doc) async {
+    try {
+      final own = await _db
+          .collection('finTxns')
+          .where('invoiceId', isEqualTo: id)
+          .get();
+      final behind = [
+        for (final d in own.docs)
+          if ('${d.data()['dept'] ?? ''}' != doc.dept) d,
+      ];
+      if (behind.isEmpty) return;
+      final until = '${(await _db.doc('settings/books').get())
+          .data()?['closedUntilIso'] ?? ''}';
+      final batch = _db.batch();
+      final moved = <String>[];
+      for (final d in behind) {
+        final t = FinTxn.fromMap(d.id, d.data());
+        if ('${d.data()['date'] ?? ''}'.compareTo(until) < 0) continue;
+        if (!t.agreesWithItsRate) continue;
+        batch.update(d.reference, {'dept': doc.dept});
+        moved.add(t.refNo);
+      }
+      if (moved.isEmpty) return;
+      await batch.commit();
+      await _logBestEffort('finance',
+          '${moved.join(', ')} follow ${doc.number} to ${doc.dept}');
+    } catch (_) {/* the invoice is saved all the same */}
   }
 
   // ── An invoice that goes to another account ─────────────────────────
@@ -2643,6 +2691,9 @@ class AdminRepo {
             existingId: money.before.id,
             write: () => _writeWithMoney(doc, money, answer,
                 paidWhenOpened: paidWhenOpened, opened: opened)));
+    // In the commit an entry keeps the department the invoice had before it,
+    // as the rules ask for.
+    await _entriesFollow(money.before.id, doc);
     // Filed under the sub-heads in the commit already; the server looks
     // for anything still on the general account, as after every new post.
     unawaited(syncPartyAccounts());
