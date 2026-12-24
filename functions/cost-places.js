@@ -5,22 +5,29 @@
  * tool/rules/fixtures/cost-line-of-bill.json: change the two together.
  *
  * A cost bill (`<invoice>-COST-<n>`) says it in its own text,
- * ` — Line 3: <title>`: by the number the line had that day, and by its
- * title. A bill the Posting Center wrote for a changed cost
- * (`…-COST-E…`) before 22 December 2026, 18:28 in Pakistan, has the title
- * and no number. What stands in the books stays as it is, so it is read:
+ * ` — Line 3: <title>`: by the number and by the title the line had that
+ * day. A bill the Posting Center wrote for a changed cost (`…-COST-E…`)
+ * before 22 December 2026, 18:28 in Pakistan, has the title alone; the
+ * bill whose place it took still says the number. What stands in the books
+ * stays as it is, so it is read, on an invoice that may have changed since:
+ * a title is typed over (the name of a traveller, another room), and a line
+ * taken off moves the later ones up. A cost is for the first of these that
+ * no other standing cost of its service has:
  *
- *  1. by the title, the longest that fits, for a line taken off the
- *     invoice since moves the later ones up;
- *  2. by the number, where titles are alike or none fits, unless another
- *     standing cost of the same service has that line by its title;
- *  3. without a number, by the bill whose place it took, which still says
- *     its line; of two lines alike else the one that has no cost yet;
- *  4. on an invoice of one service: that service, when it takes such a
- *     cost and has none yet.
+ *  1. the line with its number and its title;
+ *  2. a line with its title, unless the line with its number says the same
+ *     title and more: then a name was typed into that one;
+ *  3. the line with its number, when that takes such a cost;
+ *  4. a line with its title after all.
  *
- * What cannot be told is a cost of the whole invoice. So is one that says
- * so itself: Costs and vendors, "A cost not listed above".
+ * When another cost has each of them, two costs stand on one line. A title
+ * that is nowhere, and a number whose line takes no such cost or has its
+ * own by its title: that service is not on the invoice any more.
+ *
+ * A cost that names no line is, on an invoice of one service, for that
+ * service, when it takes such a cost and has none yet. Every other is a
+ * cost of the whole invoice: it says so itself (Costs and vendors, "A cost
+ * not listed above"), or nothing tells its service.
  */
 "use strict";
 
@@ -98,11 +105,14 @@ function titled(titles, words) {
 }
 
 /** True when cost bill [t] says by its own words alone which of the lines
- * [titles] it is for: no other bill of the invoice can change that. */
+ * [titles] it is for: by the number of the one line that has its title. No
+ * other bill of the invoice can change that. */
 const namesItsLine = (titles, t) => {
   const tags = [...wordsOf(t).matchAll(TAG)];
-  return tags.length > 0 && tags.every((m) =>
-    titled(titles, wordsOf(t).slice(m.index + m[0].length)).length === 1);
+  return tags.length > 0 && tags.every((m) => {
+    const fit = titled(titles, wordsOf(t).slice(m.index + m[0].length));
+    return fit.length === 1 && fit[0] === Number(m[1]) - 1;
+  });
 };
 
 /** Every cost bill of each invoice, by its number, with whether it stands:
@@ -154,62 +164,98 @@ function costPlaces(titles, dept, costs) {
       !wordsOf(old).includes(` — ${WHOLE_INVOICE}`) ? old : null;
   };
 
-  /** What [t] says: lines it names by their [title], [alike] ones among
-   * which nothing tells it, and lines it names by the [number] alone. */
+  /** The lines [t] names, each by its number ([n], from 0; -1 when that is
+   * not known) and by the [words] its title begins. */
   const says = (t, asked = []) => {
-    const said = { title: [], alike: [], number: [] };
     const words = wordsOf(t);
     const tags = [...words.matchAll(TAG)];
-    for (const m of tags) {
-      const n = Number(m[1]) - 1;
-      const fit = titled(titles, words.slice(m.index + m[0].length));
-      if (fit.length === 1) said.title.push(fit[0]);
-      else if (fit.includes(n)) said.title.push(n);
-      else if (fit.length) said.alike.push(fit);
-      else if (n >= 0 && n < titles.length) said.number.push(n);
+    if (tags.length) {
+      return tags.map((m) => ({ n: Number(m[1]) - 1,
+        words: words.slice(m.index + m[0].length) }));
     }
-    if (tags.length || words.includes(` — ${WHOLE_INVOICE}`)) return said;
+    if (words.includes(` — ${WHOLE_INVOICE}`)) return [];
+    const old = asked.includes(t) ? null : before(t);
+    const was = old ? says(old, [...asked, t]) : [];
     // `Cost of invoice <number> — <title> — <vendor> — …`
     const at = words.indexOf(" — ");
-    const fit = fromPostingCenter(t) && at >= 0
-      ? titled(titles, words.slice(at + 3)) : [];
-    if (fit.length === 1) return { ...said, title: fit };
-    const old = asked.includes(t) ? null : before(t);
-    const was = old ? says(old, [...asked, t]) : said;
+    const own = fromPostingCenter(t) && at >= 0 ? words.slice(at + 3) : "";
+    const fit = titled(titles, own);
     if (!fit.length) return was;
-    const same = [...was.title, ...was.number].filter((i) => fit.includes(i));
-    return same.length ? { ...said, title: same.slice(0, 1) }
-      : { ...said, alike: [fit] };
+    const same = was.find((c) => fit.includes(c.n)) ||
+      (was.length === 1 ? was[0] : { n: -1 });
+    return [{ n: same.n, words: own }];
   };
 
-  const bills = list.map(({ t, stands }) => ({ t, stands,
-    service: serviceOf(t), said: says(t), on: new Set() }));
-  /** Another standing cost of the kind of [b] is on [line]. */
-  const taken = (line, b) => bills.some((x) => x !== b && x.stands &&
-    x.service === b.service && x.on.has(line));
+  const title = (i) => String(titles[i] || "").trim();
+  /** The line with the number of [c], or -1 when there is none or it takes
+   * no such cost: neither one of the cost account of its bill nor of the
+   * service its words name. A bill that tells neither says the number. */
+  const ownLine = ({ b, n, words }) => {
+    if (n < 0 || n >= titles.length) return -1;
+    const kind = namedService(words.split(" — ")[0]);
+    return (!kind && !b.service) || takes(title(n), dept, b.service) ||
+      (kind && kind === namedService(title(n))) ? n : -1;
+  };
 
-  for (const b of bills) b.said.title.forEach((i) => b.on.add(i));
-  for (const b of bills) {
-    for (const fit of b.said.alike) {
-      const free = fit.find((i) => !b.on.has(i) &&
-        !(b.stands && taken(i, b)));
-      if (free !== undefined) b.on.add(free);
+  // What every bill names, and the line it is for; one that names none
+  // stands here once.
+  const named = list.flatMap(({ t, stands }) => {
+    const b = { t, stands, service: serviceOf(t),
+      mute: !wordsOf(t).match(TAG) };
+    const all = says(t);
+    return (all.length ? all : [{ n: -1, words: "" }]).map((c) => {
+      const fit = titled(titles, c.words);
+      const own = ownLine({ ...c, b });
+      return { b, n: c.n, fit, own, line: -1, byTitle: false,
+        // A name was typed into its line: that says its title and more.
+        typedOn: own >= 0 && fit.length > 0 && !fit.includes(own) &&
+          title(own).includes(title(fit[0])) };
+    });
+  });
+  /** The other standing costs of the service of [c] on [line]. One that
+   * says the same number is no other: it took the place of [c], which was
+   * cancelled; or one of the two does not say it itself, and Costs and
+   * vendors, which did not show that one, asked for the cost again. */
+  const others = (line, c) => named.filter((x) => x !== c &&
+    x.line === line && (x.b === c.b || (x.b.stands &&
+      x.b.service === c.b.service && !(x.n >= 0 && x.n === c.n &&
+        (!c.b.stands || x.b.mute || c.b.mute)))));
+  /** No other standing cost of the service of [c] has [line]. */
+  const free = (line, c) => !others(line, c).length;
+  /** Gives every cost that has no line yet the one [of] says, if any. */
+  const give = (of, byTitle = true) => {
+    for (const c of named) {
+      if (c.line >= 0) continue;
+      const line = of(c);
+      if (line >= 0) Object.assign(c, { line, byTitle });
     }
-  }
-  const byNumber = bills.map((b) => b.said.number
-    .filter((i) => !(b.stands && taken(i, b))));
-  bills.forEach((b, k) => byNumber[k].forEach((i) => b.on.add(i)));
+  };
+  const alike = (c) => {
+    const i = c.fit.find((x) => free(x, c));
+    return i === undefined ? -1 : i;
+  };
+  give((c) => (c.fit.includes(c.n) && free(c.n, c) ? c.n : -1));
+  give((c) => (c.typedOn ? -1 : alike(c)));
+  give((c) => (c.own >= 0 && free(c.own, c) ? c.own : -1), false);
+  give(alike);
+  // Another cost has each of them.
+  give((c) => (c.typedOn || c.fit.includes(c.n) ? c.n
+    : c.fit.length ? c.fit[0]
+      : others(c.own, c).some((x) => x.byTitle) ? -1 : c.own), false);
   if (titles.length === 1) {
-    for (const b of bills) {
-      if (b.on.size || wordsOf(b.t).includes(` — ${WHOLE_INVOICE}`)) continue;
+    for (const c of named) {
+      if (c.line >= 0 || c.n >= 0 ||
+          wordsOf(c.b.t).includes(` — ${WHOLE_INVOICE}`)) continue;
       // What the Posting Center posts is always the cost of a service.
-      if (!fromPostingCenter(b.t) &&
-          !takes(String(titles[0] || ""), dept, b.service)) continue;
-      if (!(b.stands && taken(0, b))) b.on.add(0);
+      if (!fromPostingCenter(c.b.t) &&
+          !takes(title(0), dept, c.b.service)) continue;
+      if (free(0, c)) c.line = 0;
     }
   }
-  return new Map(bills.map((b) =>
-    [refOf(b.t), [...b.on].sort((x, y) => x - y)]));
+  const on = new Map(list.map(({ t }) => [refOf(t), new Set()]));
+  for (const c of named) if (c.line >= 0) on.get(refOf(c.b.t)).add(c.line);
+  return new Map([...on].map(([ref, at]) =>
+    [ref, [...at].sort((x, y) => x - y)]));
 }
 
 /**

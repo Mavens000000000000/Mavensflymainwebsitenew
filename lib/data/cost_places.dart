@@ -4,22 +4,29 @@
 /// tool/rules/fixtures/cost-line-of-bill.json: change the two together.
 ///
 /// A cost bill (`<invoice>-COST-<n>`) says it in its own text,
-/// ` — Line 3: <title>`: by the number the line had that day, and by its
-/// title. A bill the Posting Center wrote for a changed cost
-/// (`…-COST-E…`) before 22 December 2026, 18:28 in Pakistan, has the title
-/// and no number. What stands in the books stays as it is, so it is read:
+/// ` — Line 3: <title>`: by the number and by the title the line had that
+/// day. A bill the Posting Center wrote for a changed cost (`…-COST-E…`)
+/// before 22 December 2026, 18:28 in Pakistan, has the title alone; the
+/// bill whose place it took still says the number. What stands in the books
+/// stays as it is, so it is read, on an invoice that may have changed since:
+/// a title is typed over (the name of a traveller, another room), and a line
+/// taken off moves the later ones up. A cost is for the first of these that
+/// no other standing cost of its service has:
 ///
-///  1. by the title, the longest that fits, for a line taken off the
-///     invoice since moves the later ones up;
-///  2. by the number, where titles are alike or none fits, unless another
-///     standing cost of the same service has that line by its title;
-///  3. without a number, by the bill whose place it took, which still says
-///     its line; of two lines alike else the one that has no cost yet;
-///  4. on an invoice of one service: that service, when it takes such a
-///     cost and has none yet.
+///  1. the line with its number and its title;
+///  2. a line with its title, unless the line with its number says the same
+///     title and more: then a name was typed into that one;
+///  3. the line with its number, when that takes such a cost;
+///  4. a line with its title after all.
 ///
-/// What cannot be told is a cost of the whole invoice. So is one that says
-/// so itself: Costs and vendors, "A cost not listed above".
+/// When another cost has each of them, two costs stand on one line. A title
+/// that is nowhere, and a number whose line takes no such cost or has its
+/// own by its title: that service is not on the invoice any more.
+///
+/// A cost that names no line is, on an invoice of one service, for that
+/// service, when it takes such a cost and has none yet. Every other is a
+/// cost of the whole invoice: it says so itself (Costs and vendors, "A cost
+/// not listed above"), or nothing tells its service.
 library;
 
 import '../core/utils/format.dart' show moneyPkr;
@@ -76,17 +83,58 @@ List<int> _titled(List<String> titles, String words) {
   return at;
 }
 
-/// What a bill says: lines it names by their [title], [alike] ones among
-/// which nothing tells it, and lines it names by the [number] alone.
-typedef _Said = ({List<int> title, List<List<int>> alike, List<int> number});
+/// A line a bill names: by its number (from 0; -1 when that is not known) and
+/// by the words its title begins.
+typedef _Said = ({int n, String words});
 
-class _Bill {
-  _Bill(this.cost, this.said) : service = costServiceOf(cost.bill);
+/// One of the lines a bill names, and the line of the invoice it is for: -1
+/// for none. A bill that names no line stands here once.
+class _Named {
+  _Named(this.cost, _Said said, List<String> titles, String dept)
+    : n = said.n,
+      fit = _titled(titles, said.words),
+      own = _ownLine(cost.bill, said, titles, dept);
   final InvoiceCostLine cost;
-  final _Said said;
-  final String service;
-  final lines = <int>{};
+  final int n;
+
+  /// The lines with its title.
+  final List<int> fit;
+
+  /// The line with its number, or -1 when there is none or it takes no such
+  /// cost: neither one of the cost account of its bill nor of the service its
+  /// words name. A bill that tells neither says the number.
+  final int own;
+  int line = -1;
+
+  /// It has [line] by its title.
+  bool byTitle = false;
+
+  FinTxn get bill => cost.bill;
   bool get stands => !cost.reversed;
+  late final service = costServiceOf(bill);
+
+  /// It does not say its number itself.
+  late final mute = !_tag.hasMatch(bill.description);
+
+  static int _ownLine(
+    FinTxn bill,
+    _Said said,
+    List<String> titles,
+    String dept,
+  ) {
+    final n = said.n;
+    if (n < 0 || n >= titles.length) return -1;
+    final service = costServiceOf(bill);
+    final kind = costServiceForLine(said.words.split(' — ').first);
+    return service.isEmpty && kind.isEmpty ||
+            costChoicesForLine(
+              titles[n],
+              fallback: dept,
+            ).services.contains(service) ||
+            kind.isNotEmpty && kind == costServiceForLine(titles[n])
+        ? n
+        : -1;
+  }
 }
 
 /// The vendor costs of one invoice and the services they are for.
@@ -109,57 +157,87 @@ class CostPlaces {
     this.dept = '',
   }) {
     final all = [...costs]..sort(_inOrder);
-    final bills = [for (final c in all) _Bill(c, _says(c.bill, all))];
+    final named = [
+      for (final c in all)
+        for (final said in switch (_says(c.bill, all)) {
+          [] => const <_Said>[(n: -1, words: '')],
+          final lines => lines,
+        })
+          _Named(c, said, titles, dept),
+    ];
 
-    /// Another standing cost of the service of [b] is on [line].
-    bool taken(int line, _Bill b) => bills.any(
+    /// The other standing costs of the service of [c] on [line]. One that
+    /// says the same number is no other: it took the place of [c], which was
+    /// cancelled; or one of the two does not say it itself, and Costs and
+    /// vendors, which did not show that one, asked for the cost again.
+    Iterable<_Named> others(int line, _Named c) => named.where(
       (x) =>
-          x != b &&
-          x.stands &&
-          x.service == b.service &&
-          x.lines.contains(line),
+          x != c &&
+          x.line == line &&
+          (x.cost == c.cost ||
+              x.stands &&
+                  x.service == c.service &&
+                  !(x.n >= 0 && x.n == c.n && (!c.stands || x.mute || c.mute))),
     );
 
-    for (final b in bills) {
-      b.lines.addAll(b.said.title);
-    }
-    for (final b in bills) {
-      for (final fit in b.said.alike) {
-        final free = fit
-            .where((i) => !b.lines.contains(i) && !(b.stands && taken(i, b)))
-            .firstOrNull;
-        if (free != null) b.lines.add(free);
+    /// No other standing cost of the service of [c] has [line].
+    bool free(int line, _Named c) => others(line, c).isEmpty;
+
+    /// Gives every cost that has no line yet the one [of] says, if any.
+    void give(int Function(_Named c) of, {bool byTitle = true}) {
+      for (final c in named) {
+        if (c.line >= 0) continue;
+        c
+          ..line = of(c)
+          ..byTitle = byTitle && c.line >= 0;
       }
     }
-    final byNumber = [
-      for (final b in bills)
-        [
-          for (final i in b.said.number)
-            if (!(b.stands && taken(i, b))) i,
-        ],
-    ];
-    for (final (k, b) in bills.indexed) {
-      b.lines.addAll(byNumber[k]);
-    }
+
+    int alike(_Named c) => c.fit.where((i) => free(i, c)).firstOrNull ?? -1;
+
+    /// A name was typed into its line: that says its title and more.
+    bool typedOn(_Named c) =>
+        c.own >= 0 &&
+        c.fit.isNotEmpty &&
+        !c.fit.contains(c.own) &&
+        titles[c.own].contains(titles[c.fit.first].trim());
+
+    give((c) => c.fit.contains(c.n) && free(c.n, c) ? c.n : -1);
+    give((c) => typedOn(c) ? -1 : alike(c));
+    give((c) => c.own >= 0 && free(c.own, c) ? c.own : -1, byTitle: false);
+    give(alike);
+    // Another cost has each of them.
+    give(
+      (c) => typedOn(c) || c.fit.contains(c.n)
+          ? c.n
+          : c.fit.firstOrNull ??
+                (others(c.own, c).any((x) => x.byTitle) ? -1 : c.own),
+      byTitle: false,
+    );
     if (titles.length == 1) {
       final takes = costChoicesForLine(titles.single, fallback: dept).services;
-      for (final b in bills) {
-        final t = b.cost.bill;
-        if (b.lines.isNotEmpty || _saysWhole(t)) continue;
+      for (final c in named) {
+        if (c.line >= 0 || c.n >= 0 || _saysWhole(c.bill)) continue;
         // What the Posting Center posts is always the cost of a service.
-        if (!_fromPostingCenter(t) && !takes.contains(b.service)) continue;
-        if (!(b.stands && taken(0, b))) b.lines.add(0);
+        if (!_fromPostingCenter(c.bill) && !takes.contains(c.service)) continue;
+        if (free(0, c)) c.line = 0;
       }
     }
-    for (final b in bills) {
-      _on[b.cost.bill.refNo] = [...b.lines]..sort();
-      if (b.stands) standing.add(b.cost);
+    for (final c in named) {
+      final at = _on[c.bill.refNo] ??= [];
+      if (c.line >= 0 && !at.contains(c.line)) at.add(c.line);
     }
+    for (final at in _on.values) {
+      at.sort();
+    }
+    standing.addAll(all.where((c) => !c.reversed));
+    _named = named;
   }
 
   final List<String> titles;
   final String dept;
   final _on = <String, List<int>>{};
+  late final List<_Named> _named;
 
   /// The costs that stand (not voided, not cancelled), as they were posted.
   final standing = <InvoiceCostLine>[];
@@ -167,6 +245,13 @@ class CostPlaces {
   /// The lines (from 0) the bill of reference [ref] is for; none for a cost
   /// of the whole invoice.
   List<int> linesOf(String ref) => _on[ref] ?? const [];
+
+  /// True when the bill of reference [ref] names line [i] itself: by its
+  /// number and, with [title], by the title that line has now. A cost can be
+  /// for a line without that: then all of them together tell it.
+  bool says(String ref, int i, {bool title = false}) => _named.any(
+    (c) => c.bill.refNo == ref && c.n == i && (!title || c.fit.contains(i)),
+  );
 
   /// The standing costs of line [i].
   List<InvoiceCostLine> onLine(int i) => [
@@ -240,43 +325,32 @@ class CostPlaces {
   ({int done, int of}) get progress =>
       (done: titles.length - noCost.length, of: titles.length);
 
-  _Said _says(
+  /// The lines [t] names.
+  List<_Said> _says(
     FinTxn t,
     List<InvoiceCostLine> all, [
     Set<String> asked = const {},
   ]) {
-    final title = <int>[], number = <int>[];
-    final alike = <List<int>>[];
-    final said = (title: title, alike: alike, number: number);
     final words = t.description;
-    final tags = _tag.allMatches(words).toList();
-    for (final m in tags) {
-      final n = (int.tryParse(m[1]!) ?? 0) - 1;
-      final fit = _titled(titles, words.substring(m.end));
-      if (fit.length == 1 || fit.contains(n)) {
-        title.add(fit.length == 1 ? fit.single : n);
-      } else if (fit.isNotEmpty) {
-        alike.add(fit);
-      } else if (n >= 0 && n < titles.length) {
-        number.add(n);
-      }
-    }
-    if (tags.isNotEmpty || _saysWhole(t)) return said;
+    final tags = [
+      for (final m in _tag.allMatches(words))
+        (n: (int.tryParse(m[1]!) ?? 0) - 1, words: words.substring(m.end)),
+    ];
+    if (tags.isNotEmpty) return tags;
+    if (_saysWhole(t)) return const [];
+    final old = asked.contains(t.refNo) ? null : _before(t, all);
+    final was = old == null
+        ? const <_Said>[]
+        : _says(old, all, {...asked, t.refNo});
     // `Cost of invoice <number> — <title> — <vendor> — …`
     final at = words.indexOf(' — ');
-    final fit = _fromPostingCenter(t) && at >= 0
-        ? _titled(titles, words.substring(at + 3))
-        : const <int>[];
-    if (fit.length == 1) return (title: fit, alike: alike, number: number);
-    final old = asked.contains(t.refNo) ? null : _before(t, all);
-    final was = old == null ? said : _says(old, all, {...asked, t.refNo});
+    final own = _fromPostingCenter(t) && at >= 0 ? words.substring(at + 3) : '';
+    final fit = _titled(titles, own);
     if (fit.isEmpty) return was;
-    final same = [...was.title, ...was.number].where(fit.contains);
-    return (
-      title: [?same.firstOrNull],
-      alike: [if (same.isEmpty) fit],
-      number: number,
-    );
+    final same =
+        was.where((c) => fit.contains(c.n)).firstOrNull ??
+        (was.length == 1 ? was.single : null);
+    return [(n: same?.n ?? -1, words: own)];
   }
 
   /// The bill whose place [t], which names no line, took, or null.

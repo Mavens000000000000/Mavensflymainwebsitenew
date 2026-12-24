@@ -48,7 +48,7 @@ final _cases = [
     Map<String, dynamic> entry(Map<String, dynamic> m) => {
       'date': '2026-12-22',
       'amountPkr': 36100,
-      'partyId': 'V1',
+      'partyId': e['vendor'] ?? 'V1',
       'dept': invoice.dept,
       'invoiceId': 'inv1',
       'approved': true,
@@ -97,7 +97,7 @@ String _short(String ref) => ref.substring(_n.length + 1);
 
 void main() {
   test('the table has its cases', () {
-    expect(_cases.length, greaterThanOrEqualTo(33));
+    expect(_cases.length, greaterThanOrEqualTo(50));
   });
 
   for (final c in _cases) {
