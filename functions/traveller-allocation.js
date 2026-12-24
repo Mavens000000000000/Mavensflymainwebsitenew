@@ -217,10 +217,17 @@ async function link(db, FieldValue, v) {
         at: old && (!old.reserved || v.kind !== "invoice") ? old.at : at,
         prevAgentId: old ? old.prevAgentId || "" : d.agentId || "",
         prevAgentName: old ? old.prevAgentName || "" : d.agentName || "" };
-      tx.update(ref, b2b && v.agentId
-        ? { posting, agentId: text(v.agentId, 80),
-          agentName: text(v.agentName), customer: FieldValue.delete() }
-        : { posting, customer: text(v.customerName) });
+      // Stamp the account the invoice belongs to on the row, and
+      // never blank an account the row already carries: a payload
+      // without the account name must not erase it, or tracking and
+      // every other reader shows a posted visa with no agent.
+      tx.update(ref, v.agentId || v.agentName
+        ? { posting, agentId: text(v.agentId, 80) || d.agentId || "",
+          agentName: text(v.agentName) || d.agentName || "",
+          customer: FieldValue.delete() }
+        : v.customerName
+          ? { posting, customer: text(v.customerName) }
+          : { posting });
     }
     const keep = new Set(ids.map((i) => i.replace(/^row:/, "")));
     for (const h of heldRows.docs) {

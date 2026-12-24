@@ -59,4 +59,46 @@ const pubDesc = sp.publicRow("1",
     description: "Group of 3, hotel near Haram" } }, {}, 0);
 assert.strictEqual(pubDesc.posting.description,
   "Group of 3, hotel near Haram");
+// Owner screenshot 24 Dec: rows 58-60 (Rameen Shahzad, Shahzad Ahmad,
+// Adeeba Shahzad) showed a blank Agent in the tracking PDF although
+// posted to Gill Travel. Their shape: linked through the invoice, no
+// agent stamped on the row, no posting reference. The account lives
+// on the invoice and must resolve from there, as in the Posting
+// Center; nothing is invented when no account exists anywhere.
+const gillInvoice = { number: "MF-INV-20261219-0001",
+  customerName: "Gill Travel", agencyName: "Gill Travel",
+  agentId: "AG-GILL", postingRef: "" };
+for (const [name, passport] of [["Rameen Shahzad", "VJ5169181"],
+    ["Shahzad Ahmad", "JW1185071"], ["Adeeba Shahzad", "SP5168311"]]) {
+  const row = { service: "visa",
+    fields: { name, passportNumber: passport, visaType: "Umrah Visa",
+      travelDate: "2026-12-06", returnDate: "2026-12-22" },
+    posting: { invoice: "MF-INV-20261219-0001", via: "invoice",
+      account: "agent", by: "mavensflytravelandtours@gmail.com",
+      at: "2026-12-19T10:00:00.000Z" } };
+  const out = vt.reportRow(name, row, "2026-12-24", gillInvoice);
+  assert.strictEqual(out.agentName, "Gill Travel",
+    `${name}: agent must resolve from the invoice`);
+  assert.strictEqual(out.agentId, "AG-GILL");
+  assert.strictEqual(out.ref, "Posted via invoice");
+  assert.strictEqual(out.status, "overdue");
+  // Without the invoice the row alone still shows blank — the route
+  // loading the invoices is what fixes the report.
+  assert.strictEqual(vt.reportRow(name, row, "2026-12-24").agentName, "");
+}
+// A stamped agent wins over the invoice, a customer account shows as
+// the customer, and no account anywhere stays honestly blank.
+const stamped = vt.reportRow("s", { ...dated,
+  posting: { invoice: "MF-INV-9", via: "invoice" } },
+  today, { customerName: "Somebody Else" });
+assert.strictEqual(stamped.agentName, "Al Noor Travels");
+const cust = vt.reportRow("c", { service: "visa", customer: "Bilal Hussain",
+  fields: { name: "Bilal Hussain", visaType: "Umrah" },
+  posting: { invoice: "MF-INV-10", via: "invoice", account: "customer" } },
+  today, {});
+assert.strictEqual(cust.agentName, "Bilal Hussain (customer)");
+const nowhere = vt.reportRow("n", { service: "visa",
+  fields: { name: "No Account", visaType: "Umrah" },
+  posting: { invoice: "MF-INV-11", via: "invoice" } }, today, {});
+assert.strictEqual(nowhere.agentName, "");
 console.log("visa_travel_dates_test: PASS");

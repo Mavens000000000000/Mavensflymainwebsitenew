@@ -3060,6 +3060,14 @@ function createApp(db, { log, auth = null, FieldValue = null,
                     return: (r.travel || {}).return ||
                       mine.returnDate || "" } }
               : {}),
+            // Stamp the account on the row itself, so every reader
+            // (tracking included) sees whose account this posted to
+            // without having to resolve the invoice first.
+            ...(v.accountName
+              ? (v.accountType === "agent"
+                ? { agentName: v.accountName }
+                : { customer: v.accountName })
+              : {}),
             posting: { invoice: v.invoice,
             via: "invoice", reserved: false,
             account: v.accountType === "agent" ? "agent" : "customer",
@@ -3301,7 +3309,24 @@ function createApp(db, { log, auth = null, FieldValue = null,
       const today = vt.companyToday();
       const snap = await db.collection("postingRows")
         .where("service", "==", "visa").get();
-      const rows = snap.docs.map((d) => vt.reportRow(d.id, d.data(), today))
+      // A visa linked through an invoice may carry no agent on its
+      // row; the account lives on the invoice. Load the invoices the
+      // rows point at, as the Posting Center rows route does, so
+      // tracking never shows a blank agent for a posted visa.
+      // eslint-disable-next-line global-require
+      const ta = require("../functions/traveller-allocation.js");
+      const numbers = [...new Set(snap.docs
+        .map((d) => ((d.data() || {}).posting || {}).invoice || "")
+        .filter(Boolean))];
+      const invoices = {};
+      await Promise.all(numbers.map(async (n) => {
+        const found = await ta.invoiceByNumber(db, n);
+        if (found) invoices[n] = found;
+      }));
+      const rows = snap.docs.map((d) => {
+        const inv = ((d.data() || {}).posting || {}).invoice || "";
+        return vt.reportRow(d.id, d.data(), today, invoices[inv] || null);
+      })
         .filter(Boolean)
         .sort((a, b) => String(b.postedAt).localeCompare(String(a.postedAt)));
       res.status(200).json({ ok: true, today, timezone: vt.COMPANY_TZ,
@@ -3351,14 +3376,23 @@ function createApp(db, { log, auth = null, FieldValue = null,
             detail: `${(row.fields || {}).name || ref.id} ` +
               `(${(row.fields || {}).passportNumber || ""}): ${h.text}` });
         }
-        return { status: 200,
-          row: vt.reportRow(ref.id, { ...row, travel: r.next || row.travel }, today) };
+        return { status: 200, stored: row,
+          travel: r.next || row.travel };
       });
       if (out.status !== 200) {
         res.status(out.status).json({ error: out.error });
         return;
       }
-      res.status(200).json({ ok: true, row: out.row });
+      // Same account resolution as the report: an invoice-linked row
+      // may carry no agent of its own.
+      // eslint-disable-next-line global-require
+      const ta = require("../functions/traveller-allocation.js");
+      const invNumber = ((out.stored || {}).posting || {}).invoice || "";
+      const invoice = invNumber
+        ? await ta.invoiceByNumber(db, invNumber) : null;
+      res.status(200).json({ ok: true,
+        row: vt.reportRow(ref.id,
+          { ...out.stored, travel: out.travel }, today, invoice) });
     } catch (e) {
       next(e);
     }

@@ -160,13 +160,23 @@ function applyTravelOp(travel, body, who, { at, today }) {
  * One line of the report, or null for a row that was never posted. A
  * reversed posting is shown as reversed, with the posting it had.
  */
-function reportRow(id, row, today) {
+function reportRow(id, row, today, invoice) {
   const r = row || {};
   if (r.service !== "visa") return null;
   const live = r.posting && r.posting.invoice ? r.posting : null;
   const revs = Array.isArray(r.reversals) ? r.reversals : [];
   const last = revs[revs.length - 1] || null;
   if (!live && !last) return null;
+  // A visa linked through an invoice (picked into it, or posted by the
+  // traveller register) may never have had the account stamped on the
+  // row — it lives on the invoice, exactly as the Posting Center's
+  // publicRow resolves it. Resolve the same way here so a posted visa
+  // never shows a blank agent in tracking while its invoice carries
+  // the account. Nothing is invented: no account anywhere stays blank.
+  const inv = invoice || {};
+  const account = r.agentName ||
+    (r.customer ? `${r.customer} (customer)` : "") ||
+    String(inv.customerName || inv.agencyName || "").trim();
   const f = r.fields || {};
   // The dates typed at posting win; the row's own travel and return
   // dates stand in until somebody types them.
@@ -180,13 +190,14 @@ function reportRow(id, row, today) {
     passportExpiry: f.passportExpiry || "", visaNumber: f.visaNumber || "",
     applicationDate: f.applicationDate || "", issueDate: f.issueDate || "",
     visaExpiry: f.visaExpiry || "",
-    ref: live ? live.ref || "" : last.ref || "",
+    ref: live ? live.ref || inv.postingRef ||
+      (live.via === "invoice" ? "Posted via invoice" : "") : last.ref || "",
     invoice: live ? live.invoice || "" : last.invoice || "",
     postedAt: live ? live.at || "" : last.postedAt || "",
     postedBy: live ? live.byName || live.by || "" : last.postedBy || "",
     reversedAt: live ? "" : last.at || "",
     reversedReason: live ? "" : last.reason || "",
-    agentId: r.agentId || "", agentName: r.agentName || "",
+    agentId: r.agentId || inv.agentId || "", agentName: account,
     name: f.name || "", passportNumber: f.passportNumber || "",
     visaType: f.visaType || "", nationality: f.nationality || "",
     ...travelStatus(t, today, { posted: !!live }),
