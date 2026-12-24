@@ -892,11 +892,25 @@ void main() {
         final where = doc.theme.name;
         final all = await _drawnWords(buildVoucherDocument(doc));
         _expectParagraph(
-            all,
+            [
+              for (final w in all)
+                if (w.page == 0) w,
+            ],
             _longName,
             doc.theme == DocumentTheme.premium
                 ? 'meta strip: prepared for'
                 : 'prepared by');
+        // The customer stands again over every page after the first.
+        final name = [for (final w in _longName.split(' ')) _drawnWord(w)];
+        final again =
+            all.where((w) => w.page > 0 && w.text == name.first).toList();
+        expect(
+            again,
+            hasLength(
+                doc.theme == DocumentTheme.premium ? all.last.page : 0));
+        for (final w in again) {
+          expect(_readLine(all, w).take(name.length), name);
+        }
         _expectParagraph(all, _longTitle, '$where: service table');
 
         // The price-free footer ends "... واؤچر نمبر <no>۔": label, then
