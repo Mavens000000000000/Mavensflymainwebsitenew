@@ -12,12 +12,23 @@ export '../../../data/payment_rows.dart' show paymentTagText;
 /// 73,870` for what is left on the account (owner, 23 Dec 2026). A press
 /// opens the invoice.
 class PaymentTags extends StatelessWidget {
-  const PaymentTags(this.tags, {super.key, this.onOpen, this.most = 0});
+  const PaymentTags(
+    this.tags, {
+    super.key,
+    this.onOpen,
+    this.onMore,
+    this.most = 0,
+  });
 
   final List<PaymentTag> tags;
 
   /// Opens the invoice of a tag; without it the tags only say.
   final void Function(String invoiceNumber)? onOpen;
+
+  /// Shows the invoices behind `+ 4 more`. Without it a press on it is one on
+  /// the line, which opens the payment: only a line that does something else
+  /// needs it.
+  final VoidCallback? onMore;
 
   /// How many are drawn before `+ 4 more`, where a row must stay low; 0 for
   /// all of them. One more than that is drawn too: `+ 1 more` takes the room of
@@ -40,12 +51,16 @@ class PaymentTags extends StatelessWidget {
             message: [
               for (final t in tags.skip(shown.length)) paymentTagText(t),
             ].join('\n'),
-            child: _box(
-              Text(
-                '+ ${tags.length - shown.length} more',
-                style: AppType.bodySmall(
-                  color: cc.textSecondary,
-                ).copyWith(fontSize: 12),
+            child: _pressed(
+              'payment-tags-more',
+              onMore,
+              _box(
+                Text(
+                  '+ ${tags.length - shown.length} more',
+                  style: AppType.bodySmall(
+                    color: cc.textSecondary,
+                  ).copyWith(fontSize: 12),
+                ),
               ),
             ),
           ),
@@ -85,14 +100,18 @@ class PaymentTags extends StatelessWidget {
     if (open == null) return box;
     return Tooltip(
       message: 'Open ${t.number}',
-      child: InkWell(
-        key: ValueKey('payment-tag-${t.number}'),
-        borderRadius: BorderRadius.circular(AppRadius.xs),
-        onTap: () => open(t.number),
-        child: box,
-      ),
+      child: _pressed('payment-tag-${t.number}', () => open(t.number), box),
     );
   }
+
+  Widget _pressed(String id, VoidCallback? onTap, Widget box) => onTap == null
+      ? box
+      : InkWell(
+          key: ValueKey(id),
+          borderRadius: BorderRadius.circular(AppRadius.xs),
+          onTap: onTap,
+          child: box,
+        );
 
   Widget _box(Widget child) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
