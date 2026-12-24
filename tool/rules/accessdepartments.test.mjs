@@ -191,6 +191,8 @@ await section(`${DEPTS.length} departments`, async () => {
   check('a desk sees its own invoices only', same(alone.visas['invoices (payments and status)'], ['visas']));
   check('the hotels desk serves every booking and traveller', alone.hotels.bookings.length === DEPTS.length && alone.hotels['listed travellers'].length === DEPTS.length);
   check('a desk its own sheet, Sales all', same(alone.visas['service sheets'], ['visa']) && alone.sales['service sheets'].length === 6);
+  check('the register of the sheets: a desk its own travellers only', same(alone.visas['travellers of the sheets in the register'], ['ZZ2000010']) && alone.sales['travellers of the sheets in the register'].length === 6,
+    `${alone.visas['travellers of the sheets in the register'].join(' ')} · ${alone.sales['travellers of the sheets in the register'].join(' ')}`);
   check('visa travel: the visa desk and Operations', same(DEPTS.filter((d) => alone[d]['visa travel'].length), ['operations', 'visas']));
 });
 await section('and what each of them does with a quotation', async () => {
