@@ -243,6 +243,53 @@ void main() {
       },
     );
 
+    // The step with the rate and the discount had 190 of 640 pixels left to
+    // it, and with large letters only its heading was in sight.
+    for (final (what, size, text, step) in const [
+      ('a small phone', Size(360, 640), 1.0, _price),
+      ('large letters', Size(360, 780), 1.3, _review),
+    ]) {
+      testWidgets('$what: the last two steps keep room for the form too', (
+        t,
+      ) async {
+        await _editor(t, quotationOf(agreedCase), size, step: step, text: text);
+        expectBars(t, const [('Total amount', 'PKR 1,250,000')], only: true);
+        final foot = t.getRect(find.byKey(const ValueKey('summary-total')));
+        final head = t.getRect(find.text('Step ${step + 1} of 8').first);
+        expect(foot.top - head.bottom, greaterThan(280));
+      });
+    }
+
+    testWidgets('an iPhone with the bars of its browser, 390 by 660: the four '
+        'figures stand in sight at the price', (t) async {
+      await _editor(
+        t,
+        quotationOf(agreedCase),
+        const Size(390, 660),
+        step: _price,
+      );
+      expectBars(t, barsOf(agreedCase), rate: '1 SAR = PKR 76');
+    });
+
+    testWidgets('a laptop with the bars of its browser, 1366 by 600: the rate '
+        'under the figures stands whole', (t) async {
+      await _editor(
+        t,
+        quotationOf(agreedCase),
+        const Size(1366, 600),
+        step: _price,
+      );
+      expectBars(t, barsOf(agreedCase), rate: '1 SAR = PKR 76');
+      final rate = find.textContaining('1 SAR = PKR 76');
+      final seen = t.getRect(
+        find
+            .ancestor(of: rate, matching: find.byType(SingleChildScrollView))
+            .first,
+      );
+      expect(t.getRect(rate).bottom, lessThanOrEqualTo(seen.bottom));
+      expect(find.text('Recent quotations'), findsOneWidget);
+    });
+
     testWidgets('while the keyboard is open only the total stays', (t) async {
       await _editor(
         t,
