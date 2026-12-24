@@ -390,6 +390,42 @@ void main() {
     );
   });
 
+  testWidgets('one transfer to a vendor for three of his bills: Void in its '
+      'window takes all of it off, Un-void brings it back', (t) async {
+    List<FinTxn> shares() => [
+      for (final x in txns())
+        if (x.voucher == VoucherType.payment) x,
+    ];
+    (num, num, int) held() => (
+      bank(),
+      partyBalance(haramRooms, txns()),
+      shares().where((x) => !x.voided).length,
+    );
+    await _on(
+      t,
+      _page((c, ref) => showPaymentEntry(c, ref, ledgerRows(shares()).single)),
+      () async {
+        expect(held(), (40000, 16130, 3));
+        await press(t, find.text('Open it'));
+        await press(t, key('payment-entry-void'));
+        expect(
+          wordsOf(t, _front),
+          startsWith(
+            'Void $kRoomsPaid? | This voids the whole entry: all 3 lines.',
+          ),
+        );
+        await _answer(t, 'Void all 3 lines');
+        await settle(t, 20);
+        expect(held(), (240000, 216130, 0));
+        await press(t, key('payment-entry-unvoid'));
+        await _answer(t, 'Un-void all 3 lines');
+        await settle(t, 20);
+        expect(held(), (40000, 16130, 3));
+      },
+      before: oweAndPayRooms,
+    );
+  });
+
   testWidgets('when one write of it cannot be made, none is made, and it is '
       'said', (t) async {
     await _on(
