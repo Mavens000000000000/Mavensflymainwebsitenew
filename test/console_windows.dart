@@ -24,6 +24,7 @@ import 'package:mavensfly/data/repositories.dart' show paymentSettingsProvider;
 import 'package:mavensfly/data/safeguards_api.dart';
 import 'package:mavensfly/features/admin/admin_providers.dart';
 import 'package:mavensfly/features/admin/excess_allocation_dialog.dart';
+import 'package:mavensfly/features/admin/widgets/admin_ui.dart' show DetailRow;
 
 import 'support/console_look.dart';
 import 'support/gill_ledger.dart';
@@ -200,6 +201,20 @@ String wordsOf(WidgetTester t, [Finder? of]) => [
               : find.descendant(of: of, matching: find.byType(Text)))
           .evaluate())
     (e.widget as Text).data ?? (e.widget as Text).textSpan?.toPlainText() ?? '',
+].join(' | ');
+
+/// What the window on top says beside [label] in its list of facts, or '' when
+/// it has no such row.
+String saidOf(WidgetTester t, String label) => [
+  for (final r in t.widgetList<DetailRow>(
+    find.descendant(
+      of: find.byType(AlertDialog).last,
+      matching: find.byWidgetPredicate(
+        (w) => w is DetailRow && w.label == label,
+      ),
+    ),
+  ))
+    r.value,
 ].join(' | ');
 
 /// The bar at the bottom of the page, or '(no bar)'.

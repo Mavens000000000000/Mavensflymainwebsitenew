@@ -375,7 +375,7 @@ void main() {
           expect(asked, contains(e.key));
         }
         expect(asked, contains('Rs 40,000'));
-        await _answer(t, 'Un-void all 4 lines');
+        await _answer(t, 'Un-void all 4 parts');
         await settle(t, 20);
         expect(_figures(), _whole);
         for (final p in _parts()) {
@@ -655,7 +655,7 @@ void main() {
         expect(find.text(kNoorPaid), findsWidgets);
         await press(t, find.text(kNoorPaid).first);
         await press(t, key('payment-entry-unvoid'));
-        await _answer(t, 'Un-void all 4 lines');
+        await _answer(t, 'Un-void all 4 parts');
         await settle(t, 20);
         expect(_figures(), _whole);
       },
@@ -800,7 +800,7 @@ void main() {
 
         steps.clear();
         await press(t, key('payment-entry-unvoid'));
-        await _answer(t, 'Un-void all 26 lines');
+        await _answer(t, 'Un-void all 26 parts');
         await settle(t, 40);
         expect(steps, [7, 6, 6, 6, 1]);
         expect(books(), before);
@@ -829,7 +829,7 @@ void main() {
         expect(parts().where((p) => !p.voided), isEmpty);
         takesSeventeen(never: part(25).id);
         await press(t, key('payment-entry-unvoid'));
-        await _answer(t, 'Un-void all 26 lines');
+        await _answer(t, 'Un-void all 26 parts');
         await settle(t, 60);
         expect(wordsOf(t, _front), contains('The database refused'));
         await _answer(t, 'OK');

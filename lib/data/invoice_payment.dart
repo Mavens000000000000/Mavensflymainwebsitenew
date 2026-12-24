@@ -362,6 +362,21 @@ String partOfPaymentText(InvoiceDoc receipt, List<InvoiceDoc> others,
       'Rs ${money(rest)} is ${partsStandText(others)}$then.';
 }
 
+/// The same for a receipt that was voided, with the parts [gone] together with
+/// it: the paper it opens says VOID for the whole payment. [stands] is what of
+/// the payment still counts, where a part was voided by itself (before 24
+/// December 2026). '' for a receipt that is a whole payment.
+String voidPartOfPaymentText(InvoiceDoc receipt, List<InvoiceDoc> gone,
+    {List<InvoiceDoc> stands = const []}) {
+  if (gone.isEmpty && stands.isEmpty) return '';
+  final all = [receipt, ...gone, ...stands];
+  num sum(List<InvoiceDoc> of) => of.fold<num>(0, (s, r) => s + r.paidPkr);
+  return 'Was part of one payment of Rs ${money(sum(all))} (receipt '
+      '${paymentNumberOf(all)})'
+      '${stands.isEmpty ? ', which is void.' : '. Rs ${money(sum(stands))} of it '
+          'still stands ${partsStandText(stands)}.'}';
+}
+
 /// Where the parts of a payment stand: `on MF-INV-…-0001 and MF-INV-…-0002`,
 /// `on account`, or both.
 String partsStandText(List<InvoiceDoc> parts) {
@@ -1117,6 +1132,12 @@ bool sameMoment(DateTime? a, DateTime? b) => a == null
       ? null
       : (method: latest.paymentMethod, paidAt: latest.paidAt);
 }
+
+/// The day [d] was paid, where it says one: a receipt, or an invoice on which
+/// something is paid. A void takes the money off an invoice and leaves the day
+/// it had come, and "Paid on 22 Dec 2026" stood beside "Paid PKR 0".
+DateTime? paidOnOf(InvoiceDoc d) =>
+    d.kind == 'receipt' || d.paidPkr > 0 ? d.paidAt : null;
 
 int _receiptOrder(InvoiceDoc a, InvoiceDoc b) {
   final byDay = _when(a.paidAt, a).compareTo(_when(b.paidAt, b));

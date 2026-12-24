@@ -36,10 +36,11 @@ import 'invoice_allocation.dart'
         amountLockText,
         openAllocationsOf,
         voidLockText;
+import 'invoice_money_move.dart' show invoiceChangesAccount;
 import 'invoice_payment.dart' show refundedReceiptText;
 import 'ledger_entry.dart';
 import 'models/cms_models.dart' show ActivityEntry, InvoiceDoc;
-import 'models/finance_models.dart' show FinTxn;
+import 'models/finance_models.dart' show FinTxn, VoucherType;
 import 'safeguards_api.dart' show monthKey, monthName;
 
 /// What the actions write. [logAs] is the activity-log summary of the plan
@@ -218,11 +219,15 @@ class EntryDocs {
     required this.entry,
     this.shares = const {},
     this.failed = false,
+    this.paperHidden = false,
   });
 
   final LedgerEntry entry;
   final Map<String, ShareDocs> shares;
   final bool failed;
+
+  /// The entry is money on account, and this login may not read its receipt.
+  final bool paperHidden;
 }
 
 /// R-2 step two for a whole entry, before planning (C-2 step 2, G3): the
@@ -237,6 +242,7 @@ Future<EntryDocs> resolveEntryDocs(
   EntryInvoiceReader reader,
 ) async {
   var entry = e;
+  var paperHidden = false;
   try {
     final claim = e.invoiceClaim;
     if (claim != null && !e.invoiceResolved) {
@@ -253,9 +259,14 @@ Future<EntryDocs> resolveEntryDocs(
         doubled: look.doubled,
       );
     } else if (unreadReceiptOf(e) case final number when number.isNotEmpty) {
-      final doc = claim == null
-          ? await _paperOnAccount(number, reader)
-          : await reader.byId(number);
+      final InvoiceDoc? doc;
+      if (claim == null) {
+        final paper = await _paperOnAccount(number, reader);
+        doc = paper.doc;
+        paperHidden = paper.hidden;
+      } else {
+        doc = await reader.byId(number);
+      }
       if (doc != null) {
         entry = withInvoice(
           e,
@@ -284,25 +295,24 @@ Future<EntryDocs> resolveEntryDocs(
         );
       }
     }
-    return EntryDocs(entry: entry, shares: shares);
+    return EntryDocs(entry: entry, shares: shares, paperHidden: paperHidden);
   } catch (_) {
     return EntryDocs(entry: e, failed: true);
   }
 }
 
 /// The receipt of money on account; null when there is none under [number],
-/// or when this login may not read papers. Its entry is on no invoice, so
-/// nothing is decided on what the paper says: the entry is then voided
-/// alone, and the books are right.
-Future<InvoiceDoc?> _paperOnAccount(
+/// and hidden when this login may not read papers: whether there is one is not
+/// known then.
+Future<({InvoiceDoc? doc, bool hidden})> _paperOnAccount(
   String number,
   EntryInvoiceReader reader,
 ) async {
   try {
     final doc = await reader.byId(number);
-    return doc?.kind == 'receipt' ? doc : null;
+    return (doc: doc?.kind == 'receipt' ? doc : null, hidden: false);
   } on FirebaseException catch (e) {
-    if (e.code == 'permission-denied') return null;
+    if (e.code == 'permission-denied') return (doc: null, hidden: true);
     rethrow;
   }
 }
@@ -458,8 +468,9 @@ class FirestoreLedgerEntryWriter implements LedgerEntryWriter {
     final List<DocumentReference<Map<String, dynamic>>> allocated = voided
         ? await _allocatedInvoiceRefs(lines)
         : const [];
-    final List<DocumentReference<Map<String, dynamic>>> refunds =
-        allocated.isEmpty ? const [] : await _refundRefsOf(lines);
+    final List<DocumentReference<Map<String, dynamic>>> refunds = voided
+        ? await _refundRefsOf(lines, receipts)
+        : const [];
     final byLine = {for (final c in receipts) c.lineId: c};
     await _run((tx) async {
       final snaps = await _getAll(tx, [for (final t in lines) _txns.doc(t.id)]);
@@ -481,9 +492,13 @@ class FirestoreLedgerEntryWriter implements LedgerEntryWriter {
       }
       final now = [for (final (i, d) in snaps.indexed) _held(d, lines[i])];
       _refuseClosed(books, snaps, lines, action);
-      if (voided) {
+      // A step that is taken back stands as it stood before it.
+      if (voided && was.isEmpty) {
         _refuseApplied(now, allocSnaps, lock: voidLockText);
-        _refusePaidBack(now, allocSnaps, refundSnaps);
+        _refusePaidBack(now, receipts, [
+          ...allocSnaps,
+          ...invoiceSnaps.values,
+        ], refundSnaps);
       }
       for (final c in receipts) {
         final inv = invoiceSnaps[c.invoiceId];
@@ -492,8 +507,10 @@ class FirestoreLedgerEntryWriter implements LedgerEntryWriter {
             throw StateError(EntryWords.changedWhileOpen(c.invoiceNumber));
           }
           final live = InvoiceDoc.fromMap(inv.id, inv.data()!);
+          final planned = c.invoice;
           if (money2(live.paidPkr) != money2(c.paidBefore) ||
-              live.status != c.statusBefore) {
+              live.status != c.statusBefore ||
+              planned != null && invoiceChangesAccount(planned, live)) {
             throw StateError(EntryWords.changedWhileOpen(c.invoiceNumber));
           }
         }
@@ -597,6 +614,107 @@ class FirestoreLedgerEntryWriter implements LedgerEntryWriter {
       }
       _logActivity(tx, logAs);
     });
+  }
+
+  /// Ticks [lines] against the bank's statement, or takes their tick off: a
+  /// payment with all its parts or not at all, as the bank has one deposit of
+  /// it.
+  ///
+  /// In one plain write, which the screen shows at once. When the database
+  /// refuses that, it is done once more with care ([_setReconciled]): an entry
+  /// whose invoice went to another department since follows it, a payment over
+  /// more invoices than the database looks up at once goes in steps
+  /// ([_together]), and what cannot be ticked is said with its reason.
+  Future<void> setReconciled(List<FinTxn> lines, bool reconciled) async {
+    if (lines.isEmpty) return;
+    final batch = _db.batch();
+    for (final t in lines) {
+      batch.update(_txns.doc(t.id), {'reconciled': reconciled});
+    }
+    try {
+      return await batch.commit();
+    } on FirebaseException catch (e) {
+      if (e.code != 'permission-denied') rethrow;
+    }
+    final depts = await _departmentsOf(lines);
+    await _together(
+      lines,
+      write: (part, _) => _setReconciled(part, reconciled, depts),
+      takeBack: (part, _) => _setReconciled(part, !reconciled, depts),
+    );
+  }
+
+  /// One transaction of [setReconciled].
+  ///
+  /// The database holds an entry against the department of its invoice
+  /// (`invoiceDeptAgrees`). A receipt that stayed on the department its
+  /// invoice had left refused the tick of the whole deposit, to everybody, the
+  /// CEO too: it goes to the department in [depts], as it does when the
+  /// invoice is cancelled.
+  Future<void> _setReconciled(
+    List<FinTxn> lines,
+    bool reconciled,
+    Map<String, Object?> depts,
+  ) => _run((tx) async {
+    final snaps = await _getAll(tx, [for (final t in lines) _txns.doc(t.id)]);
+    final books = await tx.get(_books);
+    _refuseClosed(
+      books,
+      snaps,
+      lines,
+      EntryAction.reconcile,
+      ref: combinedGroupOf(lines.first),
+    );
+    for (final (i, d) in snaps.indexed) {
+      final now = _held(d, lines[i]);
+      if (!now.agreesWithItsRate) {
+        throw StateError(
+          EntryWords.disagreesWithRate(
+            ref: now.refNo,
+            currency: now.currency,
+            amountFx: now.amountFx,
+            fxRate: now.fxRate,
+            impliedPkr: now.impliedPkr,
+            amountPkr: now.amountPkr,
+          ),
+        );
+      }
+      final id = now.invoiceId ?? '';
+      tx.update(_txns.doc(now.id), {
+        'reconciled': reconciled,
+        if (depts.containsKey(id) && depts[id] != d.data()!['dept'])
+          'dept': depts[id],
+      });
+    }
+  });
+
+  /// The department each invoice of [lines] is on, by the invoice's id.
+  ///
+  /// Who works as Accounts from another department may read the ledger and not
+  /// every invoice: the invoice's sale then says it, which stands on the same
+  /// department. What cannot be found is left out, and its entry is written as
+  /// it is.
+  Future<Map<String, Object?>> _departmentsOf(List<FinTxn> lines) async {
+    Future<Map<String, Object?>> of(String id) async {
+      try {
+        final d = await _invoices.doc(id).get();
+        return d.exists ? {id: d.data()!['dept']} : const {};
+      } catch (_) {
+        final own = await _txns.where('invoiceId', isEqualTo: id).get();
+        return {
+          for (final d in own.docs)
+            if (d.data()['voucher'] == VoucherType.sale.name &&
+                d.data()['voided'] != true)
+              id: d.data()['dept'],
+        };
+      }
+    }
+
+    final found = await Future.wait([
+      for (final id in {for (final t in lines) t.invoiceId ?? ''})
+        if (id.isNotEmpty) of(id),
+    ]);
+    return {for (final m in found) ...m};
   }
 
   @override
@@ -729,16 +847,27 @@ class FirestoreLedgerEntryWriter implements LedgerEntryWriter {
     return now;
   }
 
-  /// The refund entries of the invoices the allocations of [lines] name,
-  /// found by their reference here so the transaction can read them by id
-  /// (decision 2 reaches applied money: money review M4).
+  /// Whether a cancellation may have paid back what [c] took off its invoice:
+  /// the invoice was cancelled, or is not there any more.
+  static bool _maybePaidBack(ReceiptPaidChange c) =>
+      !c.onAccount &&
+      c.invoiceNumber.isNotEmpty &&
+      (c.invoiceId.isEmpty || c.statusBefore == 'cancelled');
+
+  /// The refund entries over the money of [lines], found by their reference
+  /// here so the transaction can read them by id (decision 2): of the invoices
+  /// it was put on with Excess Amount (money review M4), and of a receipt's own
+  /// invoice in [receipts] that was cancelled or deleted.
   Future<List<DocumentReference<Map<String, dynamic>>>> _refundRefsOf(
     Iterable<FinTxn> lines,
+    Iterable<ReceiptPaidChange> receipts,
   ) async {
     final numbers = {
       for (final t in lines)
         for (final a in t.invoiceAllocations)
           if (a.invoiceNumber.isNotEmpty) a.invoiceNumber,
+      for (final c in receipts)
+        if (_maybePaidBack(c)) c.invoiceNumber,
     };
     if (numbers.isEmpty) return const [];
     try {
@@ -754,50 +883,64 @@ class FirestoreLedgerEntryWriter implements LedgerEntryWriter {
           for (final d in s.docs) d.reference,
       ];
     } catch (_) {
+      final carrier = lines
+          .where((t) => t.invoiceAllocations.isNotEmpty)
+          .firstOrNull;
       throw StateError(
-        allocationsUnreadText(
-          lines.firstWhere((t) => t.invoiceAllocations.isNotEmpty),
-        ),
+        carrier != null
+            ? allocationsUnreadText(carrier)
+            : EntryWords.invoiceUnreadable(numbers.first),
       );
     }
   }
 
-  /// Decision 2 inside the transaction (money review M4): an allocation to
-  /// an invoice that stands cancelled with a live refund keeps its receipt,
-  /// in the words of the refund.
+  /// Decision 2 inside the transaction: money that a cancellation paid back
+  /// keeps its receipt while the refund stands, in the words of the refund. A
+  /// screen may not have seen the refund yet.
   void _refusePaidBack(
     List<FinTxn> lines,
-    List<DocumentSnapshot<Map<String, dynamic>>> allocSnaps,
+    List<ReceiptPaidChange> receipts,
+    List<DocumentSnapshot<Map<String, dynamic>>> invoiceSnaps,
     List<DocumentSnapshot<Map<String, dynamic>>> refundSnaps,
   ) {
     if (refundSnaps.isEmpty) return;
-    final cancelled = [
-      for (final d in allocSnaps)
-        if (d.exists && d.data()!['status'] == 'cancelled')
-          InvoiceDoc.fromMap(d.id, d.data()!),
+    final invoices = [
+      for (final d in invoiceSnaps)
+        if (d.exists) InvoiceDoc.fromMap(d.id, d.data()!),
     ];
-    if (cancelled.isEmpty) return;
     final refunds = [
       for (final d in refundSnaps)
         if (d.exists) FinTxn.fromMap(d.id, d.data()!),
     ];
+    void refuse(FinTxn t, String number, num paidBackPkr, {String id = ''}) {
+      final refund = refundOver(
+        t,
+        number,
+        invoices: invoices,
+        ledger: refunds,
+        invoiceId: id,
+      );
+      if (refund == null) return;
+      throw StateError(
+        refundedReceiptText(
+          invoiceNumber: number,
+          paidBackPkr: paidBackPkr,
+          on: refund.date,
+          entry: refund.refNo,
+          notDone: 'Not voided',
+        ),
+      );
+    }
+
+    final byId = {for (final t in lines) t.id: t};
+    for (final c in receipts) {
+      final t = byId[c.lineId];
+      if (t == null || !_maybePaidBack(c)) continue;
+      refuse(t, c.invoiceNumber, t.amountPkr, id: t.invoiceId ?? '');
+    }
     for (final t in lines) {
       for (final a in t.invoiceAllocations) {
-        final inv = cancelled
-            .where((i) => i.number == a.invoiceNumber)
-            .firstOrNull;
-        if (inv == null) continue;
-        final refund = liveRefundOf(refunds, inv, t.debitAccountId);
-        if (refund == null) continue;
-        throw StateError(
-          refundedReceiptText(
-            invoiceNumber: inv.number,
-            paidBackPkr: a.amountPkr,
-            on: refund.date,
-            entry: refund.refNo,
-            notDone: 'Not voided',
-          ),
-        );
+        refuse(t, a.invoiceNumber, a.amountPkr);
       }
     }
   }
@@ -824,13 +967,15 @@ class FirestoreLedgerEntryWriter implements LedgerEntryWriter {
 
   /// The closed month, as the database rule `booksOpen` compares it: the
   /// line's stored date against `settings/books.closedUntilIso`. The
-  /// planner said it first; a stale screen gets the same words here.
+  /// planner said it first; a stale screen gets the same words here. [ref]
+  /// names the whole payment where its parts have numbers of their own.
   void _refuseClosed(
     DocumentSnapshot<Map<String, dynamic>> books,
     List<DocumentSnapshot<Map<String, dynamic>>> snaps,
     List<FinTxn> lines,
-    EntryAction action,
-  ) {
+    EntryAction action, {
+    String ref = '',
+  }) {
     final until = '${books.data()?['closedUntilIso'] ?? ''}';
     if (until.isEmpty) return;
     for (final (i, d) in snaps.indexed) {
@@ -840,7 +985,7 @@ class FirestoreLedgerEntryWriter implements LedgerEntryWriter {
         throw StateError(
           EntryWords.closedMonth(
             month,
-            lines[i].refNo,
+            ref.isEmpty ? lines[i].refNo : ref,
             EntryWords.verb(action),
           ),
         );

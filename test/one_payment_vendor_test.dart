@@ -9,11 +9,19 @@
 //
 // Made-up names only.
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mavensfly/core/utils/export/statement_pdf.dart';
 import 'package:mavensfly/data/finance_providers.dart';
+import 'package:mavensfly/data/invoice_costs.dart' show buildCostBill, costRef;
+import 'package:mavensfly/data/models/cms_models.dart' show InvoiceDoc;
+import 'package:mavensfly/data/models/finance_models.dart';
 import 'package:mavensfly/data/payment_rows.dart';
+import 'package:mavensfly/data/vendor_payables.dart';
+import 'package:mavensfly/features/admin/admin_providers.dart';
 import 'package:mavensfly/features/admin/finance_statement.dart';
+import 'package:mavensfly/features/admin/general_ledger.dart';
+import 'package:mavensfly/features/admin/payment_entry.dart';
 import 'package:mavensfly/features/admin/widgets/app_table.dart';
 import 'package:mavensfly/features/admin/widgets/payment_tags.dart';
 
@@ -24,6 +32,8 @@ import 'support/shots.dart' show loadConsoleFonts;
 import 'support/signed_in.dart';
 import 'support/statement_bench.dart'
     show
+        chooseDates,
+        choosePeriod,
         choosePrint,
         closingOf,
         figuresOf,
@@ -72,6 +82,44 @@ void main() {
     for (final w in t.widgetList<PaymentTags>(find.byType(PaymentTags)))
       ...w.tags,
   ];
+
+  /// Opens the entry [number] from a list that has no balance of his beside its
+  /// lines, as Bank and Cash does.
+  Future<void> openPayment(WidgetTester t, {String number = kRoomsPaid}) async {
+    windowSize(t, laptop);
+    await t.pumpWidget(
+      consoleWindows(
+        Consumer(
+          builder: (context, ref, _) {
+            ref
+              ..watch(invoicesProvider)
+              ..watch(partiesProvider)
+              ..watch(finAccountsProvider);
+            final rows = ledgerRows(ref.watch(finTxnsProvider).value ?? []);
+            return TextButton(
+              onPressed: () => showPaymentEntry(
+                context,
+                ref,
+                rows.firstWhere((r) => r.first.refNo == number),
+              ),
+              child: const Text('Open the line'),
+            );
+          },
+        ),
+      ),
+    );
+    await settle(t);
+    await press(t, find.text('Open the line'));
+  }
+
+  /// His account in the General Ledger.
+  Future<void> openLedger(WidgetTester t) async {
+    windowSize(t, laptop);
+    await t.pumpWidget(consoleWindows(const GeneralLedgerScreen()));
+    await settle(t);
+    await press(t, key('gl-party'));
+    await press(t, find.textContaining(haramRooms.name).last);
+  }
 
   for (final (where, size) in [('laptop', laptop), ('phone', phone)]) {
     testWidgets('$where: three bills and one payment of Rs 200,000 are four '
@@ -124,6 +172,97 @@ void main() {
     });
   });
 
+  // The bill of 15,250 is taken back and comes again as 16,000 the day after
+  // the payment. The statement leaves the pair out and says that Rs 880 is
+  // owed after the payment; the window said Rs 16,130, which reads as if the
+  // old bill were still open.
+  testWidgets('a bill corrected since: the payment says one balance, in its '
+      'line and in its window, whatever list it is opened from', (t) async {
+    await on(
+      t,
+      () async {
+        await oweAndPayRooms();
+        correctRooms(kNoorA, 16000);
+      },
+      () async {
+        expect(
+          [for (final l in linesOf(t)) (l.ref, l.debit, l.credit, l.balance)],
+          [
+            (roomsBill(kNoorB), 110880, 0, 110880),
+            (roomsBill(kNoorC), 90000, 0, 200880),
+            (kRoomsPaid, 0, 200000, 880),
+            ('$kNoorA-COST-2', 16000, 0, 16880),
+          ],
+        );
+        await press(t, find.text('200,000'));
+        expect(saidOf(t, 'Balance after'), 'Rs 880');
+        await press(t, find.text('Close'));
+
+        // A period that begins between the bill and its correction: the bill
+        // was owed when the period began, so it is in the opening.
+        await choosePeriod(t, 'Custom date range');
+        await chooseDates(
+          t,
+          noorPaidOn,
+          noorPaidOn.add(const Duration(days: 2)),
+        );
+        final paid = linesOf(t).singleWhere((l) => l.credit == 200000);
+        expect(paid.balance, 16130);
+        await press(t, find.text('200,000'));
+        expect(saidOf(t, 'Balance after'), 'Rs 16,130');
+        await press(t, find.text('Close'));
+
+        // Bank and Cash, Vouchers and Recent entries have no balance of his
+        // beside a line: there the window says what his statement says.
+        await t.pumpWidget(const SizedBox());
+        await openPayment(t);
+        expect(saidOf(t, 'Balance after'), 'Rs 880');
+        await press(t, find.text('Close'));
+
+        // His account in the General Ledger lists the bill that was taken back
+        // and its reversal, so its own balance there is another one.
+        await t.pumpWidget(const SizedBox());
+        await openLedger(t);
+        expect(find.text('16,130'), findsOneWidget);
+        await press(t, find.text('200,000').first);
+        expect(saidOf(t, 'Balance after'), 'Rs 16,130');
+      },
+    );
+  });
+
+  testWidgets('the same for a payment on one bill, which opens in the window '
+      'of a single entry', (t) async {
+    await on(
+      t,
+      () async {
+        oweRooms(kNoorA, 15250, 5);
+        oweRooms(kNoorB, 110880, 4);
+        await payRooms({kNoorB: 100000});
+        correctRooms(kNoorA, 16000);
+      },
+      () async {
+        final paid = linesOf(t).singleWhere((l) => l.credit == 100000);
+        expect(paid.balance, 10880);
+        await press(t, find.text('100,000'));
+        expect(saidOf(t, 'Balance after'), 'Rs 10,880');
+        await t.pumpWidget(const SizedBox());
+        await openPayment(t);
+        expect(key('statement-entry-dialog'), findsOneWidget);
+        expect(saidOf(t, 'Balance after'), 'Rs 10,880');
+        // The bill that was taken back is on no line of his statement. Its own
+        // window says what the books came to after it, as before.
+        await t.pumpWidget(const SizedBox());
+        await openPayment(t, number: roomsBill(kNoorA));
+        expect(saidOf(t, 'Balance after'), 'Rs 15,250');
+        await t.pumpWidget(const SizedBox());
+        await openLedger(t);
+        expect(find.text('26,130'), findsOneWidget);
+        await press(t, find.text('100,000').first);
+        expect(saidOf(t, 'Balance after'), 'Rs 26,130');
+      },
+    );
+  });
+
   testWidgets('his paper and the sheet: one entry with all of the money, his '
       'bills in boxes, and nothing of our customer', (t) async {
     await on(t, oweAndPayRooms, () async {
@@ -157,6 +296,68 @@ void main() {
       expect(words, isNot(contains('Al Noor')));
     });
   });
+
+  // "Payment to Haram · Rooms against 0001-COST-1 · settled · via …": the bill
+  // was looked for up to the first "·", which is in his name, and a payment
+  // over two bills said "On account".
+  test(
+    'a vendor whose name has a "·" in it: the payment still names his bills, '
+    'and its words are his name and how it was paid',
+    () {
+      FinTxn bill(int n, num pkr) => buildCostBill(
+        invoice: InvoiceDoc(
+          number: kNoorA,
+          customerName: 'Al Noor Travels',
+          phone: '',
+          dept: 'umrah',
+          items: const [],
+        ),
+        n: n,
+        vendorId: 'VE8',
+        vendorName: 'Haram · Rooms',
+        service: 'hotels',
+        amountPkr: pkr,
+        by: 'accounts@example.test',
+        approved: true,
+        now: noorPaidOn,
+      );
+      final due = vendorPayables([
+        for (final (i, pkr) in [100, 300].indexed)
+          FinTxn.fromMap('b$i', bill(i + 1, pkr).toMap()),
+      ], 'VE8');
+      final row = ledgerRows(
+        buildVendorPayment(
+          group: kRoomsPaid,
+          vendorId: 'VE8',
+          vendorName: 'Haram · Rooms',
+          shares: [(bill: due[0], amount: 100), (bill: due[1], amount: 200)],
+          cashAccountId: 'bank',
+          date: noorPaidOn,
+          method: 'Bank Transfer',
+          by: 'accounts@example.test',
+          approved: true,
+          reference: 'FT-9001',
+          remarks: 'sent against his letter 7',
+        ),
+      ).single;
+      expect(tagsOfPayment(row, const {}), [
+        (number: costRef(kNoorA, 1), amountPkr: 100),
+        (number: costRef(kNoorA, 2), amountPkr: 200),
+      ]);
+      expect(
+        paymentWords(row),
+        'Payment to Haram · Rooms · via Bank Transfer · Ref: FT-9001 · '
+        'sent against his letter 7',
+      );
+      expect(paymentFacts(paymentWords(row)), (
+        method: 'Bank Transfer',
+        reference: 'FT-9001',
+        payer: '',
+        inCurrency: '',
+        more: 'sent against his letter 7',
+      ), reason: 'his name is not something somebody wrote besides');
+    },
+  );
 
   testWidgets('billed in riyals and paid at another rate: one line of riyals, '
       'and the exchange difference in its own lines', (t) async {

@@ -1,5 +1,5 @@
 {
-  "about": "Shared cases for which ledger entries are one payment, and what its money went on. The bank has one deposit of Rs 200,000 however many invoices it was shared over, and so must every list a person reads. The console (lib/data/payment_rows.dart, ledgerRows and paymentTags) and the server (functions/payment-rows.js, paymentRows and paymentParts) must say the same. Read by test/payment_rows_test.dart and tool/rules/agentstatement.test.mjs. Change every implementation together; both suites must pass. An entry leaves out what is usual: voucher receipt, into the bank, from account AG1, by acc@example.test, on 2026-12-23. rows: the lines in order, each with its number, its amount and its parts; invoice is empty for money that stays on the account.",
+  "about": "Shared cases for which ledger entries are one payment, and what its money went on. The bank has one deposit of Rs 200,000 however many invoices it was shared over, and so must every list a person reads. The console (lib/data/payment_rows.dart, ledgerRows and paymentTags) and the server (functions/payment-rows.js, paymentRows and paymentParts) must say the same. Read by test/payment_rows_test.dart and tool/rules/agentstatement.test.mjs. Change every implementation together; both suites must pass. An entry leaves out what is usual: voucher receipt, into the bank, from account AG1, by acc@example.test, on 2026-12-23. rows: the lines in order, each with its number, its amount and its parts; invoice is empty for money that stays on the account. papers: the payment each receipt is of, as its own paper says it.",
   "usual": {
     "voucher": "receipt",
     "date": "2026-12-23T07:00:00.000Z",
@@ -9,6 +9,42 @@
     "createdBy": "acc@example.test"
   },
   "cases": [
+    {
+      "name": "a part corrected with Edit receipt before 23 December 2026 lost the number of the payment in its words: its paper still has it",
+      "papers": {
+        "MF-RCP-261220-0001-P15252": "MF-CRV-261223-201546",
+        "MF-RCP-261220-0002-P110880": "MF-CRV-261223-201546",
+        "MF-RCP-261221-0001-P73868": "MF-CRV-261223-201546"
+      },
+      "entries": [
+        {"refNo": "MF-RCP-261220-0001-P15252", "amountPkr": 15252, "createdAt": "2026-12-23T15:15:46.100Z", "description": "AUTO · Payment MF-INV-261220-0001 — Al Noor Travels via Bank Transfer · Receipt MF-CRV-261223-201546 · Ref: 554821"},
+        {"refNo": "MF-RCP-261220-0002-P110880", "amountPkr": 110880, "createdAt": "2026-12-23T15:15:46.200Z", "description": "AUTO · Payment MF-INV-261220-0002 — Al Noor Travels via Bank Transfer · Ref: 554821"},
+        {"refNo": "MF-RCP-261221-0001-P73868", "amountPkr": 73868, "createdAt": "2026-12-23T15:15:46.300Z", "description": "AUTO · Payment MF-INV-261221-0001 — Al Noor Travels via Bank Transfer · Receipt MF-CRV-261223-201546 · Ref: 554821"}
+      ],
+      "rows": [
+        {"number": "MF-CRV-261223-201546", "amount": 200000, "parts": [
+          {"invoice": "MF-INV-261220-0001", "amount": 15252},
+          {"invoice": "MF-INV-261220-0002", "amount": 110880},
+          {"invoice": "MF-INV-261221-0001", "amount": 73868}
+        ]}
+      ]
+    },
+    {
+      "name": "the same where it is the first part: the line still has the number of the payment",
+      "papers": {"MF-RCP-1": "MF-CRV-261223-201546", "MF-RCP-3": ""},
+      "entries": [
+        {"refNo": "MF-RCP-1", "amountPkr": 100, "createdAt": "2026-12-23T15:15:46.100Z", "description": "Payment MF-INV-1 — X via Cash"},
+        {"refNo": "MF-RCP-2", "amountPkr": 200, "createdAt": "2026-12-23T15:15:46.200Z", "description": "Payment MF-INV-2 — X via Cash · Receipt MF-CRV-261223-201546"},
+        {"refNo": "MF-RCP-3", "amountPkr": 400, "createdAt": "2026-12-23T15:15:46.300Z", "description": "Payment MF-INV-3 — X via Cash"}
+      ],
+      "rows": [
+        {"number": "MF-CRV-261223-201546", "amount": 300, "parts": [
+          {"invoice": "MF-INV-1", "amount": 100},
+          {"invoice": "MF-INV-2", "amount": 200}
+        ]},
+        {"number": "MF-RCP-3", "amount": 400, "parts": [{"invoice": "MF-INV-3", "amount": 400}]}
+      ]
+    },
     {
       "name": "the owner's example: Rs 200,000 shared over three invoices",
       "entries": [
@@ -241,6 +277,7 @@
             "umrah"
           ],
           "details": [
+            "One payment for several services",
             "Against invoice MF-INV-261220-0001: Rs 15,250",
             "Against invoice MF-INV-261220-0002: Rs 110,880",
             "Against invoice MF-INV-261221-0001: Rs 73,870",

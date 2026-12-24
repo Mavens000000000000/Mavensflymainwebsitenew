@@ -31,6 +31,7 @@ import 'support/statement_bench.dart'
         figuresOf,
         footer,
         giveTheBrowserBack,
+        handedOver,
         loadPaper,
         paper,
         pdfWords,
@@ -351,6 +352,131 @@ void main() {
           ),
         );
         expect(words, contains('Part of a payment of Rs 200,000.'));
+      },
+    );
+  });
+
+  // The bank and the agent have one deposit of Rs 200,000, reference 554821.
+  // One of its invoices went to another account since, with its money: the
+  // agent's statement has Rs 126,130 of it, and has to say so, or nobody can
+  // hold it against the bank's paper.
+  testWidgets('an invoice that went to another account took its money along: '
+      'the line, the paper and the window say of how much it is a part', (
+    t,
+  ) async {
+    await on(
+      t,
+      () async {
+        await seedExample();
+        await payExample();
+        await moveNoorInvoice(kNoorC, gill);
+      },
+      () async {
+        const part = 'Part of a payment of Rs 200,000';
+        expect(payment(t).credit, 126130);
+        expect(payment(t).partOfWords(), part);
+        expect(find.text(part), findsOneWidget);
+        // Whose account the rest is on is nothing for this agent's paper.
+        expect(payment(t).detailsWithTags, isNot(contains('Gill')));
+        expect(payment(t).detailsWithTags, isNot(contains(kNoorC)));
+        expect(footer(t, 'CLOSING'), 'Rs 0');
+        await press(t, find.text('126,130').last);
+        expect(t.widget<Text>(key('payment-entry-amount')).data, 'Rs 126,130');
+        final window = wordsOf(t, key('payment-entry-dialog'));
+        expect(window, contains('$part, by Bank Transfer on 2 invoices'));
+        expect(window, isNot(contains('One payment')));
+        // One number has one paper: the whole payment, as the agent has it.
+        final receipt = pdfWords(await handedOver(t, 'Download receipt'));
+        if (receipt != null) {
+          expect(receipt, contains(kNoorPaid));
+          expect(receipt, contains('200,000'));
+          expect(receipt, isNot(contains('126,130')));
+        }
+        await press(t, find.text('Close'));
+        final row = (await sheet(t)).singleWhere((r) => r[2] == kNoorPaid);
+        expect(row[3], contains(part));
+        final words = await paper(t);
+        if (words != null) {
+          expect(
+            words,
+            contains(
+              'Rs 126,130 was received by Bank Transfer, reference 554821, '
+              'paid by Kamran.',
+            ),
+          );
+          expect(words, contains('$part.'));
+          expect(words, isNot(contains('Gill')));
+        }
+        // And the account the invoice went to.
+        await t.pumpWidget(const SizedBox());
+        await openStatement(t, laptop, party: gill);
+        expect(payment(t).credit, 73870);
+        expect(find.text(part), findsOneWidget);
+        await t.pumpWidget(const SizedBox());
+      },
+    );
+  });
+
+  testWidgets('one part put on another day: both lines say what they are a '
+      'part of', (t) async {
+    await on(
+      t,
+      () async {
+        await seedExample();
+        await payExample();
+        final a = noorReceipts().firstWhere((t) => t.amountPkr == 15250);
+        store.docs['finTxns/${a.id}']!['date'] = noorPaidOn
+            .subtract(const Duration(days: 1))
+            .toUtc()
+            .toIso8601String();
+      },
+      () async {
+        expect(
+          [
+            for (final l in linesOf(t))
+              if (l.credit > 0) (l.ref, l.credit, l.wholePkr),
+          ],
+          [
+            ('MF-RCP-261220-0001-P15250', 15250, 200000),
+            (kNoorPaid, 184750, 200000),
+          ],
+        );
+        expect(find.text('Part of a payment of Rs 200,000'), findsNWidgets(2));
+        expect(footer(t, 'CLOSING'), 'Rs 16,130');
+      },
+    );
+  });
+
+  testWidgets('a part whose words lost the number of the payment (Edit receipt '
+      'before 23 December): the payment is still one line', (t) async {
+    await on(
+      t,
+      () async {
+        await seedExample();
+        await payExample();
+        // The first part, whose words speak for the line, and another one.
+        loseTheNumber(15250);
+        loseTheNumber(110880);
+      },
+      () async {
+        expect(
+          [for (final l in linesOf(t)) (l.ref, l.debit, l.credit, l.balance)],
+          [
+            (kNoorA, 15250, 0, 15250),
+            (kNoorB, 110880, 0, 126130),
+            (kNoorC, 90000, 0, 216130),
+            (kNoorPaid, 0, 200000, 16130),
+          ],
+        );
+        expect(payment(t).payRef, '$kNoorPaid · 554821');
+        await press(t, find.text('200,000'));
+        expect(t.widget<Text>(key('payment-entry-amount')).data, 'Rs 200,000');
+        expect(
+          wordsOf(t, key('payment-entry-dialog')),
+          startsWith('Payment | $kNoorPaid | '),
+        );
+        expect(saidOf(t, 'Balance after'), 'Rs 16,130');
+        await press(t, find.text('Close'));
       },
     );
   });

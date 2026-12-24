@@ -224,13 +224,15 @@ List<FinTxn> ledgerInHand(WidgetRef ref) =>
 bool seesEveryPaper(WidgetRef ref) =>
     viewScopeOf(ref.read(staffSelfProvider).value)?.all ?? false;
 
-/// The other parts of [receipt]'s payment, as the screens have them.
-List<InvoiceDoc> otherParts(WidgetRef ref, InvoiceDoc receipt) =>
+/// The other parts of [receipt]'s payment, as the screens have them; with
+/// [gone] those that were voided.
+List<InvoiceDoc> otherParts(WidgetRef ref, InvoiceDoc receipt,
+        {bool gone = false}) =>
     receipt.receiptGroup.isEmpty || !seesEveryPaper(ref)
         ? const []
         : otherPartsOf(
             receipt, ref.read(invoicesProvider).value ?? const [],
-            voided: voidedReceipts(ref), ledger: ledgerInHand(ref));
+            voided: voidedReceipts(ref), ledger: ledgerInHand(ref), gone: gone);
 
 /// Said before the receipt [receipt] is deleted, when it is one part of a
 /// payment: the rest stays in the books. Null for any other receipt. (A void
