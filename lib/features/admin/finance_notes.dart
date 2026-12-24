@@ -14,8 +14,10 @@ import '../../data/models/finance_models.dart';
 import '../../data/document_vault.dart';
 import 'documents/document_widgets.dart';
 import 'admin_providers.dart';
+import 'posted_card.dart' show PostedEntry, PostedKind, PostedPlace;
 import 'widgets/entry_shell.dart';
 import 'widgets/search_picker.dart';
+import 'widgets/unsaved_work.dart' show TypedWindow;
 
 const kNoteDepartments = <String, String>{
   'visas': 'Visa',
@@ -47,11 +49,16 @@ String noteNumber(bool credit, DateTime now) {
       '${two(now.day)}-${two(now.hour)}${two(now.minute)}${two(now.second)}';
 }
 
-Future<void> showNoteDialog(BuildContext context, {required bool credit}) =>
-    showDialog<void>(
-        context: context,
-        barrierDismissible: false,
-        builder: (_) => NoteDialog(credit: credit));
+/// What was posted is said on a card, which this waits for.
+Future<void> showNoteDialog(BuildContext context,
+    {required bool credit}) async {
+  final place = PostedPlace.of(context);
+  final posted = await showDialog<PostedEntry>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => NoteDialog(credit: credit));
+  if (posted != null) await place.show(posted);
+}
 
 class NoteDialog extends ConsumerStatefulWidget {
   const NoteDialog({super.key, required this.credit});
@@ -65,8 +72,8 @@ class _NoteState extends ConsumerState<NoteDialog> {
   final _amount = TextEditingController();
   final _reason = TextEditingController();
   final _against = TextEditingController();
-  late final _ref =
-      TextEditingController(text: noteNumber(widget.credit, DateTime.now()));
+  late final String _number = noteNumber(widget.credit, DateTime.now());
+  late final _ref = TextEditingController(text: _number);
   Party? _party;
   String _dept = 'visas';
   DateTime _date = DateTime.now();
@@ -82,6 +89,13 @@ class _NoteState extends ConsumerState<NoteDialog> {
     _ref.dispose();
     super.dispose();
   }
+
+  /// Something is chosen or typed that closing would throw away.
+  bool get _typed =>
+      _party != null ||
+      _files.isNotEmpty ||
+      _ref.text.trim() != _number ||
+      [_amount, _reason, _against].any((c) => c.text.trim().isNotEmpty);
 
   Future<void> _save() async {
     final amount =
@@ -106,6 +120,8 @@ class _NoteState extends ConsumerState<NoteDialog> {
     final kind = widget.credit ? 'Credit note' : 'Debit note';
     final a = noteAccounts(
         credit: widget.credit, vendor: party!.type == 'vendor', dept: _dept);
+    final words = '$kind $ref0 — ${party.name}: $reason'
+        '${_against.text.trim().isEmpty ? '' : ' · Ref: ${_against.text.trim()}'}';
     try {
       final result = await ref.read(adminRepoProvider).autoPost(
             voucher: VoucherType.journal,
@@ -113,8 +129,7 @@ class _NoteState extends ConsumerState<NoteDialog> {
             amountPkr: amount,
             debitAccountId: a.debit,
             creditAccountId: a.credit,
-            description: '$kind $ref0 — ${party.name}: $reason'
-                '${_against.text.trim().isEmpty ? '' : ' · Ref: ${_against.text.trim()}'}',
+            description: words,
             dept: _dept,
             partyId: party.id,
             date: _date,
@@ -129,18 +144,45 @@ class _NoteState extends ConsumerState<NoteDialog> {
       }
       // The note is posted. Its proof is a separate matter: a file
       // that cannot be sent leaves the note exactly as it is.
-      final messenger = ScaffoldMessenger.of(context);
+      final by = ref.read(finPermsProvider);
       final sent = await uploadDocumentsFor(
           context, ref.read(documentVaultProvider), _files,
           category: 'invoice',
           link: DocLink('adjustment', ref0, '$kind $ref0 · ${party.name}'),
           partyId: party.id,
           partyName: party.name);
-      if (mounted) Navigator.pop(context);
-      messenger.showSnackBar(SnackBar(
-          duration: Duration(seconds: sent.isEmpty ? 4 : 8),
-          content: Text('$kind $ref0 posted: ${moneyPkr(amount)} on '
-              '${party.name}.${sent.isEmpty ? '' : ' $sent'}')));
+      if (!mounted) return;
+      Navigator.pop(
+          context,
+          PostedEntry(
+            kind: widget.credit
+                ? PostedKind.creditNote
+                : PostedKind.debitNote,
+            number: ref0,
+            by: by.email,
+            names: {party.id: party.name},
+            rows: [
+              FinTxn(
+                  voucher: VoucherType.journal,
+                  date: _date,
+                  debitAccountId: a.debit,
+                  creditAccountId: a.credit,
+                  amountPkr: amount,
+                  partyId: party.id,
+                  dept: _dept,
+                  description: words,
+                  refNo: ref0,
+                  approved: by.can('approve')),
+            ],
+            says: [
+              if (result != AutoPostResult.posted)
+                '$kind $ref0 is in the ledger already. Nothing was posted '
+                    'again.',
+              if (sent.isNotEmpty) sent,
+            ],
+            again: (context) =>
+                showNoteDialog(context, credit: widget.credit),
+          ));
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -170,7 +212,11 @@ class _NoteState extends ConsumerState<NoteDialog> {
                 : '${_party!.name} will owe us more.';
     final typed =
         parseAmount(_amount.text) ?? 0;
-    return EntryDialogShell(
+    return TypedWindow(
+      typed: () => _typed,
+      busy: _saving,
+      what: widget.credit ? 'credit note' : 'debit note',
+      child: EntryDialogShell(
       icon: widget.credit
           ? Icons.remove_circle_outline
           : Icons.add_circle_outline,
@@ -198,7 +244,7 @@ class _NoteState extends ConsumerState<NoteDialog> {
       ),
       actions: [
         TextButton(
-            onPressed: _saving ? null : () => Navigator.pop(context),
+            onPressed: _saving ? null : () => Navigator.maybePop(context),
             child: const Text('Cancel')),
         FilledButton.icon(
             key: const ValueKey('note-post'),
@@ -335,6 +381,7 @@ class _NoteState extends ConsumerState<NoteDialog> {
             ]);
           }),
         ),
+      ),
       ),
     );
   }

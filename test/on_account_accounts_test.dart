@@ -450,7 +450,7 @@ void main() {
       );
       await press(t, key('combined-confirm'));
       await settle(t);
-      expect(bar(t), contains('It waits for approval.'));
+      expect(posted(t), contains('It waits for approval.'));
     }, writer: AdminRepo(accountsMember, canApprovePostings: false));
   });
 

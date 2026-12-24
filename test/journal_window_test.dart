@@ -306,8 +306,22 @@ void main() {
     await _fill(t);
     t.view.physicalSize = const Size(844, 390);
     await _settle(t);
+    // The box of an account goes to the top of a phone when it is opened, so
+    // the head of the form is above the screen now.
+    t
+        .state<ScrollableState>(find
+            .descendant(
+                of: find.byType(JournalEntryScreen),
+                matching: find.byType(Scrollable))
+            .first)
+        .position
+        .jumpTo(0);
+    await _settle(t);
     expect(t.widget<TextField>(_narration).controller!.text,
         'Sample adjustment');
+    // The keys go to the box one is in.
+    await t.tap(_narration);
+    await _settle(t);
     led.hold();
     await _post(t);
     t.view.physicalSize = const Size(390, 844);

@@ -284,7 +284,10 @@ void main() {
               onPressed: () => showInvoiceEditor(context, container,
                   existing: _invoice,
                   appendItems: travellerInvoiceLines('Air ticket', const [_sara]),
-                  onSaved: (d) async => saved.add(d)),
+                  onSaved: (d) async {
+                    saved.add(d);
+                    return null;
+                  }),
               child: const Text('open'),
             ),
           ),

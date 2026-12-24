@@ -143,6 +143,9 @@ void main() {
   /// ticked, and types the payment.
   Future<void> type(WidgetTester t, String amount,
       {String reference = 'HBL-22'}) async {
+    // The card of the payment before stands until it is closed.
+    final close = key('posted-close');
+    if (close.evaluate().isNotEmpty) await press(t, close);
     await press(t, find.text('Receive for several invoices'));
     await press(t, key('combined-account-a:AG1'));
     await t.enterText(key('combined-amount'), amount);
@@ -232,11 +235,18 @@ void main() {
         expect(
             [for (final r in receiptsOf(kInv)) r.amountPkr], [100000, 50000]);
         expect(groups(), hasLength(1));
-        expect(
-            find.text('Rs 110,000 received into Bank Account and shared over '
-                '2 invoices.'),
-            findsOneWidget);
-        expect(find.text('Receipt ${groups().single}.'), findsOneWidget);
+        // The card has the whole payment, not what the last press added.
+        for (final words in [
+          'Rs 110,000',
+          'received into Bank Account and shared over 2 invoices',
+          groups().single,
+        ]) {
+          expect(
+              find.descendant(
+                  of: key('posted-card'), matching: find.text(words)),
+              findsOneWidget,
+              reason: words);
+        }
         // And the statement: 600,000 sold, 100,000 + 150,000 + 110,000 in.
         expect(statement(), 240000);
       });
@@ -325,6 +335,13 @@ void main() {
       expect(find.text(asks), findsOneWidget);
       await press(t, find.text('Close window'));
       expect(find.byType(CombinedReceiptDialog), findsNothing);
+      // What is posted has its card, which does not say more than is known.
+      expect(find.text('Rs 50,000'), findsOneWidget);
+      expect(
+          find.text('It is not known whether the other Rs 60,000 of '
+              'Rs 110,000 was posted: the connection failed. Look on the '
+              'account first.'),
+          findsOneWidget);
 
       // The clerk types the bank slip once more: Rs 110,000, HBL-22.
       await type(t, '110000');

@@ -260,10 +260,10 @@ void main() {
         expect(key('receive-amount'), findsNothing);
         expect(find.byType(AlertDialog), findsNothing);
         expect(
-          bar(t),
+          posted(t),
           startsWith(
-            'Rs 80,000 received into Bank Account: Rs 50,000 on 1 invoice '
-            'and Rs 30,000 on account.',
+            'Payment received | Rs 80,000 | received into Bank Account: '
+            'Rs 50,000 on 1 invoice and Rs 30,000 on account | ',
           ),
         );
         expect(t.takeException(), isNull);
@@ -469,6 +469,7 @@ void main() {
         'twice.',
       );
       await press(t, find.widgetWithText(TextButton, 'Cancel').last);
+      await press(t, find.text('Close window'));
       expect(typed(t, 'receive-amount'), '80000');
 
       // The invoice is paid now: the same Rs 80,000 would all go on account.

@@ -408,7 +408,7 @@ class BookingDetailDialog extends ConsumerWidget {
                     // saying "No invoice raised yet" and can be
                     // invoiced a second time.
                     onSaved: (saved) =>
-                        linkInvoiceToBooking(context, ref, b, saved.number),
+                        linkInvoiceToBooking(ref, b, saved.number),
                   ),
                   label: Text(b.isB2b
                       ? 'Raise agent invoice'

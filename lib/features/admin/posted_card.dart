@@ -1,0 +1,1450 @@
+/// The card after a posting (owner, 23 Dec: "after posting anything in the
+/// Posting Center, why does no card show, so that we can go back, edit?").
+///
+/// The window that posted closes and this card stands on the page until it is
+/// closed: what was posted, its number, day, account, party, amount and
+/// reference, whether it waits for approval, and the ways on: back and forward
+/// through what this login posted in this sitting, the entry itself, its
+/// correction, its paper, the next one like it. The journal shows the same
+/// card in the window it was written in.
+///
+/// The card speaks from the ledger as it stands, not from the form: an entry
+/// that was corrected, voided or approved meanwhile says so.
+library;
+
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
+
+import '../../core/design/console_palette.dart';
+import '../../core/design/tokens.dart';
+import '../../core/design/typography.dart';
+import '../../core/utils/app_messenger.dart' show MessagesOnTop;
+import '../../core/utils/export/invoice_pdf.dart';
+import '../../core/utils/export/pdf_deliver.dart' show runPdfGuarded;
+import '../../core/utils/format.dart';
+import '../../data/finance_providers.dart';
+import '../../data/fx_api.dart' show fxRateText;
+import '../../data/invoice_payment.dart'
+    show amountInCurrency, referenceInNotes;
+import '../../data/models/cms_models.dart';
+import '../../data/models/finance_models.dart';
+import '../../data/payment_rows.dart' show LedgerRow;
+import '../../data/repositories.dart' show paymentSettingsProvider;
+import 'admin_finance.dart'
+    show editVoucherEntry, printVoucherEntry, showVoucherDetail;
+import 'admin_invoices.dart';
+import 'admin_providers.dart';
+import 'combined_receipt_dialog.dart'
+    show combinedReceiptDoc, showCombinedReceipt;
+import 'invoice_posting_queue.dart' show canPostLedger;
+import 'payment_entry.dart' show printPaymentEntry, showPaymentEntry;
+import 'receipt_edit_dialog.dart' show showReceiptEditor;
+import 'widgets/admin_ui.dart' show rs;
+import 'widgets/console_components.dart' show StatusChip;
+
+/// What was posted: how the card calls it, and the next one like it.
+enum PostedKind {
+  receipt('Payment received', 'Add another payment'),
+  vendorPayment('Vendor paid', 'Add another payment'),
+  bill('Vendor bill posted', 'Add another bill'),
+  expense('Expense posted', 'Add another expense'),
+  transfer('Transfer posted', 'Add another transfer'),
+  creditNote('Credit note posted', 'Add another credit note'),
+  debitNote('Debit note posted', 'Add another debit note'),
+  journal('Journal posted', 'Add another voucher'),
+  sale('Sale posted', 'Add another sale'),
+  invoice('Invoice posted', 'Add another invoice');
+
+  const PostedKind(this.title, this.another);
+  final String title, another;
+
+  /// The kind of a voucher of the one voucher window.
+  static PostedKind ofVoucher(VoucherType type) => switch (type) {
+    VoucherType.receipt => receipt,
+    VoucherType.payment => vendorPayment,
+    VoucherType.bill => bill,
+    VoucherType.expense => expense,
+    VoucherType.transfer => transfer,
+    VoucherType.sale => sale,
+    VoucherType.journal => journal,
+  };
+}
+
+/// One thing posted in this sitting.
+@immutable
+class PostedEntry {
+  const PostedEntry({
+    required this.kind,
+    required this.number,
+    required this.by,
+    this.posted = true,
+    this.rows = const [],
+    this.receipts = const [],
+    this.invoice,
+    this.names = const {},
+    this.clearingId = '',
+    this.currency = 'PKR',
+    this.narration = '',
+    this.says = const [],
+    this.warns = const [],
+    this.saysKey,
+    this.again,
+    this.another = '',
+  });
+
+  final PostedKind kind;
+
+  /// The number it is known by: what the clerk writes on the paper.
+  final String number;
+
+  /// The login that posted it. Nobody else finds it in his sitting.
+  final String by;
+
+  /// False for an invoice that was saved while the ledger refused it: why is
+  /// in [warns].
+  final bool posted;
+
+  /// Its ledger rows as they were written. The card looks each one up in the
+  /// ledger, by its id, else by its number, and shows it as it stands there.
+  final List<FinTxn> rows;
+
+  /// The receipts of a payment received, one for each part of it.
+  final List<InvoiceDoc> receipts;
+
+  /// The invoice that was posted.
+  final InvoiceDoc? invoice;
+
+  /// Accounts and people by id, as the form knew them: one made on the form
+  /// is named before the lists have it.
+  final Map<String, String> names;
+
+  /// A journal only: the account each of its rows goes against, the currency
+  /// it was written in and its narration.
+  final String clearingId, currency, narration;
+
+  /// What else there is to know, and what did not go through beside it.
+  final List<String> says, warns;
+
+  /// The name [says] had before there was a card.
+  final Key? saysKey;
+
+  /// Opens the window for the next one like it; null when there is none.
+  final void Function(BuildContext context)? again;
+
+  /// What the button for [again] says when that is not [kind]'s own words.
+  final String another;
+
+  /// The same with one more sentence, or as it is when that is empty.
+  PostedEntry saying(String words) => _with(says: [...says, words], words);
+
+  /// The same with one more thing that did not go through.
+  PostedEntry warning(String words) => _with(warns: [...warns, words], words);
+
+  PostedEntry _with(String words, {List<String>? says, List<String>? warns}) =>
+      words.isEmpty
+      ? this
+      : PostedEntry(
+          kind: kind,
+          number: number,
+          by: by,
+          posted: posted,
+          rows: rows,
+          receipts: receipts,
+          invoice: invoice,
+          names: names,
+          clearingId: clearingId,
+          currency: currency,
+          narration: narration,
+          says: says ?? this.says,
+          warns: warns ?? this.warns,
+          saysKey: saysKey,
+          again: again,
+          another: another,
+        );
+}
+
+/// A payment received, for the card: the [receipts] its posting answered, and
+/// what the ledger took for each. [from] is the account that paid.
+PostedEntry postedPayment(
+  List<InvoiceDoc> receipts, {
+  required String number,
+  required String by,
+  required bool approved,
+  required String accountId,
+  required ({String id, String name}) from,
+  String accountName = '',
+  List<String> says = const [],
+  List<String> warns = const [],
+  Key? saysKey,
+}) => PostedEntry(
+  kind: PostedKind.receipt,
+  number: number,
+  by: by,
+  receipts: receipts,
+  names: {
+    if (from.id.isNotEmpty) from.id: from.name,
+    if (accountName.isNotEmpty) accountId: accountName,
+  },
+  rows: [
+    for (final r in receipts)
+      FinTxn(
+        voucher: VoucherType.receipt,
+        date: r.paidAt ?? r.createdAt ?? DateTime.now(),
+        debitAccountId: accountId,
+        creditAccountId: kAccountsReceivableId,
+        amountPkr: r.paidPkr,
+        partyId: from.id,
+        refNo: r.number,
+        currency: r.currency,
+        fxRate: r.isForeign ? r.fxRateValue : 1,
+        amountFx: r.isForeign ? r.totalFx : 0,
+        approved: approved,
+      ),
+  ],
+  says: says,
+  warns: warns,
+  saysKey: saysKey,
+  again: (context) => showCombinedReceipt(context),
+);
+
+/// What was posted since the console was opened, oldest first. It is kept in
+/// memory only and is gone with the page.
+final postedSittingProvider =
+    NotifierProvider<PostedSitting, List<PostedEntry>>(PostedSitting.new);
+
+class PostedSitting extends Notifier<List<PostedEntry>> {
+  @override
+  List<PostedEntry> build() => const [];
+
+  /// Adds [entry] as the newest. A number that is there already (a second try
+  /// that found its entry in the ledger) keeps its place.
+  void add(PostedEntry entry) {
+    final at = state.indexWhere(
+      (e) => e.number == entry.number && e.by == entry.by,
+    );
+    state = at < 0 ? [...state, entry] : ([...state]..[at] = entry);
+  }
+}
+
+/// What [login] posted, of a whole [sitting].
+List<PostedEntry> postedBy(Iterable<PostedEntry> sitting, String login) => [
+  for (final e in sitting)
+    if (e.by == login) e,
+];
+
+/// One part of an entry: an invoice a payment went on, a bill it settled.
+typedef PostedPart = ({
+  String label,
+  String amount,
+  bool voided,
+  FinTxn? row,
+  String receipt,
+});
+
+/// What the card shows of one entry, worked out from the books.
+@immutable
+class PostedView {
+  const PostedView({
+    required this.title,
+    this.amount = '',
+    this.sentence = '',
+    this.facts = const [],
+    this.partsTitle = '',
+    this.parts = const [],
+    this.lines = const [],
+    this.waits = '',
+    this.voided = false,
+    this.posted = true,
+    this.receipts = const [],
+  });
+
+  /// `Payment received`, `Rs 200,000`, and the rest of the sentence.
+  final String title, amount, sentence;
+
+  /// `Number`, `Day`, `Into`, `Reference`…, each with its value.
+  final List<(String, String)> facts;
+  final String partsTitle;
+  final List<PostedPart> parts;
+
+  /// The debit and credit lines of a journal, in words.
+  final List<String> lines;
+
+  /// What is said of an entry that waits for approval; '' when it counts.
+  final String waits;
+
+  /// Nothing of it counts any more.
+  final bool voided;
+
+  /// See [PostedEntry.posted].
+  final bool posted;
+
+  /// The receipts that stand, for the paper of the whole payment.
+  final List<InvoiceDoc> receipts;
+}
+
+final _day = DateFormat('d MMM yyyy');
+final _money = MoneyFormat();
+
+/// A part of a voucher's words: `via Cash`, `Ref: LESCO-11`.
+String _partOf(String description, String mark) {
+  for (final p in description.split(' · ')) {
+    if (p.startsWith(mark)) return p.substring(mark.length).trim();
+  }
+  return '';
+}
+
+/// A voucher's words without how it was paid and its reference.
+String _detailsOf(String description) => [
+  for (final p in description.split(' · '))
+    if (!p.startsWith('via ') && !p.startsWith('Ref: ')) p,
+].join(' · ');
+
+final _noteReason = RegExp(
+  r'^(?:AUTO · )?(?:Credit|Debit) note \S+ — .*?: (.*?)(?: · Ref: .*)?$',
+);
+final _against = RegExp(r'^.* against (.+)$');
+
+/// Whether [t] of the ledger is [row] as it was written: by its id, else by
+/// its number. The shares of one vendor payment carry the same number, each on
+/// its own bill.
+bool _isRow(FinTxn t, FinTxn row) => row.id.isNotEmpty
+    ? t.id == row.id
+    : t.refNo == row.refNo &&
+          t.voucher == row.voucher &&
+          t.billId == row.billId;
+
+/// What the card says of [e]. [ledger] and [papers] are the books as the
+/// screens have them; what they do not have yet is told as it was written.
+PostedView postedView(
+  PostedEntry e, {
+  Iterable<FinTxn> ledger = const [],
+  Iterable<InvoiceDoc> papers = const [],
+  Map<String, FinAccount> accounts = const {},
+  Map<String, Party> parties = const {},
+}) {
+  FinTxn now(FinTxn row) =>
+      ledger.where((t) => _isRow(t, row)).firstOrNull ?? row;
+  InvoiceDoc paper(InvoiceDoc d) =>
+      papers
+          .where((p) => p.kind == d.kind && p.number == d.number)
+          .firstOrNull ??
+      d;
+  String account(String id) => accounts[id]?.name ?? e.names[id] ?? id;
+  String person(String? id) {
+    final p = parties[id];
+    if (p == null) return e.names[id] ?? '';
+    return p.code.isEmpty ? p.name : '${p.name} · ${p.code}';
+  }
+
+  final rows = [for (final r in e.rows) now(r)];
+  final live = [
+    for (final r in rows)
+      if (!r.voided) r,
+  ];
+  final voided = rows.isNotEmpty && live.isEmpty;
+  final waits = live.any((r) => !r.approved);
+
+  if (e.kind == PostedKind.journal) {
+    // Each line is one row against the clearing account: the total is one
+    // side of the entry.
+    final debits = rows.where((r) => r.debitAccountId != e.clearingId);
+    final foreign = e.currency != 'PKR';
+    final total = foreign
+        ? '${e.currency} ${_money.format(debits.fold<num>(0, (s, r) => s + r.amountFx))}'
+        : 'PKR ${_money.format(debits.fold<num>(0, (s, r) => s + r.amountPkr))}';
+    String line(FinTxn r) {
+      final debit = r.debitAccountId != e.clearingId;
+      final id = debit ? r.debitAccountId : r.creditAccountId;
+      final where =
+          parties[r.partyId]?.name ??
+          e.names[r.partyId] ??
+          accounts[id]?.name ??
+          e.names[id] ??
+          id;
+      final money = foreign
+          ? '${e.currency} ${_money.format(r.amountFx)} = '
+                'PKR ${_money.format(r.amountPkr)}'
+          : r.currency == 'PKR'
+          ? 'PKR ${_money.format(r.amountPkr)}'
+          : 'PKR ${_money.format(r.amountPkr)} = ${r.currency} '
+                '${_money.format(r.amountFx)} at ROE ${fxRateText(r.fxRate)}';
+      return '${debit ? 'Dr' : 'Cr'} $where — $money';
+    }
+
+    return PostedView(
+      title: 'Journal ${e.number} ${voided ? 'voided' : 'posted'}',
+      sentence: '${rows.length} lines · $total balanced',
+      facts: [
+        if (rows.isNotEmpty) ('Day', _day.format(rows.first.date)),
+        if (e.narration.isNotEmpty) ('Narration', e.narration),
+      ],
+      lines: [for (final r in rows) line(r)],
+      waits: waits
+          ? 'Waiting for approval. It counts in balances and statements '
+                'once an approver confirms it.'
+          : '',
+      voided: voided,
+    );
+  }
+
+  if (e.invoice case final posted?) {
+    final d = paper(posted);
+    final costs = rows.where((r) => r.voucher != VoucherType.sale);
+    return PostedView(
+      title: d.status == 'cancelled'
+          ? 'Invoice cancelled'
+          : e.posted
+          ? e.kind.title
+          : 'Invoice saved, not posted',
+      amount: d.isForeign
+          ? '${d.currency} ${_money.format(d.totalFx)}'
+          : rs(d.totalPkr),
+      sentence:
+          '${d.isForeign ? '= ${rs(d.totalPkr)} at ${d.fxRate}, ' : ''}'
+          'on the account of ${d.customerName}',
+      facts: [
+        ('Number', d.number),
+        ('Day', _day.format(d.createdAt ?? DateTime.now())),
+        (d.isB2b ? 'Agent' : 'Customer', d.customerName),
+        if (d.bookingNumber.isNotEmpty) ('Booking', d.bookingNumber),
+        ('Service', serviceCategoryLabel(d.dept)),
+        if (d.paidPkr > 0) ('Received', rs(d.paidPkr)),
+        ('Still owed', rs(d.balancePkr)),
+      ],
+      partsTitle: costs.isEmpty ? '' : 'What it costs us',
+      parts: [
+        for (final r in costs)
+          (
+            label: '${person(r.partyId)} · ${r.refNo}',
+            amount: rs(r.amountPkr),
+            voided: r.voided,
+            row: r,
+            receipt: '',
+          ),
+      ],
+      waits: waits
+          ? 'It waits for approval. It counts in balances and statements '
+                'once an approver confirms it.'
+          : '',
+      voided: d.status == 'cancelled',
+      posted: e.posted,
+    );
+  }
+
+  final r = rows.first;
+  final counts = live.isEmpty ? rows : live;
+  final total = money2(counts.fold<num>(0, (s, t) => s + t.amountPkr));
+  final fx = !r.isForeign
+      ? 0
+      // Each share of a payment is rounded by itself; what came in is not.
+      : e.kind == PostedKind.receipt && counts.length > 1 && r.fxRate > 0
+      ? amountInCurrency(total, r.fxRate)
+      : money2(counts.fold<num>(0, (s, t) => s + t.amountFx));
+  final receipts = [for (final d in e.receipts) paper(d)];
+  final first = receipts.firstOrNull;
+  // A customer whose name was only typed on the invoice has no account yet
+  // that the card could know him by.
+  final typed = first?.customerName ?? '';
+  final known = person(r.partyId);
+  final party = known.isEmpty ? typed : known;
+  final name = parties[r.partyId]?.name ?? e.names[r.partyId] ?? typed;
+  // His invoice may stand on another account: an agent's, whose phone he has.
+  final another =
+      typed.isNotEmpty &&
+      name.isNotEmpty &&
+      Party.normaliseName(typed) != Party.normaliseName(name);
+  final onAccountOf = 'On account${another ? ' of $name' : ''}';
+  final by = first?.paymentMethod ?? _partOf(r.description, 'via ');
+  final reference = first == null
+      ? _partOf(r.description, 'Ref: ')
+      : referenceInNotes(first.notes);
+
+  // What a payment went on, part by part.
+  final parts = <PostedPart>[
+    if (e.kind == PostedKind.receipt && receipts.isNotEmpty)
+      for (final (i, d) in receipts.indexed)
+        (
+          label: d.moneyOnAccount ? onAccountOf : d.relatedNumber ?? d.number,
+          amount: rs(i < rows.length ? rows[i].amountPkr : d.paidPkr),
+          voided: i < rows.length && rows[i].voided,
+          row: rows.elementAtOrNull(i),
+          receipt: d.number,
+        )
+    else if (e.kind == PostedKind.vendorPayment)
+      for (final t in rows)
+        if (t.voucher == VoucherType.payment && t.billId.isNotEmpty)
+          (
+            label:
+                _against.firstMatch(t.description.split(' · ').first)?[1] ??
+                t.refNo,
+            amount: t.isForeign
+                ? '${t.currency} ${_money.format(t.amountFx)}'
+                : rs(t.amountPkr),
+            voided: t.voided,
+            row: t,
+            receipt: '',
+          ),
+  ];
+  final paid = e.kind == PostedKind.vendorPayment
+      ? money2(
+          rows
+              .where((t) => t.voucher == VoucherType.payment)
+              .where((t) => voided || !t.voided)
+              .fold<num>(0, (s, t) => s + t.amountPkr),
+        )
+      : total;
+  String over(String one, String many) {
+    final onIt = [
+      for (final p in parts)
+        if (p.label != onAccountOf) p,
+    ];
+    return onIt.isEmpty
+        ? ''
+        : '${onIt.length} ${onIt.length == 1 ? one : many}';
+  }
+
+  final onAccount = [
+    for (final (i, d) in receipts.indexed)
+      if (d.moneyOnAccount) i < rows.length ? rows[i].amountPkr : d.paidPkr,
+  ].fold<num>(0, (a, b) => a + b);
+  final details = _detailsOf(r.description);
+
+  final (sentence, facts) = switch (e.kind) {
+    PostedKind.receipt => (
+      'received into ${account(r.debitAccountId)}'
+          '${receipts.isEmpty
+              ? ''
+              : onAccount <= 0
+              ? receipts.length == 1
+                    ? ' on ${first!.relatedNumber}'
+                    : ' and shared over ${over('invoice', 'invoices')}'
+              : over('invoice', 'invoices').isEmpty
+              ? ' and kept on account of $name'
+              : ': ${rs(money2(total - onAccount))} on '
+                    '${over('invoice', 'invoices')} and ${rs(onAccount)} '
+                    'on account${another ? ' of $name' : ''}'}',
+      [
+        ('From', another ? typed : party),
+        if (another) ('Account', party),
+        ('Into', account(r.debitAccountId)),
+        ('By', by),
+        ('Reference', reference),
+        ('Paid by', first?.payerName ?? ''),
+        if (first == null) ('Details', details),
+      ],
+    ),
+    PostedKind.vendorPayment => (
+      'paid to $name from ${account(r.creditAccountId)}'
+          '${parts.isEmpty
+              ? ''
+              : parts.length == 1
+              ? ' on bill ${parts.single.label}'
+              : ', shared over ${over('bill', 'bills')}'}',
+      [
+        ('To', party),
+        ('From', account(r.creditAccountId)),
+        ('By', by),
+        ('Reference', reference),
+        if (parts.isEmpty) ('Details', details),
+      ],
+    ),
+    PostedKind.bill => (
+      'we owe $name',
+      [
+        ('Vendor', party),
+        ('Cost', account(r.debitAccountId)),
+        ('Vendor\'s bill', reference),
+        ('Details', details),
+      ],
+    ),
+    PostedKind.expense => (
+      'for ${account(r.debitAccountId)}, paid from '
+          '${account(r.creditAccountId)}',
+      [
+        ('Expense', account(r.debitAccountId)),
+        ('Paid from', account(r.creditAccountId)),
+        ('By', by),
+        ('Reference', reference),
+        ('Details', details),
+      ],
+    ),
+    PostedKind.transfer => (
+      'from ${account(r.creditAccountId)} to ${account(r.debitAccountId)}',
+      [
+        ('From', account(r.creditAccountId)),
+        ('To', account(r.debitAccountId)),
+        ('Reference', reference),
+        ('Details', details),
+      ],
+    ),
+    PostedKind.creditNote || PostedKind.debitNote => (
+      () {
+        final less = e.kind == PostedKind.creditNote;
+        return parties[r.partyId]?.type == 'vendor'
+            ? 'we owe $name that much ${less ? 'more' : 'less'}'
+            : '$name owes us that much ${less ? 'less' : 'more'}';
+      }(),
+      [
+        ('Account', party),
+        ('Service', serviceCategoryLabel(r.dept)),
+        ('Reason', _noteReason.firstMatch(r.description)?[1] ?? r.description),
+        ('Reference', reference),
+      ],
+    ),
+    _ => (
+      'on the account of $name',
+      [('Customer', party), ('Reference', reference), ('Details', details)],
+    ),
+  };
+  return PostedView(
+    title: voided ? 'Voided' : e.kind.title,
+    amount: fx > 0 ? '${r.currency} ${_money.format(fx)}' : rs(paid),
+    sentence: voided
+        ? 'It counts in no balance, statement or report.'
+        : '${fx > 0 ? '= ${rs(paid)} at ${first?.rateSource == 'invoice' ? 'the invoice rate ' : ''}'
+                        '${fxRateText(r.fxRate)}, ' : ''}'
+              '$sentence',
+    facts: [
+      ('Number', e.number),
+      ('Day', _day.format(r.date)),
+      for (final (label, value) in facts)
+        if (value.trim().isNotEmpty) (label, value),
+    ],
+    // One part is in the sentence already.
+    partsTitle: parts.length < 2
+        ? ''
+        : e.kind == PostedKind.receipt
+        ? 'Where the money went'
+        : 'Bills it paid',
+    parts: parts,
+    waits: waits
+        ? e.kind == PostedKind.receipt
+              ? 'It waits for approval. It counts in the balance once it is '
+                    'approved.'
+              : 'It waits for approval. It counts in balances and statements '
+                    'once an approver confirms it.'
+        : '',
+    voided: voided,
+    receipts: [
+      for (final (i, d) in receipts.indexed)
+        if (d.status != 'cancelled' && !(i < rows.length && rows[i].voided)) d,
+    ],
+  );
+}
+
+/// The names the parts of the card go by. The journal's are older than the
+/// card and stay its own.
+typedef PostedKeys = ({
+  Key card,
+  Key waits,
+  Key back,
+  Key forward,
+  Key view,
+  Key another,
+  Key close,
+});
+
+const PostedKeys kPostedKeys = (
+  card: ValueKey('posted-card'),
+  waits: ValueKey('posted-waits'),
+  back: ValueKey('posted-back'),
+  forward: ValueKey('posted-forward'),
+  view: ValueKey('posted-view'),
+  another: ValueKey('posted-another'),
+  close: ValueKey('posted-close'),
+);
+
+/// The card itself: it only shows. A null callback is a button that is not
+/// there, but for Back and Forward, which are off at the ends.
+class PostedCard extends StatelessWidget {
+  const PostedCard({
+    super.key,
+    required this.view,
+    this.keys = kPostedKeys,
+    this.place = '',
+    this.says = const [],
+    this.warns = const [],
+    this.saysKey,
+    this.onBack,
+    this.onForward,
+    this.viewLabel = 'View',
+    this.onView,
+    this.onPart,
+    this.onEdit,
+    this.whyNotEdit = '',
+    this.printLabel = 'Print',
+    this.onPrint,
+    this.onDownload,
+    this.onWhatsapp,
+    this.onEmail,
+    this.anotherLabel = 'Add another',
+    this.onAnother,
+    this.onClose,
+  });
+
+  final PostedView view;
+  final PostedKeys keys;
+
+  /// `2 of 5 this sitting`; '' while there is only one.
+  final String place;
+  final List<String> says, warns;
+  final Key? saysKey;
+  final VoidCallback? onBack, onForward, onView, onEdit, onPrint, onDownload;
+  final VoidCallback? onWhatsapp, onEmail, onAnother, onClose;
+  final void Function(PostedPart part)? onPart;
+  final String viewLabel, whyNotEdit, printLabel, anotherLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final (color, sign) = view.voided
+        ? (cc.error, Icons.block)
+        : !view.posted
+        ? (cc.error, Icons.error_outline)
+        : view.waits.isNotEmpty
+        ? (cc.warning, Icons.schedule)
+        : (cc.success, Icons.check_circle);
+    final tab = AppType.bodySmall(color: cc.textPrimary).copyWith(
+      fontSize: 13.5,
+      fontWeight: FontWeight.w600,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
+    Widget note(String words, Color c, {Key? key}) => Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Text(
+        words,
+        key: key,
+        textAlign: TextAlign.center,
+        style: AppType.bodySmall(
+          color: c,
+        ).copyWith(fontWeight: FontWeight.w600),
+      ),
+    );
+
+    final head = Padding(
+      padding: const EdgeInsets.fromLTRB(20, 18, 20, 14),
+      child: Column(
+        children: [
+          Container(
+            width: 46,
+            height: 46,
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: .12),
+              shape: BoxShape.circle,
+            ),
+            child: Icon(sign, size: 28, color: color),
+          ),
+          const SizedBox(height: 10),
+          Text(
+            view.title,
+            textAlign: TextAlign.center,
+            style: AppType.h2().copyWith(
+              fontSize: 19,
+              color: view.voided ? cc.error : null,
+            ),
+          ),
+          if (view.amount.isNotEmpty) ...[
+            const SizedBox(height: 2),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                view.amount,
+                softWrap: false,
+                style: AppType.h2().copyWith(
+                  fontSize: 27,
+                  fontWeight: FontWeight.w800,
+                  decoration: view.voided ? TextDecoration.lineThrough : null,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ),
+          ],
+          if (view.sentence.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text(
+              view.sentence,
+              textAlign: TextAlign.center,
+              style: AppType.body(color: cc.textSecondary),
+            ),
+          ],
+          if (view.waits.isNotEmpty)
+            note(view.waits, cc.warning, key: keys.waits),
+          for (final w in warns) note(w, cc.error),
+          if (says.isNotEmpty)
+            note(says.join(' '), cc.textSecondary, key: saysKey),
+        ],
+      ),
+    );
+
+    // A number stands in one piece, in smaller letters where its line is
+    // short; words go on in the next line.
+    Widget whole(String words, TextStyle style) => words.contains(' ')
+        ? Text(words, style: style)
+        : FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(words, softWrap: false, style: style),
+          );
+
+    Widget fact(String label, String value) => Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 104,
+            child: Text(
+              label,
+              style: AppType.bodySmall(color: cc.textSecondary),
+            ),
+          ),
+          Expanded(child: whole(value, tab)),
+        ],
+      ),
+    );
+
+    Widget part(int i, PostedPart p) => InkWell(
+      key: ValueKey('posted-part-$i'),
+      onTap: p.row == null || onPart == null ? null : () => onPart!(p),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Row(
+          children: [
+            Expanded(
+              child: whole(
+                p.label,
+                tab.copyWith(
+                  decoration: p.voided ? TextDecoration.lineThrough : null,
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            if (p.voided) ...[
+              const StatusChip.cancelled('VOID'),
+              const SizedBox(width: 8),
+            ],
+            Text(p.amount, softWrap: false, style: tab),
+            if (onPart != null)
+              Icon(Icons.chevron_right, size: 18, color: cc.textTertiary),
+          ],
+        ),
+      ),
+    );
+
+    final body = Padding(
+      padding: const EdgeInsets.fromLTRB(20, 10, 16, 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (final (label, value) in view.facts) fact(label, value),
+          if (view.lines.isNotEmpty) const SizedBox(height: 6),
+          for (final line in view.lines)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 3),
+              child: Text(line, style: tab),
+            ),
+          if (view.partsTitle.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Text(
+              view.partsTitle.toUpperCase(),
+              style: AppType.eyebrow(
+                color: cc.textTertiary,
+              ).copyWith(fontSize: 10.5),
+            ),
+            for (final (i, p) in view.parts.indexed) ...[
+              part(i, p),
+              if (i < view.parts.length - 1) Divider(height: 1, color: cc.line),
+            ],
+          ],
+        ],
+      ),
+    );
+
+    final tools = <Widget>[
+      if (onView != null)
+        OutlinedButton.icon(
+          key: keys.view,
+          onPressed: onView,
+          icon: const Icon(Icons.open_in_new, size: 17),
+          label: Text(viewLabel),
+        ),
+      if (onEdit != null)
+        OutlinedButton.icon(
+          key: const ValueKey('posted-edit'),
+          onPressed: onEdit,
+          icon: const Icon(Icons.edit_outlined, size: 17),
+          label: const Text('Edit'),
+        ),
+      if (onPrint != null)
+        OutlinedButton.icon(
+          key: const ValueKey('posted-print'),
+          onPressed: onPrint,
+          icon: const Icon(Icons.print_outlined, size: 17),
+          label: Text(printLabel),
+        ),
+      if (onDownload != null)
+        OutlinedButton.icon(
+          key: const ValueKey('posted-download'),
+          onPressed: onDownload,
+          icon: const Icon(Icons.download_outlined, size: 17),
+          label: const Text('Download'),
+        ),
+      if (onWhatsapp != null || onEmail != null)
+        MenuAnchor(
+          menuChildren: [
+            if (onWhatsapp != null)
+              MenuItemButton(
+                key: const ValueKey('posted-send-whatsapp'),
+                leadingIcon: const Icon(Icons.chat_outlined, size: 18),
+                onPressed: onWhatsapp,
+                child: const Text('WhatsApp'),
+              ),
+            if (onEmail != null)
+              MenuItemButton(
+                key: const ValueKey('posted-send-email'),
+                leadingIcon: const Icon(Icons.outgoing_mail, size: 18),
+                onPressed: onEmail,
+                child: const Text('E-mail'),
+              ),
+          ],
+          builder: (context, menu, _) => OutlinedButton.icon(
+            key: const ValueKey('posted-send'),
+            onPressed: () => menu.isOpen ? menu.close() : menu.open(),
+            icon: const Icon(Icons.send_outlined, size: 17),
+            label: const Text('Send'),
+          ),
+        ),
+    ];
+
+    // At an end there is no further: that button is plainly off.
+    final walk = TextButton.styleFrom(
+      foregroundColor: cc.textPrimary,
+      disabledForegroundColor: cc.textTertiary.withValues(alpha: .5),
+    );
+    final foot = Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            alignment: WrapAlignment.center,
+            children: tools,
+          ),
+          if (whyNotEdit.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(
+                whyNotEdit,
+                key: const ValueKey('posted-why-not-edit'),
+                textAlign: TextAlign.center,
+                style: AppType.bodySmall(color: cc.textSecondary),
+              ),
+            ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              TextButton.icon(
+                key: keys.back,
+                onPressed: onBack,
+                style: walk,
+                icon: const Icon(Icons.arrow_back, size: 17),
+                label: const Text('Back'),
+              ),
+              Expanded(
+                child: Text(
+                  place,
+                  textAlign: TextAlign.center,
+                  style: AppType.bodySmall(color: cc.textSecondary),
+                ),
+              ),
+              TextButton.icon(
+                key: keys.forward,
+                onPressed: onForward,
+                style: walk,
+                iconAlignment: IconAlignment.end,
+                icon: const Icon(Icons.arrow_forward, size: 17),
+                label: const Text('Forward'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              if (onClose != null)
+                Expanded(
+                  child: OutlinedButton(
+                    key: keys.close,
+                    onPressed: onClose,
+                    child: const Text('Close'),
+                  ),
+                ),
+              if (onClose != null && onAnother != null)
+                const SizedBox(width: 8),
+              if (onAnother != null)
+                Expanded(
+                  flex: 2,
+                  child: FilledButton.icon(
+                    key: keys.another,
+                    onPressed: onAnother,
+                    style: FilledButton.styleFrom(
+                      backgroundColor: cc.ink800,
+                      foregroundColor: cc.onAccent,
+                    ),
+                    icon: const Icon(Icons.add, size: 17),
+                    label: Text(anotherLabel, textAlign: TextAlign.center),
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+
+    final said = Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        head,
+        Divider(height: 1, color: cc.line),
+        body,
+      ],
+    );
+    final line = Divider(height: 1, color: cc.line);
+    return Container(
+      key: keys.card,
+      constraints: const BoxConstraints(maxWidth: 560),
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: cc.surface,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        border: Border.all(color: cc.line),
+        boxShadow: AppShadows.e1,
+      ),
+      // A payment over many invoices scrolls and the ways on stay in sight; on
+      // a screen too low for both, all of it scrolls.
+      child: MediaQuery.sizeOf(context).height < 520
+          ? SingleChildScrollView(child: Column(children: [said, line, foot]))
+          : Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Flexible(child: SingleChildScrollView(child: said)),
+                line,
+                foot,
+              ],
+            ),
+    );
+  }
+}
+
+/// The card on the books: the sitting of this login, what its rights allow,
+/// and what each button does.
+class PostedSittingCard extends ConsumerStatefulWidget {
+  const PostedSittingCard({
+    super.key,
+    required this.number,
+    required this.onAnother,
+    this.keys = kPostedKeys,
+    this.onClose,
+  });
+
+  /// The entry it opens on.
+  final String number;
+  final PostedKeys keys;
+
+  /// Closes what the card stands in; null when it stands on a page.
+  final VoidCallback? onClose;
+
+  /// Opens the window for the next one like an entry.
+  final void Function(BuildContext context, PostedEntry entry) onAnother;
+
+  @override
+  ConsumerState<PostedSittingCard> createState() => _SittingState();
+}
+
+class _SittingState extends ConsumerState<PostedSittingCard> {
+  /// The number on show; the sitting may grow meanwhile.
+  late String _number = widget.number;
+
+  @override
+  void didUpdateWidget(PostedSittingCard old) {
+    super.didUpdateWidget(old);
+    if (old.number != widget.number) _number = widget.number;
+  }
+
+  /// Said when the books do not answer with [number]: no button is dead.
+  void _notFound(String number, {String where = 'Vouchers'}) =>
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(
+          content: Text('Could not open $number from here. Find it in $where.'),
+        ),
+      );
+
+  /// [row] as the ledger has it. One that was not written by this console
+  /// (the server posts a riyal payment) or by a repository that keeps its id
+  /// is asked for by its number.
+  Future<FinTxn?> _found(FinTxn row) async {
+    final known = (ref.read(finTxnsProvider).value ?? const <FinTxn>[])
+        .where((t) => _isRow(t, row))
+        .firstOrNull;
+    if (known != null) return known;
+    if (row.id.isNotEmpty) return row;
+    try {
+      final got = await FirebaseFirestore.instance
+          .collection('finTxns')
+          .where('refNo', isEqualTo: row.refNo)
+          .get();
+      return [
+        for (final d in got.docs) FinTxn.fromMap(d.id, d.data()),
+      ].where((t) => _isRow(t, row)).firstOrNull;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// The paper with [number] as the database has it, with its own id.
+  Future<InvoiceDoc?> _paper(String number) async {
+    final known = (ref.read(invoicesProvider).value ?? const <InvoiceDoc>[])
+        .where((d) => d.number == number)
+        .firstOrNull;
+    if (known != null) return known;
+    try {
+      final got = await FirebaseFirestore.instance
+          .collection('invoices')
+          .where('number', isEqualTo: number)
+          .get();
+      final d = got.docs.firstOrNull;
+      return d == null ? null : InvoiceDoc.fromMap(d.id, d.data());
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Which part of a payment is meant, when it has several.
+  Future<PostedPart?> _which(String title, List<PostedPart> parts) async {
+    final standing = [
+      for (final p in parts)
+        if (p.row != null && !p.voided) p,
+    ];
+    if (standing.length < 2) return standing.firstOrNull;
+    return showDialog<PostedPart>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        key: const ValueKey('posted-which'),
+        title: Text(title),
+        children: [
+          for (final (i, p) in standing.indexed)
+            SimpleDialogOption(
+              key: ValueKey('posted-which-$i'),
+              onPressed: () => Navigator.pop(context, p),
+              child: Row(
+                children: [
+                  Expanded(child: Text(p.label)),
+                  Text(p.amount, softWrap: false),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  /// The ledger's entries of a payment of several parts: those that stand, or
+  /// all of them when none does.
+  Future<List<FinTxn>> _whole(PostedView v) async {
+    final standing = [
+      for (final p in v.parts)
+        if (!p.voided) p,
+    ];
+    return [
+      for (final p in standing.isEmpty ? v.parts : standing)
+        if (p.row case final row?) ?await _found(row),
+    ];
+  }
+
+  Future<void> _open(FinTxn row) async {
+    final t = await _found(row);
+    if (!mounted) return;
+    if (t == null) return _notFound(row.refNo);
+    await showVoucherDetail(context, t);
+  }
+
+  Future<void> _view(PostedEntry e, PostedView v) async {
+    final invoice = e.invoice;
+    if (invoice != null) {
+      final d = await _paper(invoice.number);
+      if (!mounted) return;
+      if (d == null) return _notFound(invoice.number, where: 'Invoices');
+      return showInvoiceWindow(context, d.id);
+    }
+    if (v.parts.length < 2) return _open(e.rows.first);
+    final parts = await _whole(v);
+    if (!mounted) return;
+    if (parts.isEmpty) return _notFound(e.number);
+    if (parts.length < 2) return showVoucherDetail(context, parts.single);
+    showPaymentEntry(context, ref, LedgerRow(parts));
+  }
+
+  Future<void> _edit(PostedEntry e, PostedView v) async {
+    final container = ProviderScope.containerOf(context);
+    final invoice = e.invoice;
+    if (invoice != null) {
+      final d = await _paper(invoice.number);
+      if (!mounted) return;
+      if (d == null) return _notFound(invoice.number, where: 'Invoices');
+      return showInvoiceEditor(
+        context,
+        container,
+        existing: d,
+        partyType: d.partyType,
+      );
+    }
+    final part = v.parts.length > 1
+        ? await _which('Correct which part?', v.parts)
+        : v.parts.firstOrNull;
+    if (!mounted || (v.parts.length > 1 && part == null)) return;
+    // A receipt is corrected on its own paper, where the invoice follows.
+    final receipt = part?.receipt ?? '';
+    if (receipt.isNotEmpty) {
+      final d = await _paper(receipt);
+      if (!mounted) return;
+      if (d == null) return _notFound(receipt, where: 'Invoices');
+      await showReceiptEditor(context, ref, d);
+      return;
+    }
+    final t = await _found(part?.row ?? e.rows.first);
+    if (!mounted) return;
+    if (t == null) return _notFound(e.number);
+    await editVoucherEntry(context, ref, t);
+  }
+
+  /// One voucher for the whole of it, over however many bills.
+  Future<void> _printVoucher(PostedEntry e, PostedView v) async {
+    final rows = v.parts.length > 1
+        ? await _whole(v)
+        : [?await _found(v.parts.firstOrNull?.row ?? e.rows.first)];
+    if (!mounted) return;
+    if (rows.isEmpty) return _notFound(e.number);
+    rows.length > 1
+        ? printPaymentEntry(ref, LedgerRow(rows))
+        : printVoucherEntry(context, ref, rows.single);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final perms = ref.watch(finPermsProvider);
+    final me = ref.watch(staffSelfProvider).value;
+    final mine = postedBy(ref.watch(postedSittingProvider), perms.email);
+    if (mine.isEmpty) return const SizedBox.shrink();
+    // A selling desk posts its invoice through the server and does not read
+    // the ledger: the card then tells it as it was written.
+    final reads = canPostLedger(me);
+    final found = mine.indexWhere((e) => e.number == _number);
+    final at = found < 0 ? mine.length - 1 : found;
+    final e = mine[at];
+    final v = postedView(
+      e,
+      ledger: reads ? ref.watch(finTxnsProvider).value ?? const [] : const [],
+      papers: ref.watch(invoicesProvider).value ?? const [],
+      accounts: {
+        if (reads)
+          for (final a
+              in ref.watch(finAccountsProvider).value ?? const <FinAccount>[])
+            a.id: a,
+      },
+      parties: {
+        if (reads)
+          for (final p in ref.watch(partiesProvider).value ?? const <Party>[])
+            p.id: p,
+      },
+    );
+    final journal = e.kind == PostedKind.journal;
+
+    // The paper of a customer: his receipt for the whole payment, or his
+    // invoice. A voucher is our own.
+    final paper = e.invoice != null
+        ? (ref.watch(invoicesProvider).value ?? const <InvoiceDoc>[])
+                  .where((d) => d.number == e.invoice!.number)
+                  .firstOrNull ??
+              e.invoice
+        : v.receipts.isEmpty
+        ? null
+        // A payment on one invoice is its own paper.
+        : v.receipts.length == 1 && v.receipts.single.receiptGroup.isEmpty
+        ? v.receipts.single
+        : combinedReceiptDoc(e.number, v.receipts);
+    final bank = ref.watch(paymentSettingsProvider).value;
+    final settings = ref.watch(docSettingsProvider).value;
+
+    // Who corrects it, and why not when it is not corrected at all.
+    final mayEdit = e.invoice != null
+        ? canEditInvoices(me)
+        : v.receipts.isNotEmpty
+        ? mayPostReceipts(me)
+        : canEditStatementEntries(
+            isCeo: me?.department == Department.superAdmin,
+            worksAccounts: me?.worksAccounts ?? false,
+            staffRole: me?.role ?? '',
+            finance: perms,
+          );
+    final whyNotEdit = v.voided
+        ? ''
+        : journal && e.rows.length > 1
+        ? 'A journal is not changed line by line. Open it, void it whole and '
+              'post it again.'
+        : mayEdit
+        ? ''
+        : 'Only the CEO or the Accounts & Finance Manager changes a posted '
+              'entry.';
+    final sends = paper != null && !v.voided && maySendPapers(me);
+
+    void go(int to) => setState(() => _number = mine[to].number);
+    return PostedCard(
+      view: v,
+      keys: widget.keys,
+      place: mine.length < 2
+          ? ''
+          : '${journal ? 'voucher ' : ''}${at + 1} of ${mine.length} '
+                'this sitting',
+      says: e.says,
+      warns: e.warns,
+      saysKey: e.saysKey,
+      onBack: at > 0 ? () => go(at - 1) : null,
+      onForward: at < mine.length - 1 ? () => go(at + 1) : null,
+      // It opens the entry window. A posted journal is voided or reversed as
+      // a whole, never edited line by line, so the button promises no edit.
+      viewLabel: journal ? 'Open this voucher' : 'View',
+      onView: e.rows.isEmpty && e.invoice == null ? null : () => _view(e, v),
+      onPart: (p) => _open(p.row!),
+      onEdit: v.voided || whyNotEdit.isNotEmpty ? null : () => _edit(e, v),
+      whyNotEdit: whyNotEdit,
+      printLabel: paper == null
+          ? 'Print'
+          : e.invoice != null
+          ? 'Print invoice'
+          : 'Print receipt',
+      // As in the payment's own window: Print opens the paper, Download keeps
+      // it as a file.
+      onPrint: paper != null
+          ? () => runPdfGuarded(
+              () => previewInvoicePdf(
+                paper,
+                bankDetails: bank,
+                docSettings: settings,
+              ),
+              label: 'PDF for ${paper.number}',
+            )
+          // The voucher's paper carries one line, so a journal of several has
+          // none of its own here.
+          : perms.can('export') && !(journal && e.rows.length > 1)
+          ? () => _printVoucher(e, v)
+          : null,
+      onDownload: paper == null
+          ? null
+          : () => runPdfGuarded(
+              () => printInvoicePdf(
+                paper,
+                bankDetails: bank,
+                docSettings: settings,
+              ),
+              label: 'PDF for ${paper.number}',
+            ),
+      onWhatsapp: sends
+          ? () => sendPaperOnWhatsapp(
+              context,
+              paper,
+              bankDetails: bank,
+              docSettings: settings,
+            )
+          : null,
+      onEmail: sends
+          ? () => sendPaperByEmail(
+              context,
+              paper,
+              bankDetails: bank,
+              docSettings: settings,
+            )
+          : null,
+      anotherLabel: e.another.isEmpty ? e.kind.another : e.another,
+      onAnother: e.again == null ? null : () => widget.onAnother(context, e),
+      onClose: widget.onClose,
+    );
+  }
+}
+
+/// Opens the window for the next one like [entry] and takes away the window
+/// [context] stands in. The new one is opened first, while there is still a
+/// place on the screen to take the console's look from.
+void postAnother(BuildContext context, PostedEntry entry) {
+  final navigator = Navigator.of(context);
+  final route = ModalRoute.of(context);
+  entry.again?.call(context);
+  if (route is! PopupRoute) return;
+  route.isCurrent ? navigator.pop() : navigator.removeRoute(route);
+}
+
+/// The page a posting window stands on: where its card is shown once the
+/// window has closed, in the look the page has. Taken before the window
+/// opens, since the row it was opened from may be gone by then.
+class PostedPlace {
+  PostedPlace._(this._navigator, this._look, this._books);
+
+  factory PostedPlace.of(BuildContext context) {
+    final navigator = Navigator.of(context, rootNavigator: true);
+    return PostedPlace._(
+      navigator,
+      InheritedTheme.capture(from: context, to: navigator.context),
+      ProviderScope.containerOf(context, listen: false),
+    );
+  }
+
+  final NavigatorState _navigator;
+  final CapturedThemes _look;
+  final ProviderContainer _books;
+
+  /// Adds [entry] to the sitting and shows its card, until it is closed.
+  Future<void> show(PostedEntry entry) async {
+    _books.read(postedSittingProvider.notifier).add(entry);
+    if (!_navigator.mounted) return;
+    await showDialog<void>(
+      context: _navigator.context,
+      // A second press meant for the window that just closed must not take
+      // the card away unread.
+      barrierDismissible: false,
+      builder: (_) => _look.wrap(_PostedWindow(entry.number)),
+    );
+  }
+}
+
+class _PostedWindow extends StatelessWidget {
+  const _PostedWindow(this.number);
+  final String number;
+
+  @override
+  Widget build(BuildContext context) => MessagesOnTop(
+    child: CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.escape): () =>
+            Navigator.pop(context),
+      },
+      child: Focus(
+        autofocus: true,
+        child: Dialog(
+          insetPadding: const EdgeInsets.symmetric(
+            horizontal: 10,
+            vertical: 12,
+          ),
+          backgroundColor: Colors.transparent,
+          elevation: 0,
+          child: PostedSittingCard(
+            number: number,
+            onClose: () => Navigator.pop(context),
+            onAnother: postAnother,
+          ),
+        ),
+      ),
+    ),
+  );
+}

@@ -206,6 +206,15 @@ void main() {
       await type(t, 30000);
       await landsUnanswered(t);
       await press(t, find.widgetWithText(TextButton, 'Cancel').last);
+      // Closing says no more than anybody knows.
+      expect(
+        wordsOf(t, find.byType(AlertDialog).last),
+        contains(
+          'The connection failed, so it is not known whether this payment '
+          'was posted. Look on the account before you enter it again.',
+        ),
+      );
+      await press(t, find.text('Close window'));
       expect(key('receive-save'), findsNothing);
 
       // Rs 20,000 is still owed. The bank slip is typed once more.
@@ -229,6 +238,7 @@ void main() {
       await type(t, 10000);
       await landsUnanswered(t);
       await press(t, find.widgetWithText(TextButton, 'Cancel').last);
+      await press(t, find.text('Close window'));
       await openForm(t);
       await type(t, 10000);
       await press(t, key('receive-save'));

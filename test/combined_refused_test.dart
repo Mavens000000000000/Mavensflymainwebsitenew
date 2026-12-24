@@ -143,9 +143,11 @@ void main() {
             reason: 'nothing was posted, so the window is not half posted',
           );
           expect(bank(), 250000);
-          // Leaving asks nothing: there is nothing half posted.
+          // Leaving: nothing is half posted, only what is typed would go.
           await press(t, find.text('Cancel'));
           expect(find.text('Close before all of it is posted?'), findsNothing);
+          expect(find.text('Close without posting?'), findsOneWidget);
+          await press(t, find.text('Close without posting'));
           expect(key('combined-post'), findsNothing);
         },
       );

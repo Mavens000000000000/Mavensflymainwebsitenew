@@ -15,7 +15,8 @@ import 'package:intl/intl.dart';
 import '../../core/design/console_palette.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
-import '../../core/utils/app_messenger.dart' show showRootSnack;
+import '../../core/utils/app_messenger.dart'
+    show MessagesOnTop, showRootSnack;
 import '../../core/utils/export/csv_import.dart';
 import '../../core/utils/format.dart';
 import '../../core/utils/export/exporter.dart';
@@ -64,6 +65,7 @@ import 'admin_journal.dart' show JournalEntryScreen;
 import 'finance_statement.dart';
 import 'payment_entry.dart'
     show openPaidNumber, showPaymentEntry, tagsOfPayment;
+import 'posted_card.dart' show PostedEntry, PostedKind, PostedPlace;
 import 'service_entry_dialog.dart' show showReceivePayment;
 import '../../data/service_posting.dart' show kVendorLocations;
 import 'widgets/admin_responsive.dart';
@@ -78,6 +80,7 @@ import 'widgets/account_picker.dart';
 import 'widgets/payment_tags.dart';
 import 'widgets/pdf_menu_button.dart';
 import 'widgets/posting_ui.dart';
+import 'widgets/unsaved_work.dart' show TypedWindow;
 import 'widgets/voucher_pdf_button.dart';
 import 'cost_register.dart';
 import 'invoice_costs_dialog.dart' show canAllocateCosts, showInvoiceCosts;
@@ -362,20 +365,12 @@ class BankCashScreen extends ConsumerWidget {
                     'bank-pay',
                     Icons.north_east,
                     'Pay out',
-                    () => showDialog<void>(
-                        context: context,
-                        barrierDismissible: false,
-                        builder: (_) =>
-                            const _VoucherDialog(type: VoucherType.payment))),
+                    () => showVoucherDialog(context, VoucherType.payment)),
                 heroButton(
                     'bank-transfer',
                     Icons.swap_horiz,
                     'Transfer',
-                    () => showDialog<void>(
-                        context: context,
-                        barrierDismissible: false,
-                        builder: (_) =>
-                            const _VoucherDialog(type: VoucherType.transfer))),
+                    () => showVoucherDialog(context, VoucherType.transfer)),
               ]),
           ]),
     );
@@ -2863,9 +2858,10 @@ Future<bool> _editVoucherEntry(
 
 /// Opens the posting dialog for [type], optionally preset to a
 /// department (ticketing/visa/umrah… postings) and a party type
-/// ('customer' B2C / 'agent' B2B receipts & sales).
-void showVoucherDialog(BuildContext context, VoucherType type,
-    {String? dept, String? partyType, String? partyId}) {
+/// ('customer' B2C / 'agent' B2B receipts & sales). What it posted is said
+/// on a card, which this waits for.
+Future<void> showVoucherDialog(BuildContext context, VoucherType type,
+    {String? dept, String? partyType, String? partyId}) async {
   // Journal is the general entry (owner, 22 Dec): it must open the
   // ONE open journal system — any account (client, agent, vendor,
   // bank, cash, expense) in one search, sub-head linked in the
@@ -2873,7 +2869,7 @@ void showVoucherDialog(BuildContext context, VoucherType type,
   // sub-heads, so Gill Travel could not be found from Vouchers >
   // New Voucher > Journal even though the journal's own search had it.
   if (type == VoucherType.journal) {
-    showDialog<void>(
+    return showDialog<void>(
       context: context,
       // A tap beside the window would throw away every line already
       // typed. The cross closes it.
@@ -2891,11 +2887,10 @@ void showVoucherDialog(BuildContext context, VoucherType type,
           // page's messages ("Write a narration first", "Journal failed
           // — nothing was posted"). In a window those appeared behind
           // it, dimmed or covered, so a refused Post looked like
-          // nothing had happened. Its own messenger shows them here.
-          child: ScaffoldMessenger(
-            child: Scaffold(
-              backgroundColor: Colors.transparent,
-              body: LayoutBuilder(builder: (context, box) {
+          // nothing had happened. Its own messenger shows them here,
+          // and what is said of a paper made from the card.
+          child: MessagesOnTop(
+              child: LayoutBuilder(builder: (context, box) {
                 // Until the form puts its summary at the side (1080),
                 // its lines reach the right edge and the cross lay over
                 // their own buttons ("Remove line" on a tablet), so there
@@ -2925,19 +2920,19 @@ void showVoucherDialog(BuildContext context, VoucherType type,
                   ),
                 ]);
               }),
-            ),
           ),
         ),
       ),
     );
-    return;
   }
-  showDialog<void>(
+  final place = PostedPlace.of(context);
+  final posted = await showDialog<PostedEntry>(
     context: context,
     barrierDismissible: false,
     builder: (_) => _VoucherDialog(
         type: type, initialDept: dept, partyType: partyType, partyId: partyId),
   );
+  if (posted != null) await place.show(posted);
 }
 
 /// One dialog for all voucher types — shows exactly the fields the
@@ -3069,6 +3064,30 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
     super.dispose();
   }
 
+  /// Something is chosen or typed that closing would throw away.
+  bool get _typed =>
+      _partyId != widget.partyId ||
+      _debitId != null ||
+      _creditId != null ||
+      _attachmentData != null ||
+      _fxRateTouched ||
+      [_amount, _desc, _fxAmount, _reference, _fxReason]
+          .any((c) => c.text.trim().isNotEmpty);
+
+  /// What the card says of [row], the voucher as it is in the ledger.
+  PostedEntry _posted(FinTxn row,
+          {List<String> says = const [], List<String> warns = const []}) =>
+      PostedEntry(
+        kind: PostedKind.ofVoucher(type),
+        number: row.refNo,
+        by: ref.read(finPermsProvider).email,
+        rows: [row],
+        says: says,
+        warns: warns,
+        again: (context) => showVoucherDialog(context, type,
+            dept: widget.initialDept, partyType: widget.partyType),
+      );
+
   static String _newParty(String kind) => switch (kind) {
         'agent' => 'New travel agent',
         'vendor' => 'New vendor',
@@ -3126,10 +3145,13 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
 
     // Barrier/back dismiss is blocked while a save is in flight
     // (close-out LOW): Cancel is already disabled during save;
-    // PopScope closes the remaining escape (scrim tap / back)
-    // so a half-posted voucher can never be abandoned silently.
-    return PopScope(
-      canPop: !_saving,
+    // the window's frame closes the remaining escape (back)
+    // so a half-posted voucher can never be abandoned silently, and
+    // asks before typed work is lost.
+    return TypedWindow(
+      typed: () => _typed,
+      busy: _saving,
+      what: 'voucher',
       child: EntryDialogShell(
       icon: switch (type) {
         VoucherType.receipt => Icons.payments_outlined,
@@ -3242,7 +3264,9 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
                       displayStringForOption: (p) => p.name,
                       optionsBuilder: (v) {
                         final q = Party.normaliseName(v.text);
-                        if (q.isEmpty) return partyList.take(12);
+                        // Everybody, also with nothing typed: the first
+                        // twelve looked like all there are.
+                        if (q.isEmpty) return partyList;
                         // Match the name the operator can see AND the
                         // phone they may be reading off a message.
                         final digits =
@@ -3254,7 +3278,7 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
                           }
                           return digits.length >= 4 &&
                               p.phoneKey.contains(digits);
-                        }).take(30);
+                        }).toList();
                       },
                       onSelected: (p) => setState(() => _partyId = p.id),
                       fieldViewBuilder:
@@ -3301,23 +3325,24 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
                           child: ConstrainedBox(
                             constraints: const BoxConstraints(
                                 maxHeight: 280, maxWidth: 420),
-                            child: ListView(
+                            child: ListView.builder(
                               shrinkWrap: true,
                               padding: EdgeInsets.zero,
-                              children: [
-                                for (final p in options)
-                                  ListTile(
-                                    dense: true,
-                                    title: Text(p.name,
-                                        style: AppType.bodySmall().copyWith(
-                                            color: cc.textPrimary)),
-                                    subtitle: p.phone.isEmpty
-                                        ? null
-                                        : Text(p.phone,
-                                            style: AppType.bodySmall()),
-                                    onTap: () => onSelected(p),
-                                  ),
-                              ],
+                              itemCount: options.length,
+                              itemBuilder: (context, i) {
+                                final p = options.elementAt(i);
+                                return ListTile(
+                                  dense: true,
+                                  title: Text(p.name,
+                                      style: AppType.bodySmall().copyWith(
+                                          color: cc.textPrimary)),
+                                  subtitle: p.phone.isEmpty
+                                      ? null
+                                      : Text(p.phone,
+                                          style: AppType.bodySmall()),
+                                  onTap: () => onSelected(p),
+                                );
+                              },
                             ),
                           ),
                         ),
@@ -3833,7 +3858,7 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
       actions: [
         TextButton(
             onPressed:
-                _saving ? null : () => Navigator.pop(context),
+                _saving ? null : () => Navigator.maybePop(context),
             child: const Text('Cancel')),
         FilledButton.icon(
           key: const ValueKey('voucher-save'),
@@ -4191,10 +4216,14 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
         final sameParty = storedParty == _partyId;
         if (sameAmount && sameParty) {
           if (context.mounted) {
-            Navigator.pop(context);
-            ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                content: Text('Voucher $refNo was already posted — '
-                    'nothing was posted again.')));
+            Navigator.pop(
+                context,
+                _posted(
+                    FinTxn.fromMap(existing.docs.first.id, stored),
+                    says: [
+                      'Voucher $refNo was already posted — '
+                          'nothing was posted again.',
+                    ]));
           }
           return;
         }
@@ -4236,11 +4265,10 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
             're-attach from the voucher if needed.';
       }
       if (context.mounted) {
-        Navigator.pop(context);
-        if (postCommitNote != null) {
-          ScaffoldMessenger.of(context)
-              .showSnackBar(SnackBar(content: Text(postCommitNote)));
-        }
+        Navigator.pop(
+            context,
+            _posted(FinTxn.fromMap(created.id, map),
+                warns: [?postCommitNote]));
       }
     } catch (e) {
       if (mounted) {
