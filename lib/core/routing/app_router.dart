@@ -44,6 +44,7 @@ import '../../features/visas/visa_apply_screen.dart' deferred as visa_apply;
 import '../../features/visas/visa_assistance_screen.dart';
 import '../../features/visas/visa_country_screen.dart';
 import '../widgets/app_shell.dart';
+import 'broken_part.dart';
 
 /// Fade-through + gentle rise between routes.
 CustomTransitionPage<void> _page(GoRouterState state, Widget child) {
@@ -95,7 +96,7 @@ final appRouter = GoRouter(
               // compiled out by a landing-page decision — which
               // is most of what "the admin looks basic" meant.
               load: admin.loadLibrary,
-              loaded: (_) => _AdminErrorBoundary(
+              loaded: (_) => AdminErrorBoundary(
                 child: Theme(
                   data: AppTheme.console,
                   child: admin.AdminScreen()),
@@ -794,6 +795,10 @@ class _DeferredLoadError extends StatelessWidget {
 /// Catches build/layout/paint errors in the loaded admin screen and shows
 /// them instead of Flutter's release-mode grey placeholder.
 ///
+/// A window, a page over the console or one part of a screen that cannot be
+/// built says so in its own place ([BrokenPart]) and the console behind it
+/// stands; this page is for a fault that leaves no screen to stand on.
+///
 /// The load-failure guard in [DeferredRoute] catches loadLibrary() failures
 /// only. If the loaded screen's own build throws — as /admin did on
 /// 18 Nov 2026 (load completed, sign-in form never appeared, plain grey
@@ -805,8 +810,8 @@ class _DeferredLoadError extends StatelessWidget {
 ///
 /// Scoped to the /admin route only: the boundary is mounted inside the
 /// route's `loaded:` builder, so it exists only while the console is on
-/// screen, and it never touches the storefront. No global
-/// `ErrorWidget.builder` is set.
+/// screen, and it never touches the storefront. `ErrorWidget.builder` is
+/// set for as long, and given back on dispose.
 ///
 /// Mechanics: [FlutterError.onError] fires synchronously during the failed
 /// build, so the state change is deferred to a post-frame callback —
@@ -816,23 +821,26 @@ class _DeferredLoadError extends StatelessWidget {
 /// dispose. Retry clears the error and rebuilds the child; the child's
 /// build is genuinely re-attempted on a parent rebuild, so a transient
 /// throw can recover and a deterministic one is caught again.
-class _AdminErrorBoundary extends StatefulWidget {
-  const _AdminErrorBoundary({required this.child});
+class AdminErrorBoundary extends StatefulWidget {
+  const AdminErrorBoundary({super.key, required this.child});
 
   /// The loaded screen (including its Theme wrapper).
   final Widget child;
 
   @override
-  State<_AdminErrorBoundary> createState() => _AdminErrorBoundaryState();
+  State<AdminErrorBoundary> createState() => _AdminErrorBoundaryState();
 }
 
-class _AdminErrorBoundaryState extends State<_AdminErrorBoundary> {
+class _AdminErrorBoundaryState extends State<AdminErrorBoundary> {
   FlutterErrorDetails? _error;
   late final void Function(FlutterErrorDetails)? _previous;
+  late final ErrorWidgetBuilder _sheet;
 
   @override
   void initState() {
     super.initState();
+    _sheet = ErrorWidget.builder;
+    ErrorWidget.builder = BrokenPart.new;
     _previous = FlutterError.onError;
     FlutterError.onError = (details) {
       // Keep the default reporting chain intact.
@@ -850,7 +858,9 @@ class _AdminErrorBoundaryState extends State<_AdminErrorBoundary> {
       // The handler runs inside the failed build; defer the rebuild
       // until the frame is done.
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) setState(() => _error = details);
+        if (mounted && !BrokenPart.shown(details)) {
+          setState(() => _error = details);
+        }
       });
     };
   }
@@ -858,13 +868,14 @@ class _AdminErrorBoundaryState extends State<_AdminErrorBoundary> {
   @override
   void dispose() {
     FlutterError.onError = _previous;
+    ErrorWidget.builder = _sheet;
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final error = _error;
-    if (error == null) return widget.child;
+    if (error == null) return ConsoleScreen(child: widget.child);
     final stack = error.stack;
     return Scaffold(
       backgroundColor: AppColors.paper,
