@@ -2203,9 +2203,22 @@ function createApp(db, { log, auth = null, FieldValue = null,
         return;
       }
       const dryRun = (req.body || {}).dryRun === true;
+      // Delete for good (owner, 25 Dec): a duplicate cancelled
+      // booking is purged everywhere — invoice, receipts, ledger,
+      // vendor bills, posting rows — by the CEO alone. The Admin
+      // (Manager) keeps the ordinary protected delete above.
+      const force = (req.body || {}).force === true;
+      const isCeo = SUPER_ADMINS.includes(gate.email) ||
+        (!!staff && ["super", "superAdmin"].includes(staff.department));
+      if (force && !isCeo) {
+        res.status(403).json({ error:
+          "Only the CEO can delete a booking for good." });
+        return;
+      }
       const deleted = [];
       const refused = [];
       const eligible = [];
+      const purged = [];
       for (const number of numbers) {
         const ref = db.collection("confirmedBookings").doc(number);
         // eslint-disable-next-line no-await-in-loop
@@ -2243,6 +2256,149 @@ function createApp(db, { log, auth = null, FieldValue = null,
         const ops = b.ops && typeof b.ops === "object" ? b.ops : {};
         if (Object.values(ops).some((o) => o && o.status)) {
           reasons.push("A check-in or transport trip has been marked on it");
+        }
+        if (force) {
+          // eslint-disable-next-line global-require
+          const bp = require("../functions/booking-purge.js");
+          if (!bp.bookingCancelled(b)) {
+            refused.push({ number, customer: String(b.customerName || ""),
+              reason: "Only a cancelled booking can be deleted for " +
+                "good. Cancel it first, then delete it." });
+            continue;
+          }
+          // Everything the duplicate touched, gathered for the
+          // planner (functions/booking-purge.js). The ledger and
+          // the traveller register are read whole: an allocation or
+          // a Posted stamp naming the purged invoice can sit on any
+          // account, and leaving one behind is the duplicate's trace
+          // the owner asked to remove. This is a rare CEO action.
+          const invDocs = new Map();
+          for (const d of linked.docs) {
+            invDocs.set(d.id, { id: d.id, data: d.data() || {} });
+          }
+          if (invNo) {
+            // eslint-disable-next-line no-await-in-loop
+            const byNo = await db.collection("invoices")
+              .where("number", "==", invNo).get();
+            for (const d of byNo.docs) {
+              invDocs.set(d.id, { id: d.id, data: d.data() || {} });
+            }
+            // eslint-disable-next-line no-await-in-loop
+            const byId = await db.collection("invoices").doc(invNo).get();
+            if (byId.exists) {
+              invDocs.set(byId.id, { id: byId.id, data: byId.data() || {} });
+            }
+          }
+          const candidateNumbers = [...new Set([invNo,
+            ...[...invDocs.values()].map((d) => String(d.data.number || ""))]
+            .filter(Boolean))];
+          const inChunks = async (collection, field, values) => {
+            const out = [];
+            for (let i = 0; i < values.length; i += 30) {
+              // eslint-disable-next-line no-await-in-loop
+              const snap = await db.collection(collection)
+                .where(field, "in", values.slice(i, i + 30)).get();
+              out.push(...snap.docs.map((d) => ({ id: d.id,
+                data: d.data() || {} })));
+            }
+            return out;
+          };
+          const receiptDocs = candidateNumbers.length
+            // eslint-disable-next-line no-await-in-loop
+            ? await inChunks("invoices", "relatedNumber", candidateNumbers)
+            : [];
+          for (const d of receiptDocs) invDocs.set(d.id, d);
+          // eslint-disable-next-line no-await-in-loop
+          const [txnSnap, travellerSnap, postingRows, submissions] =
+            await Promise.all([
+              db.collection("finTxns").get(),
+              db.collection("accountTravellers").get(),
+              candidateNumbers.length
+                ? inChunks("postingRows", "posting.invoice",
+                  candidateNumbers)
+                : Promise.resolve([]),
+              candidateNumbers.length
+                ? inChunks("paymentSubmissions", "invoice",
+                  candidateNumbers)
+                : Promise.resolve([]),
+            ]);
+          const plan = bp.planBookingPurge({
+            number, booking: b,
+            invoices: [...invDocs.values()],
+            txns: txnSnap.docs.map((d) => ({ id: d.id,
+              data: d.data() || {} })),
+            postingRows, paymentSubmissions: submissions,
+            accountTravellers: travellerSnap.docs.map((d) => ({ id: d.id,
+              data: d.data() || {} })),
+          });
+          if (dryRun) {
+            eligible.push(number);
+            purged.push({ number, ...plan.counts,
+              invoiceNumbers: plan.invoiceNumbers });
+            continue;
+          }
+          const writes = [];
+          const del = (collection, id) =>
+            writes.push((batch) =>
+              batch.delete(db.collection(collection).doc(id)));
+          // eslint-disable-next-line no-await-in-loop
+          const events = await ref.collection("timeline").get();
+          for (const e of events.docs) {
+            writes.push((batch) => batch.delete(e.ref));
+          }
+          del("bookingCosts", number);
+          for (const id of plan.invoiceIds) del("invoices", id);
+          for (const id of plan.receiptIds) del("invoices", id);
+          for (const id of plan.txnIds) del("finTxns", id);
+          for (const id of plan.postingRowIds) del("postingRows", id);
+          for (const id of plan.paymentSubmissionIds) {
+            del("paymentSubmissions", id);
+          }
+          for (const u of plan.allocationStrips) {
+            writes.push((batch) => batch.update(
+              db.collection("finTxns").doc(u.id),
+              { invoiceAllocations: u.invoiceAllocations }));
+          }
+          for (const u of plan.travellerUpdates) {
+            writes.push((batch) => batch.update(
+              db.collection("accountTravellers").doc(u.id),
+              { posted: u.posted, invoiceLinked: u.invoiceLinked }));
+          }
+          for (const adj of plan.paidAdjustments) {
+            // eslint-disable-next-line no-await-in-loop
+            const found = await db.collection("invoices")
+              .where("number", "==", adj.invoiceNumber).limit(1).get();
+            if (!found.empty) {
+              const doc = found.docs[0];
+              const next = bp.paidAfterPurge(doc.data() || {},
+                adj.amountPkr);
+              writes.push((batch) => batch.update(doc.ref, next));
+            }
+          }
+          writes.push((batch) => batch.delete(ref));
+          for (let i = 0; i < writes.length; i += 400) {
+            const batch = db.batch();
+            for (const w of writes.slice(i, i + 400)) w(batch);
+            // eslint-disable-next-line no-await-in-loop
+            await batch.commit();
+          }
+          // The one trace that stays: who deleted the duplicate,
+          // when, and what went with it.
+          // eslint-disable-next-line no-await-in-loop
+          await db.collection("activity").add({ user: gate.email,
+            action: "booking deleted for good (CEO)", module: "bookings",
+            detail: `${number} · ${String(b.customerName || "")} · ` +
+              `invoices ${plan.invoiceNumbers.join(", ") || "none"} · ` +
+              `${plan.counts.receipts} receipt(s), ` +
+              `${plan.counts.ledgerEntries} ledger entr` +
+              `${plan.counts.ledgerEntries === 1 ? "y" : "ies"} ` +
+              `(${plan.counts.vendorBills} vendor bill(s)), ` +
+              `${plan.counts.postingRows} posting row(s) deleted`,
+            at: new Date().toISOString() });
+          deleted.push(number);
+          purged.push({ number, ...plan.counts,
+            invoiceNumbers: plan.invoiceNumbers });
+          continue;
         }
         if (reasons.length) {
           refused.push({ number, customer: String(b.customerName || ""),
@@ -2285,10 +2441,10 @@ function createApp(db, { log, auth = null, FieldValue = null,
         }
       }
       if (dryRun) {
-        res.status(200).json({ ok: true, eligible, refused });
+        res.status(200).json({ ok: true, eligible, refused, purged });
         return;
       }
-      res.status(200).json({ ok: true, deleted, refused });
+      res.status(200).json({ ok: true, deleted, refused, purged });
     } catch (e) {
       next(e);
     }

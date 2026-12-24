@@ -1179,6 +1179,26 @@ class _AdminBookingCrmSectionState
         dryRun: true,
       );
       if (!mounted) return;
+      final blocked = {for (final r in check.refused) r.split(':').first};
+      final protected = [
+        for (final b in chosen)
+          if (blocked.contains(b.number)) b,
+      ];
+      // Delete for good is the CEO's alone, and only for a cancelled
+      // (duplicate) booking: it purges the invoice, ledger, vendor
+      // bills and posting rows with the booking (owner, 25 Dec).
+      final me = ref.read(staffSelfProvider).value;
+      final isCeo = me != null && me.department == Department.superAdmin;
+      final cancelledProtected = [
+        for (final b in protected)
+          if (b.cancellation.isCancelled ||
+              b.stage == BookingStage.cancelled)
+            b,
+      ];
+      final openProtected = [
+        for (final b in protected)
+          if (!cancelledProtected.contains(b)) b,
+      ];
       final yes = await showDialog<String>(
         context: context,
         builder: (d) => AlertDialog(
@@ -1232,11 +1252,21 @@ class _AdminBookingCrmSectionState
               onPressed: () => Navigator.pop(d),
               child: const Text('Keep them'),
             ),
-            if (check.refused.isNotEmpty)
+            if (openProtected.isNotEmpty)
               OutlinedButton(
                 key: const ValueKey('booking-delete-cancel-instead'),
                 onPressed: () => Navigator.pop(d, 'cancel'),
                 child: const Text('Cancel the protected ones'),
+              ),
+            if (isCeo && cancelledProtected.isNotEmpty)
+              FilledButton(
+                key: const ValueKey('booking-delete-for-good'),
+                style: FilledButton.styleFrom(backgroundColor: cc.error),
+                onPressed: () => Navigator.pop(d, 'force'),
+                child: Text(
+                  'Delete for good (CEO)'
+                  '${cancelledProtected.length == 1 ? '' : ' · ${cancelledProtected.length}'}',
+                ),
               ),
             if (check.deleted.isNotEmpty)
               FilledButton(
@@ -1249,11 +1279,118 @@ class _AdminBookingCrmSectionState
         ),
       );
       if (yes == 'cancel') {
-        final blocked = {for (final r in check.refused) r.split(':').first};
-        await _cancelMany([
-          for (final b in chosen)
-            if (blocked.contains(b.number)) b,
-        ]);
+        await _cancelMany(openProtected);
+        return;
+      }
+      if (yes == 'force') {
+        if (!mounted) return;
+        final invoiceNames = [
+          for (final b in cancelledProtected)
+            if (b.invoiceNumber.isNotEmpty) b.invoiceNumber,
+        ];
+        final sure = await showDialog<bool>(
+          context: context,
+          barrierDismissible: false,
+          builder: (d) => AlertDialog(
+            title: Text(
+              cancelledProtected.length == 1
+                  ? 'Delete ${cancelledProtected.first.number} for good?'
+                  : 'Delete ${cancelledProtected.length} bookings for good?',
+            ),
+            content: SizedBox(
+              width: 520,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'This removes the duplicate everywhere, as if it '
+                      'had never been entered. There is no undo.',
+                      style: AppType.body(color: cc.error),
+                    ),
+                    const SizedBox(height: AppSpace.sm),
+                    for (final line in [
+                      'The booking, its history and its costing',
+                      if (invoiceNames.isNotEmpty)
+                        'Its invoice ${invoiceNames.join(', ')} and '
+                            'every receipt document on it'
+                      else
+                        'Its linked invoice and every receipt '
+                            'document on it',
+                      'Every ledger entry it posted: sale, tax, '
+                          'advance, receipts and refunds',
+                      'Its vendor cost bills and any vendor payment '
+                          'that settled them',
+                      'Its Posting Center rows and payment submissions',
+                      'Posted stamps naming it on travellers, and any '
+                          'excess-money allocation to its invoice '
+                          '(that money returns to excess)',
+                    ])
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Icon(Icons.delete_outline,
+                                size: 16, color: cc.error),
+                            const SizedBox(width: AppSpace.sm),
+                            Expanded(
+                              child: Text(
+                                line,
+                                style: AppType.bodySmall(
+                                    color: cc.textSecondary),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    const SizedBox(height: AppSpace.sm),
+                    Text(
+                      'Balances will stand as if the duplicate had '
+                      'never existed. One audit entry stays, recording '
+                      'that the CEO deleted it and when.',
+                      style: AppType.bodySmall(color: cc.textSecondary),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(d, false),
+                child: const Text('Keep it'),
+              ),
+              FilledButton(
+                key: const ValueKey('booking-delete-for-good-confirm'),
+                style: FilledButton.styleFrom(backgroundColor: cc.error),
+                onPressed: () => Navigator.pop(d, true),
+                child: const Text('Yes, delete for good'),
+              ),
+            ],
+          ),
+        );
+        if (sure != true) return;
+        final r = await ref.read(bookingDeleterProvider)(
+          [for (final b in cancelledProtected) b.number],
+          force: true,
+        );
+        final gone = r.purged.fold<int>(
+          0,
+          (s, p) => s + ((p['ledgerEntries'] as num?)?.toInt() ?? 0),
+        );
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text(
+              '${r.deleted.length} booking'
+              '${r.deleted.length == 1 ? '' : 's'} deleted for good, '
+              'with invoice, $gone ledger '
+              'entr${gone == 1 ? 'y' : 'ies'}, vendor bills and '
+              'posting rows.'
+              '${r.refused.isEmpty ? '' : ' Refused: ${r.refused.join('; ')}'}',
+            ),
+          ),
+        );
         return;
       }
       if (yes != 'delete') return;

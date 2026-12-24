@@ -408,12 +408,19 @@ Future<void> passBookingStatuses(String number,
       : '${m['error'] ?? 'Nothing was changed. Try again.'}');
 }
 
-/// Deletes bookings for good (CEO and Admin Manager). Answers the
-/// numbers deleted and, for each one refused, why.
+/// Deletes bookings (CEO and Admin Manager). Answers the numbers
+/// deleted and, for each one refused, why. With [force] — the CEO
+/// alone, a cancelled duplicate — the booking is purged everywhere:
+/// its invoice and receipts, ledger entries, vendor bills and
+/// posting rows go with it, and [purged] says what went.
 final bookingDeleterProvider = Provider<
-        Future<({List<String> deleted, List<String> refused})> Function(
-            List<String> numbers, {bool dryRun})>(
-    (ref) => (numbers, {dryRun = false}) async {
+        Future<
+            ({
+              List<String> deleted,
+              List<String> refused,
+              List<Map<String, dynamic>> purged
+            })> Function(List<String> numbers, {bool dryRun, bool force})>(
+    (ref) => (numbers, {dryRun = false, force = false}) async {
           final user = FirebaseAuth.instance.currentUser;
           if (user == null) throw const BookingCostsFailure('Sign in again.');
           http.Response r;
@@ -424,7 +431,11 @@ final bookingDeleterProvider = Provider<
                       'Authorization': 'Bearer ${await user.getIdToken() ?? ''}',
                       'Content-Type': 'application/json',
                     },
-                    body: json.encode({'numbers': numbers, 'dryRun': dryRun}))
+                    body: json.encode({
+                      'numbers': numbers,
+                      'dryRun': dryRun,
+                      'force': force,
+                    }))
                 .timeout(const Duration(seconds: 60));
           } catch (_) {
             throw const BookingCostsFailure(
@@ -447,6 +458,10 @@ final bookingDeleterProvider = Provider<
             refused: [
               for (final x in (m['refused'] as List? ?? const []))
                 '${(x as Map)['number']}: ${x['reason']}',
+            ],
+            purged: [
+              for (final x in (m['purged'] as List? ?? const []))
+                Map<String, dynamic>.from(x as Map),
             ],
           );
         });
