@@ -92,17 +92,23 @@ void main() {
   setUpAll(installDesk);
   setUp(seedDesk);
 
-  desk_('Office expense: the next press finds it', (t) async {
-    loseAnswer('finTxns/');
-    await postExpense(t, pkr: 888);
-    expect(rows(VoucherType.expense, 888), hasLength(1), reason: 'it landed');
-    await knowsNothing(t, 'voucher was posted');
+  for (final (door, post, voucher, title) in [
+    ('Office expense', postExpense, VoucherType.expense, 'Expense posted'),
+    ('Vendor bill', postBill, VoucherType.bill, 'Vendor bill posted'),
+    ('Transfer', postTransfer, VoucherType.transfer, 'Transfer posted'),
+  ]) {
+    desk_('$door: the next press finds it', (t) async {
+      loseAnswer('finTxns/');
+      await post(t, pkr: 888);
+      expect(rows(voucher, 888), hasLength(1), reason: 'it landed');
+      await knowsNothing(t, 'voucher was posted');
 
-    await saveVoucher(t);
-    expect(said(t), contains('Expense posted'));
-    expect(said(t), contains('nothing was posted again'));
-    expect(rows(VoucherType.expense, 888), hasLength(1));
-  });
+      await saveVoucher(t);
+      expect(said(t), contains(title));
+      expect(said(t), contains('nothing was posted again'));
+      expect(rows(voucher, 888), hasLength(1));
+    });
+  }
 
   desk_('Office expense: the line was down before anything was sent, and '
       'that is known', (t) async {
@@ -316,10 +322,10 @@ void main() {
           loseAnswer('invoices/');
           await saveInvoice(t);
           expect(invoicesNumbered(invoiceNumber), hasLength(1));
-          await knowsNothing(t, 'invoice was saved');
           expect(held(), [
             ['row:r1'],
           ]);
+          await knowsNothing(t, 'invoice was saved');
           await saveInvoice(t);
           expect(said(t), contains('Invoice posted'));
           expect(invoicesNumbered(invoiceNumber), hasLength(1));

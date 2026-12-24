@@ -938,8 +938,10 @@ class PostedCard extends StatelessWidget {
         if (i < view.parts.length - 1) Divider(height: 1, color: cc.line),
       ],
     ];
-    // Its number and its day are the first two.
-    final first = low && !beside ? 2 : view.facts.length;
+    // On a low phone they come right after its number and its day.
+    final first = low && !beside && view.partsTitle.isNotEmpty
+        ? view.facts.indexWhere((f) => f.$1 == 'Day') + 1
+        : view.facts.length;
     final facts = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
