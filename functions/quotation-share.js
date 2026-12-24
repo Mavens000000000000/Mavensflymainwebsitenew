@@ -229,13 +229,14 @@ function renderShareHtml(m) {
       "</div>").join("")).join("");
   // Every figure in a bar of its own, all of one size, each said once;
   // the rate they were turned at once under them. On a phone the label
-  // breaks before "(5 travellers)", never inside it. Where the figure
-  // finds no room beside its label it stands under it, whole: a phone
-  // may be narrow, or its owner reads with large letters. A long label
-  // ("infants not counted") takes the width for itself at once.
+  // breaks before "(5 travellers)" or "in SAR", never inside them. Where
+  // the figure finds no room beside its label it stands under it, whole: a
+  // phone may be narrow, or its owner reads with large letters. A long
+  // label ("infants not counted") takes the width for itself at once.
   const bar = ([label, amount]) => '<div class="bar">' +
     (label.length > 32 ? '<span class="long">' : "<span>") +
-    esc(label).replace(/\((\d+) /, "($1&nbsp;") +
+    esc(label).replace(/\((\d+) /, "($1&nbsp;")
+      .replace(/ in SAR$/, " in&nbsp;SAR") +
     `</span><strong>${esc(amount)}</strong></div>`;
   const total = "<h2>Summary</h2>" + (!m.summary
     ? bar(["Total amount", "To be confirmed"])

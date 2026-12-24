@@ -159,14 +159,16 @@ class QuotationSummaryBars extends StatelessWidget {
         children: [
           if (mark != null) ...[mark, const SizedBox(width: AppSpace.xs2)],
           Expanded(
-            // "(5 travellers)" is not torn apart where the line ends.
+            // "(5 travellers)" and "in SAR" are not torn apart where the
+            // line ends.
             child: Text(
               summary
                   .label(f)
                   .replaceFirstMapped(
                     RegExp(r'\((\d+) '),
                     (m) => '(${m[1]}\u00a0',
-                  ),
+                  )
+                  .replaceFirst(RegExp(r' in SAR$'), ' in\u00a0SAR'),
               style: _style,
             ),
           ),

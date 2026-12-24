@@ -228,6 +228,26 @@ void main() {
       ], rate: '1 SAR = PKR 80');
     });
 
+    // On a phone "SAR" stood alone on the second line of its bar.
+    for (final (what, size) in const [
+      ('a laptop', Size(1366, 900)),
+      ('a phone', Size(390, 844)),
+    ]) {
+      testWidgets('$what, rooms of three sizes: the price per person says '
+          'that it is an average, "in SAR" in one piece', (t) async {
+        const rooms =
+            'Rooms of three sizes on the same nights: the price per person is '
+            'an average';
+        await _editor(t, quotationOf(rooms), size);
+        expectBars(t, barsOf(rooms), rate: '1 SAR = PKR 76');
+        expect(find.textContaining('Average per person'), findsNWidgets(2));
+        expect(
+          t.widget<Text>(said('Average per person in SAR')).data,
+          endsWith('in\u00a0SAR'),
+        );
+      });
+    }
+
     testWidgets(
       'a small phone keeps room for the form: one bar, a tap opens the '
       'rest and closes them again',

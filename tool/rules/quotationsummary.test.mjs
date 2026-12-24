@@ -79,6 +79,12 @@ check('a quotation without a total says so, with no bar of nought',
     const h = renderShareHtml(buildShareModel({ number: 'Q', quotation: { pricing: {}, lines: {} } }, 'Q'));
     return h.includes('To be confirmed') && !h.includes('PKR 0');
   })());
+check('"(9 travellers)" and "in SAR" are never torn apart where a line ends',
+  (() => {
+    const c = cases.find(({ bars }) => bars.some(([name]) => name === 'Average per person in SAR'));
+    const h = renderShareHtml(buildShareModel(c.doc, c.doc.number));
+    return h.includes('(9&nbsp;travellers)') && h.includes('Average per person in&nbsp;SAR<') && h.includes('>Total in&nbsp;SAR<');
+  })());
 // How the bars look, read from the page's own style: what the owner asked for
 // (his blue, white and bold, every figure of one size), and that no digit is
 // ever lost. On a phone held narrow or enlarged the figure used to run out of
