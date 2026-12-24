@@ -200,13 +200,19 @@ Future<String?> _askReason(BuildContext context,
   );
 }
 
-/// Why [s] could not work [leads] once they were theirs, or null: what the
-/// database asks of a login that holds one. A lead given to anybody else
-/// would stand in nobody's list but the managers'.
+/// Why [s] could not work [leads] once they were theirs, or null. It takes
+/// both: Website Leads in the login's own menu, where a lead is found and
+/// worked, and the database's leave to change it. A lead given to anybody
+/// else would stand in nobody's list but the managers'.
 String? cannotHandle(StaffMember s, Iterable<Lead> leads) {
-  final inquiries = staffCan(s, 'crm.view') && staffCan(s, 'crm.edit');
-  final bookings =
-      staffCan(s, 'bookings.view') && staffCan(s, 'bookings.update');
+  // Nobody ever saved this login's permissions: its console shows what the
+  // department needs, and the database lets it do anything with what it
+  // finds there, until User Management gives it the department defaults.
+  final neverSaved = !s.permsConfigured && s.perms.isEmpty;
+  bool may(String perm) => neverSaved || staffCan(s, perm);
+  final opens = staffCan(s, 'crm.view');
+  final inquiries = opens && may('crm.edit');
+  final bookings = opens && may('bookings.view') && may('bookings.update');
   if (leads.every((l) => l.kind == LeadKind.booking ? bookings : inquiries)) {
     return null;
   }
@@ -224,23 +230,28 @@ String? cannotHandle(StaffMember s, Iterable<Lead> leads) {
 class LeadPeople extends ConsumerWidget {
   const LeadPeople({super.key, required this.builder});
 
-  /// Builds the choice from the names. [note] says why there are none yet.
+  /// Builds the choice from the names. [note] says why they are not there.
   final Widget Function(
       BuildContext context, List<StaffMember> people, Widget? note) builder;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final staff = ref.watch(staffListProvider);
+    final me = ref.watch(staffSelfProvider).value?.email;
     final people = [
       for (final s in staff.value ?? const <StaffMember>[])
         if (s.enabled) s,
     ]..sort((a, b) =>
         staffShown(a).toLowerCase().compareTo(staffShown(b).toLowerCase()));
-    final note = staff.hasValue
-        ? null
-        : staff.hasError
-            ? 'The names could not be read. ${failureText(staff.error!)}'
-            : 'Loading the names…';
+    // Until the server answers, the database library gives what the page
+    // already holds: nobody, or only the one who looks. Without a connection
+    // it stays at that, and the window offered nothing but "Unassign".
+    final note = staff.hasError && !staff.hasValue
+        ? 'The names could not be read. ${failureText(staff.error!)}'
+        : people.every((s) => s.email == me)
+            ? 'Loading the names… They appear here by themselves; if they do '
+                'not, check the connection.'
+            : null;
     return builder(
         context,
         people,
@@ -250,20 +261,31 @@ class LeadPeople extends ConsumerWidget {
   }
 }
 
-/// One person in a list of names: name and department, and in grey why a
-/// lead cannot go to them.
+/// One person in a list of names: name and department, and under them in
+/// grey why a lead cannot go to them.
 class _PersonLine extends StatelessWidget {
   const _PersonLine(this.person, this.why);
   final StaffMember person;
   final String? why;
 
   @override
-  Widget build(BuildContext context) => Text(
-      '${staffShown(person)} · ${person.department.label}'
-      '${why == null ? '' : ' · $why'}',
-      overflow: TextOverflow.ellipsis,
-      style: why == null ? null : TextStyle(color: cc.textTertiary));
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: AppSpace.xs2),
+        child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(_nameAndDepartment(person),
+                  style:
+                      why == null ? null : TextStyle(color: cc.textTertiary)),
+              if (why != null)
+                Text(why!, style: AppType.bodySmall(color: cc.textTertiary)),
+            ]),
+      );
 }
+
+String _nameAndDepartment(StaffMember s) =>
+    '${staffShown(s)} · ${s.department.label}';
 
 /// How a colleague reads in a list of names.
 String staffShown(StaffMember s) => s.name.isEmpty ? s.email : s.name;
@@ -282,7 +304,7 @@ class LeadOwnershipBar extends ConsumerWidget {
     String? to;
     final reason = TextEditingController();
     String? error;
-    final go = await showDialog<bool>(
+    final chosen = await showDialog<String>(
       context: context,
       builder: (context) => StatefulBuilder(
         builder: (context, setState) => AlertDialog(
@@ -302,30 +324,51 @@ class LeadOwnershipBar extends ConsumerWidget {
                   ),
                 ),
               LeadPeople(
-                builder: (context, people, note) => Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      DropdownButtonFormField<String>(
-                        key: const ValueKey('lead-reassign-to'),
-                        isExpanded: true,
-                        decoration:
-                            const InputDecoration(labelText: 'Give it to'),
-                        items: [
-                          for (final s in people)
-                            if (s.email.toLowerCase() != lead.owner)
+                builder: (context, people, note) {
+                  final others = [
+                    for (final s in people)
+                      if (s.email.toLowerCase() != lead.owner)
+                        (who: s, why: cannotHandle(s, [lead])),
+                  ];
+                  // Switched off while this window is open: the choice goes
+                  // with the name. The box would show another name than the
+                  // one that is sent.
+                  if (!others.any((o) => o.who.email == to && o.why == null)) {
+                    to = null;
+                  }
+                  return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        DropdownButtonFormField<String>(
+                          key: const ValueKey('lead-reassign-to'),
+                          initialValue: to,
+                          isExpanded: true,
+                          // Null: a line of the list is as tall as it needs,
+                          // and the reason in grey can be read on a phone.
+                          itemHeight: null,
+                          decoration:
+                              const InputDecoration(labelText: 'Give it to'),
+                          selectedItemBuilder: (_) => [
+                            for (final o in others)
+                              Text(_nameAndDepartment(o.who),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis),
+                          ],
+                          items: [
+                            for (final o in others)
                               DropdownMenuItem(
-                                  value: s.email,
-                                  enabled: cannotHandle(s, [lead]) == null,
-                                  child: _PersonLine(
-                                      s, cannotHandle(s, [lead]))),
-                        ],
-                        onChanged: (v) => to = v,
-                      ),
-                      if (note != null)
-                        Padding(
-                            padding: const EdgeInsets.only(top: AppSpace.xs),
-                            child: note),
-                    ]),
+                                  value: o.who.email,
+                                  enabled: o.why == null,
+                                  child: _PersonLine(o.who, o.why)),
+                          ],
+                          onChanged: (v) => setState(() => to = v),
+                        ),
+                        if (note != null)
+                          Padding(
+                              padding: const EdgeInsets.only(top: AppSpace.xs),
+                              child: note),
+                      ]);
+                },
               ),
               const SizedBox(height: AppSpace.md),
               TextField(
@@ -339,7 +382,7 @@ class LeadOwnershipBar extends ConsumerWidget {
           )),
           actions: [
             TextButton(
-                onPressed: () => Navigator.pop(context, false),
+                onPressed: () => Navigator.pop(context),
                 child: const Text('Cancel')),
             FilledButton(
               onPressed: () {
@@ -349,7 +392,7 @@ class LeadOwnershipBar extends ConsumerWidget {
                       : 'Say why, in a few words.');
                   return;
                 }
-                Navigator.pop(context, true);
+                Navigator.pop(context, to);
               },
               child: const Text('Reassign'),
             ),
@@ -357,12 +400,12 @@ class LeadOwnershipBar extends ConsumerWidget {
         ),
       ),
     );
-    if (go != true || !context.mounted) return;
+    if (chosen == null || !context.mounted) return;
     final ok = await runGuarded(
         context,
         () => ref
             .read(leadOwnershipApiProvider)
-            .reassign(lead, to: to!, reason: reason.text.trim()),
+            .reassign(lead, to: chosen, reason: reason.text.trim()),
         success: 'Lead reassigned.');
     if (ok) onChanged();
   }
