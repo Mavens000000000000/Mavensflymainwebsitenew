@@ -420,11 +420,7 @@ void main() {
       partyId: alNoor.id,
       createdBy: 'a',
     );
-    final paisa = [
-      on(1, 15250.3),
-      on(2, 10880.4),
-      on(3, 26130.7, out: true),
-    ];
+    final paisa = [on(1, 15250.3), on(2, 10880.4), on(3, 26130.7, out: true)];
     final bank = buildLedger(
       txns: paisa,
       accounts: _accounts,
@@ -545,9 +541,7 @@ void main() {
         expect(
           wordsOf(t, find.byType(AlertDialog)),
           // On a phone the number stands on a line of its own.
-          startsWith(
-            size == phone ? 'Invoice | $kNoorB' : 'Invoice · $kNoorB',
-          ),
+          startsWith(size == phone ? 'Invoice | $kNoorB' : 'Invoice · $kNoorB'),
         );
         await press(t, find.text('Close').last);
         await t.tapAt(t.getTopLeft(_line(0)) + const Offset(30, 12));

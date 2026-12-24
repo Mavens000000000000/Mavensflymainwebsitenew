@@ -60,7 +60,7 @@ class PaymentTags extends StatelessWidget {
               for (var i = shown; i < tags.length; i++) _text(i),
             ].join('\n'),
             child: _pressed(
-              'payment-tags-more',
+              const ValueKey('payment-tags-more'),
               onMore,
               _box(
                 Text(
@@ -108,14 +108,18 @@ class PaymentTags extends StatelessWidget {
     if (open == null) return box;
     return Tooltip(
       message: 'Open ${t.number}',
-      child: _pressed('payment-tag-${t.number}', () => open(t.number), box),
+      child: _pressed(
+        ValueKey('payment-tag-${t.number}'),
+        () => open(t.number),
+        box,
+      ),
     );
   }
 
-  Widget _pressed(String id, VoidCallback? onTap, Widget box) => onTap == null
+  Widget _pressed(Key key, VoidCallback? onTap, Widget box) => onTap == null
       ? box
       : InkWell(
-          key: ValueKey(id),
+          key: key,
           borderRadius: BorderRadius.circular(AppRadius.xs),
           onTap: onTap,
           child: box,

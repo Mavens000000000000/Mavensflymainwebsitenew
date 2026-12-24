@@ -421,7 +421,14 @@ void main() {
       expect(partOf(ledger, 1), isNull, reason: '$change');
     }
     // Another desk's payment of the same second is not a part of this one.
-    expect(partOf([a, b, now(c, {'createdBy': 'nida@example.test'})], 0), isNull);
+    expect(
+      partOf([
+        a,
+        b,
+        now(c, {'createdBy': 'nida@example.test'}),
+      ], 0),
+      isNull,
+    );
   });
 
   test('the rows of any list come to what its entries come to', () async {

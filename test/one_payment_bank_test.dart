@@ -502,13 +502,10 @@ void main() {
             ),
           ),
         );
-        expect(
-          [
-            for (final r in sheet)
-              if (r.join().contains('Part of a payment of Rs 89,120')) r,
-          ],
-          hasLength(2),
-        );
+        expect([
+          for (final r in sheet)
+            if (r.join().contains('Part of a payment of Rs 89,120')) r,
+        ], hasLength(2));
       },
     );
   });
