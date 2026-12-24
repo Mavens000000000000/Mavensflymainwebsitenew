@@ -790,6 +790,13 @@ class PostedCard extends StatelessWidget {
       fontWeight: FontWeight.w600,
       fontFeatures: const [FontFeature.tabularFigures()],
     );
+    // A laptop of 768 lines and a phone whose browser keeps its bars leave the
+    // card some 650, larger letters less. What was posted comes first there:
+    // the sign beside its words, and where the money went beside the facts,
+    // or right under the number and the day.
+    final screen = MediaQuery.sizeOf(context);
+    final low = screen.height / MediaQuery.textScalerOf(context).scale(1) < 760;
+    final beside = low && screen.width >= 760 && view.partsTitle.isNotEmpty;
     Widget note(String words, Color c, {Key? key}) => Padding(
       padding: const EdgeInsets.only(top: 8),
       child: Text(
@@ -806,23 +813,31 @@ class PostedCard extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(20, 18, 20, 14),
       child: Column(
         children: [
-          Container(
-            width: 46,
-            height: 46,
-            decoration: BoxDecoration(
-              color: color.withValues(alpha: .12),
-              shape: BoxShape.circle,
-            ),
-            child: Icon(sign, size: 28, color: color),
-          ),
-          const SizedBox(height: 10),
-          Text(
-            view.title,
-            textAlign: TextAlign.center,
-            style: AppType.h2().copyWith(
-              fontSize: 19,
-              color: view.voided ? cc.error : null,
-            ),
+          Flex(
+            direction: low ? Axis.horizontal : Axis.vertical,
+            mainAxisSize: MainAxisSize.min,
+            spacing: 10,
+            children: [
+              Container(
+                width: low ? 30 : 46,
+                height: low ? 30 : 46,
+                decoration: BoxDecoration(
+                  color: color.withValues(alpha: .12),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(sign, size: low ? 20 : 28, color: color),
+              ),
+              Flexible(
+                child: Text(
+                  view.title,
+                  textAlign: TextAlign.center,
+                  style: AppType.h2().copyWith(
+                    fontSize: 19,
+                    color: view.voided ? cc.error : null,
+                  ),
+                ),
+              ),
+            ],
           ),
           if (view.amount.isNotEmpty) ...[
             const SizedBox(height: 2),
@@ -912,63 +927,115 @@ class PostedCard extends StatelessWidget {
       ),
     );
 
+    final where = [
+      const SizedBox(height: 8),
+      Text(
+        view.partsTitle.toUpperCase(),
+        style: AppType.eyebrow(color: cc.textTertiary).copyWith(fontSize: 10.5),
+      ),
+      for (final (i, p) in view.parts.indexed) ...[
+        part(i, p),
+        if (i < view.parts.length - 1) Divider(height: 1, color: cc.line),
+      ],
+    ];
+    // Its number and its day are the first two.
+    final first = low && !beside ? 2 : view.facts.length;
+    final facts = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (final (label, value) in view.facts.take(first)) fact(label, value),
+        if (view.lines.isNotEmpty) const SizedBox(height: 6),
+        for (final line in view.lines)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 3),
+            child: Text(line, style: tab),
+          ),
+        if (view.partsTitle.isNotEmpty && !beside) ...where,
+        for (final (label, value) in view.facts.skip(first)) fact(label, value),
+      ],
+    );
     final body = Padding(
       padding: const EdgeInsets.fromLTRB(20, 10, 16, 10),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          for (final (label, value) in view.facts) fact(label, value),
-          if (view.lines.isNotEmpty) const SizedBox(height: 6),
-          for (final line in view.lines)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 3),
-              child: Text(line, style: tab),
-            ),
-          if (view.partsTitle.isNotEmpty) ...[
-            const SizedBox(height: 8),
-            Text(
-              view.partsTitle.toUpperCase(),
-              style: AppType.eyebrow(
-                color: cc.textTertiary,
-              ).copyWith(fontSize: 10.5),
-            ),
-            for (final (i, p) in view.parts.indexed) ...[
-              part(i, p),
-              if (i < view.parts.length - 1) Divider(height: 1, color: cc.line),
-            ],
-          ],
-        ],
-      ),
+      child: beside
+          ? Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 28,
+              children: [
+                Expanded(child: facts),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: where,
+                  ),
+                ),
+              ],
+            )
+          : facts,
     );
 
+    // Those of a customer's paper are five: on a low phone they stand in one
+    // row, the sign over the word, where they took three.
+    final small =
+        low && screen.width < 600 && onPrint != null && onDownload != null;
+    Widget tool(
+      Key key,
+      IconData icon,
+      String label,
+      VoidCallback? onPressed, {
+      String? brief,
+    }) => small
+        ? OutlinedButton(
+            key: key,
+            onPressed: onPressed,
+            style: OutlinedButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 7),
+              minimumSize: const Size(0, 48),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              spacing: 2,
+              children: [
+                Icon(icon, size: 18),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    brief ?? label,
+                    softWrap: false,
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                ),
+              ],
+            ),
+          )
+        : OutlinedButton.icon(
+            key: key,
+            onPressed: onPressed,
+            icon: Icon(icon, size: 17),
+            label: Text(label),
+          );
     final tools = <Widget>[
-      if (onView != null)
-        OutlinedButton.icon(
-          key: keys.view,
-          onPressed: onView,
-          icon: const Icon(Icons.open_in_new, size: 17),
-          label: Text(viewLabel),
-        ),
+      if (onView != null) tool(keys.view, Icons.open_in_new, viewLabel, onView),
       if (onEdit != null)
-        OutlinedButton.icon(
-          key: const ValueKey('posted-edit'),
-          onPressed: onEdit,
-          icon: const Icon(Icons.edit_outlined, size: 17),
-          label: const Text('Edit'),
+        tool(
+          const ValueKey('posted-edit'),
+          Icons.edit_outlined,
+          'Edit',
+          onEdit,
         ),
       if (onPrint != null)
-        OutlinedButton.icon(
-          key: const ValueKey('posted-print'),
-          onPressed: onPrint,
-          icon: const Icon(Icons.print_outlined, size: 17),
-          label: Text(printLabel),
+        tool(
+          const ValueKey('posted-print'),
+          Icons.print_outlined,
+          printLabel,
+          onPrint,
+          brief: 'Print',
         ),
       if (onDownload != null)
-        OutlinedButton.icon(
-          key: const ValueKey('posted-download'),
-          onPressed: onDownload,
-          icon: const Icon(Icons.download_outlined, size: 17),
-          label: const Text('Download'),
+        tool(
+          const ValueKey('posted-download'),
+          Icons.download_outlined,
+          'Download',
+          onDownload,
         ),
       if (onWhatsapp != null || onEmail != null)
         MenuAnchor(
@@ -988,11 +1055,11 @@ class PostedCard extends StatelessWidget {
                 child: const Text('E-mail'),
               ),
           ],
-          builder: (context, menu, _) => OutlinedButton.icon(
-            key: const ValueKey('posted-send'),
-            onPressed: () => menu.isOpen ? menu.close() : menu.open(),
-            icon: const Icon(Icons.send_outlined, size: 17),
-            label: const Text('Send'),
+          builder: (context, menu, _) => tool(
+            const ValueKey('posted-send'),
+            Icons.send_outlined,
+            'Send',
+            () => menu.isOpen ? menu.close() : menu.open(),
           ),
         ),
     ];
@@ -1007,12 +1074,18 @@ class PostedCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            alignment: WrapAlignment.center,
-            children: tools,
-          ),
+          if (small)
+            Row(
+              spacing: 6,
+              children: [for (final t in tools) Expanded(child: t)],
+            )
+          else
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              alignment: WrapAlignment.center,
+              children: tools,
+            ),
           if (whyNotEdit.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(top: 8),
@@ -1094,7 +1167,7 @@ class PostedCard extends StatelessWidget {
     final line = Divider(height: 1, color: cc.line);
     return Container(
       key: keys.card,
-      constraints: const BoxConstraints(maxWidth: 560),
+      constraints: BoxConstraints(maxWidth: beside ? 740 : 560),
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         color: cc.surface,
@@ -1104,18 +1177,45 @@ class PostedCard extends StatelessWidget {
       ),
       // A payment over many invoices scrolls and the ways on stay in sight; on
       // a screen too low for both, all of it scrolls.
-      child: MediaQuery.sizeOf(context).height < 520
-          ? SingleChildScrollView(child: Column(children: [said, line, foot]))
+      child: screen.height < 520
+          ? _Scrolled(child: Column(children: [said, line, foot]))
           : Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Flexible(child: SingleChildScrollView(child: said)),
+                Flexible(child: _Scrolled(child: said)),
                 line,
                 foot,
               ],
             ),
     );
   }
+}
+
+/// What does not fit is scrolled, and the bar beside it says that there is
+/// more.
+class _Scrolled extends StatefulWidget {
+  const _Scrolled({required this.child});
+  final Widget child;
+
+  @override
+  State<_Scrolled> createState() => _ScrolledState();
+}
+
+class _ScrolledState extends State<_Scrolled> {
+  final _at = ScrollController();
+
+  @override
+  void dispose() {
+    _at.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Scrollbar(
+    controller: _at,
+    thumbVisibility: true,
+    child: SingleChildScrollView(controller: _at, child: widget.child),
+  );
 }
 
 /// The card on the books: the sitting of this login, what its rights allow,
