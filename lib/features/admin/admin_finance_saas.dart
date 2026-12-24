@@ -682,6 +682,18 @@ class _ServiceCostingScreenState
                   r.missing.any((i) => i.title.toLowerCase().contains(q)))
                 r,
           ];
+    // A cost is posted, but it does not say for which service, or for one
+    // that is not on the invoice now, or twice for one.
+    final check = [
+      if (invoices != null && txns != null)
+        for (final c in costsToCheck(
+            invoices, txns, ref.watch(linkedInvoiceLinesProvider)))
+          if (q.isEmpty ||
+              c.invoice.number.toLowerCase().contains(q) ||
+              c.invoice.customerName.toLowerCase().contains(q) ||
+              c.open.any((i) => i.title.toLowerCase().contains(q)))
+            c,
+    ];
     // The CEO decides who enters costs: "View & manage costing".
     final canEnter =
         staffCan(ref.watch(staffSelfProvider).value, 'accounts.costing');
@@ -706,13 +718,15 @@ class _ServiceCostingScreenState
         else if (rows.isEmpty)
           SliverToBoxAdapter(
             child: _quiet(all!.isEmpty
-                ? (ref.watch(invoicesProvider).value ?? const []).length >=
-                        ref.watch(invoicesWindowProvider)
-                    ? 'No missing cost in the newest '
-                        '${ref.watch(invoicesWindowProvider)} invoices and '
-                        'receipts. Older ones were not looked at.'
-                    : 'No missing costs. Every service on every invoice has '
-                        'a vendor cost.'
+                ? noneMissingWords(
+                    check,
+                    'No missing costs. Every service on every invoice has a '
+                    'vendor cost.',
+                    newest: (ref.watch(invoicesProvider).value ?? const [])
+                                .length >=
+                            ref.watch(invoicesWindowProvider)
+                        ? ref.watch(invoicesWindowProvider)
+                        : null)
                 : 'No invoice matches the search.'),
           )
         else
@@ -721,6 +735,17 @@ class _ServiceCostingScreenState
             itemBuilder: (context, i) =>
                 UncostedCard(rows[i], canEnter: canEnter),
           ),
+        if (check.isNotEmpty) ...[
+          SliverToBoxAdapter(
+            child: _sectionHead('costs-to-check', kCostsToCheckTitle,
+                check.length, kCostsToCheckNote),
+          ),
+          SliverList.builder(
+            itemCount: check.length,
+            itemBuilder: (context, i) =>
+                CostsToCheckCard(check[i], canEnter: canEnter),
+          ),
+        ],
         SliverToBoxAdapter(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,

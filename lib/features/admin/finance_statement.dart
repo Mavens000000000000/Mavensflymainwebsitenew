@@ -18,12 +18,13 @@ import '../../core/utils/export/statement_pdf.dart';
 import '../../core/utils/export/voucher_pdf.dart'
     show printVoucherPdf, voucherPdfLines;
 import '../../core/widgets/package_card.dart' show formatPkr;
+import '../../data/cost_places.dart' show costLinesOf;
 import '../../data/cost_steps.dart' show costBillRef, takenBackWords;
 import '../../data/document_email.dart';
 import '../../data/finance_providers.dart';
 import '../../data/invoice_costs.dart'
     show
-        costLineIndexesOf,
+        InvoiceCostLine,
         costReversalRef,
         costStatementDetails,
         isReversedCostPair,
@@ -580,6 +581,7 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
         for (final d in invoicesList)
           if (d.kind == 'invoice') d.number: d,
       };
+      final costs = ref.watch(costLinesProvider);
       // Invoice detail strings, once per invoice: the same invoice
       // can stand on several lines, and building its travellers'
       // detail is the expensive string work in this loop.
@@ -722,6 +724,7 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
               : statementEntryDetails(
                   t,
                   invoicesList,
+                  costs: costs,
                   fallback: statementVoucherLabel(party, t),
                   saleDetails: t.voucher == VoucherType.sale
                       ? detailsOf(invoiceByNumber[t.refNo])
@@ -732,7 +735,7 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
               : paymentTagsInShort(tags, what: what),
           passenger: t.voucher == VoucherType.sale
               ? statementPassengers(invoiceByNumber[t.refNo])
-              : costPassengerNames(t, invoicesList),
+              : costPassengerNames(t, invoicesList, costs),
           service: servicesOfPayment(row),
           payRef: t.voucher == VoucherType.sale
               ? ''
@@ -2383,12 +2386,13 @@ bool showLedgerEntry(BuildContext context, WidgetRef ref, FinTxn txn,
       voucherLabel: statementVoucherLabel(party, txn),
       ref: txn.refNo,
       details: statementEntryDetails(txn, docs,
+              costs: ref.read(costLinesProvider),
               fallback: statementVoucherLabel(party, txn))
           .join('\n'),
       invoiceNo: statementInvoiceText(txn, byNumber),
       passenger: txn.voucher == VoucherType.sale
           ? statementPassengers(byNumber[txn.refNo])
-          : costPassengerNames(txn, docs),
+          : costPassengerNames(txn, docs, ref.read(costLinesProvider)),
       service: txn.dept == null ? '' : serviceCategoryLabel(txn.dept),
       payRef:
           txn.voucher == VoucherType.sale ? '' : statementPayRef(txn),
@@ -2435,6 +2439,7 @@ class _StatementEntryDialog extends ConsumerWidget {
         a.id: a.name,
     };
     final docs = ref.watch(invoicesProvider).value ?? const <InvoiceDoc>[];
+    final cost = staffCostDetails(txn, docs, ref.watch(costLinesProvider));
     final byNumber = {
       for (final doc in docs)
         if (doc.kind == 'invoice') doc.number: doc,
@@ -2564,9 +2569,9 @@ class _StatementEntryDialog extends ConsumerWidget {
               // bill shows what the vendor is to be paid — bill
               // number, linked invoice, passengers, per-pax Riyal +
               // PKR — not only the invoice's selling side below.
-              if (staffCostDetails(txn, docs).isNotEmpty) ...[
+              if (cost.isNotEmpty) ...[
                 _entrySection('VENDOR COST — TO PAY'),
-                for (final line in staffCostDetails(txn, docs))
+                for (final line in cost)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 4),
                     child: Text(line,
@@ -2592,9 +2597,7 @@ class _StatementEntryDialog extends ConsumerWidget {
                 DetailRow('Account email', party.email),
               DetailRow(
                   'Narration',
-                  staffCostDetails(txn, docs).isNotEmpty
-                      ? staffCostDetails(txn, docs).join('\n')
-                      : txn.narration),
+                  cost.isNotEmpty ? cost.join('\n') : txn.narration),
               if (txn.serviceLabel.isNotEmpty)
                 DetailRow('Service', txn.serviceLabel),
               if (txn.dept != null && txn.dept!.isNotEmpty)
@@ -2653,7 +2656,7 @@ class _StatementEntryDialog extends ConsumerWidget {
               if (doc != null) ...[
                 _entrySection(doc.kind == 'receipt'
                     ? 'RECEIPT'
-                    : staffCostDetails(txn, docs).isNotEmpty
+                    : cost.isNotEmpty
                         ? 'LINKED INVOICE (SELLING SIDE)'
                         : 'INVOICE'),
                 DetailRow('Number', doc.number),
@@ -2923,14 +2926,16 @@ String subHeadNameOf(WidgetRef ref, Party p) {
 /// linked invoice, service with passengers, per-pax Riyal + PKR —
 /// never the raw posted description ("Cost of invoice … Line 4: …")
 /// doubled with it (owner, 22 Dec). Every other entry keeps its
-/// written narration; a sale adds its services.
+/// written narration; a sale adds its services. [costs] are the costs of
+/// all invoices ([costLinesProvider]).
 List<String> statementEntryDetails(
   FinTxn t,
   Iterable<InvoiceDoc> invoices, {
   required String fallback,
   List<String> saleDetails = const [],
+  Map<String, List<InvoiceCostLine>> costs = const {},
 }) {
-  final cost = costStatementDetails(t, invoices);
+  final cost = costStatementDetails(t, invoices, costs);
   if (cost.isNotEmpty) return cost;
   return [
     t.narration.isEmpty ? fallback : t.narration,
@@ -2938,13 +2943,15 @@ List<String> statementEntryDetails(
   ];
 }
 
-/// Passenger names on the service line(s) a vendor bill pays for.
-String costPassengerNames(FinTxn t, Iterable<InvoiceDoc> invoices) {
+/// Passenger names on the service line(s) a vendor bill pays for, by [costs]
+/// as in [statementEntryDetails].
+String costPassengerNames(FinTxn t, Iterable<InvoiceDoc> invoices,
+    [Map<String, List<InvoiceCostLine>> costs = const {}]) {
   final invoice = linkedInvoiceOf(t, invoices);
   if (invoice == null) return '';
   final names = <String>[];
-  for (final i in costLineIndexesOf(t.description)) {
-    if (i >= invoice.items.length) continue;
+  for (final i
+      in costLinesOf(t, invoice, costs[invoice.number] ?? const [])) {
     for (final n in passengerNamesOnLine(invoice.items[i])) {
       if (!names.contains(n)) names.add(n);
     }

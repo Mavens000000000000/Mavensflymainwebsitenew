@@ -51,9 +51,9 @@ void main() {
     expect(f.profitMonthPkr, 90000);
     expect(f.payablePkr, 60000);
     expect(f.awaitingApproval, 1);
-    // The Missing costs tab's own count: I2 and I3 have no cost, and
-    // I1's cost bill names no line ("Line n"), so its line still counts.
-    expect(f.uncostedSales, 3);
+    // The Missing costs tab's own count: I2 and I3 have no cost. I1's cost
+    // bill names no line, and I1 has one service: it is that one's cost.
+    expect(f.uncostedSales, 2);
     expect(f.weakDeals, isEmpty);
   });
 
@@ -85,22 +85,29 @@ void main() {
       inv('B', [a1]),
       // C: its only line is costed by a vendor bill linked on the booking.
       inv('C', [a1]),
-      // D: a whole-invoice cost, no "Line n" in the description.
+      // D: a cost no visa line takes. The visa is still without one.
       inv('D', [a1]),
       // E: no lines at all.
       inv('E', const []),
+      // F: a visa and a hotel, and the cost of a complete package: not
+      // missing as if nothing was entered ("Costs to look at" has it).
+      inv('F', [a1, a2]),
     ];
     final txns = [
       bill('A-COST-1', 'Cost of invoice A — Line 1: Umrah visa — V', 25000),
       bill('B-COST-1', 'Cost of invoice B — Line 1: Umrah visa — V', 25000,
           approved: false),
       bill('D-COST-1', 'Cost of invoice D — whole — V', 25000),
+      bill('F-COST-1', 'Cost of invoice F — whole — V', 70000),
     ];
     final linked = {
       'C': {0},
     };
     final tab = uncostedInvoices(invoices, txns, linked);
     expect([for (final r in tab) r.invoice.number], ['A', 'D']);
+    expect([
+      for (final c in costsToCheck(invoices, txns, linked)) c.invoice.number
+    ], ['F']);
     final f = CeoFigures(
         invoices: invoices,
         txns: txns,

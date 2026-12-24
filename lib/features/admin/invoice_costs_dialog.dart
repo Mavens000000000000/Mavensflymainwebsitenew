@@ -4,6 +4,7 @@
 library;
 
 import '../../data/booking_costs.dart';
+import '../../data/cost_places.dart';
 import '../../data/cost_steps.dart';
 import '../../data/models/booking_crm.dart';
 import 'booking_cost_providers.dart';
@@ -375,14 +376,16 @@ final costBooksProvider =
 /// Vendor Bill each, tagged for its line so the invoice detail, the
 /// vendor ledger and the voucher all show the whole story. A bill
 /// already standing for the same line, vendor and amount is left
-/// alone, so saving again never posts twice. Returns the references
-/// posted.
+/// alone, so saving again never posts twice. [before] are the references of
+/// the bills the invoice had before its form posted any ([ownCostsOf]).
+/// Returns the references posted.
 Future<List<String>> postServiceCostLinks({
   required InvoiceCostWriter writer,
   required InvoiceDoc invoice,
   required String invoiceId,
   required List<({ServiceCostLink link, int lineIndex})> costs,
   required List<FinTxn> existingTxns,
+  Set<String>? before,
   required String by,
   required bool approved,
   DateTime? now,
@@ -392,8 +395,10 @@ Future<List<String>> postServiceCostLinks({
   for (final c in costs) {
     final link = c.link;
     if (link.vendorId.isEmpty || link.amountPkr <= 0) continue;
-    if (serviceCostAlreadyPosted(
-        invoice.number, link, c.lineIndex, existingTxns)) {
+    final own = ownCostsOf(invoice, c.lineIndex, link.service, existingTxns,
+        before: before);
+    if (own.any((b) =>
+        b.partyId == link.vendorId && b.amountPkr == link.amountPkr)) {
       continue;
     }
     // One costing per service line, wherever it was entered: a
@@ -401,14 +406,10 @@ Future<List<String>> postServiceCostLinks({
     // and reposted at the new vendor/amount, in one write), never
     // joined by a second bill. This is the duplicate the owner saw when the
     // same service was costed on the invoice and again elsewhere.
-    final standing = costingForLine(
-      invoice,
-      c.lineIndex,
-      existingTxns,
-      service: link.service,
-      vendorNameOf: (_) => '',
-      personsOf: (_) => 0,
-    );
+    // Any other bill that stands on the line stays: its vendor would lose
+    // it, and nobody was asked. The new one is posted beside it, and the
+    // window shows both.
+    final standing = own.firstOrNull;
     final title = c.lineIndex < invoice.items.length
         ? invoice.items[c.lineIndex].title
         : '';
@@ -416,7 +417,8 @@ Future<List<String>> postServiceCostLinks({
     // that cost's place, and says so.
     final gone = standing == null
         ? costAwaitingRemovalOn(
-            invoice.number, c.lineIndex, link.service, existingTxns)
+            invoice.number, c.lineIndex, link.service, existingTxns,
+            invoice: invoice)
         : null;
     final bill = buildCostBill(
       invoice: invoice,
@@ -461,7 +463,7 @@ Future<List<String>> postServiceCostLinks({
         standing == null
             ? bill
             : CorrectedCost(bill,
-                replaces: standing.bill,
+                replaces: standing,
                 reason: 'Costing changed on the invoice',
                 now: now),
         logAs: 'Cost ${bill.refNo}: ${moneyPkr(bill.amountPkr)} to '
@@ -490,16 +492,23 @@ Future<void> showInvoiceCosts(
   BuildContext context,
   InvoiceDoc invoice, {
   CostPrefill? prefill,
+  String placing = '',
 }) => showDialog<void>(
   context: context,
   barrierDismissible: false,
-  builder: (_) => InvoiceCostsDialog(invoice: invoice, prefill: prefill),
+  builder: (_) => InvoiceCostsDialog(
+      invoice: invoice, prefill: prefill, placing: placing),
 );
 
 class InvoiceCostsDialog extends ConsumerStatefulWidget {
-  const InvoiceCostsDialog({super.key, required this.invoice, this.prefill});
+  const InvoiceCostsDialog(
+      {super.key, required this.invoice, this.prefill, this.placing = ''});
   final InvoiceDoc invoice;
   final CostPrefill? prefill;
+
+  /// The reference of a cost of the whole invoice: the window opens on the
+  /// question which service it paid for. '' opens it as always.
+  final String placing;
 
   @override
   ConsumerState<InvoiceCostsDialog> createState() => _State();
@@ -685,27 +694,193 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
           ref.read(finTxnsProvider).value ?? const [])
       .any((l) => l.reversed && l.bill.refNo == bill.refNo);
 
+  /// Which service each cost of this invoice is for, as [txns] has them or,
+  /// without, as the ledger does now.
+  CostPlaces _places([List<FinTxn>? txns]) => CostPlaces(
+      widget.invoice,
+      invoiceCostLines(widget.invoice.number,
+          txns ?? ref.read(finTxnsProvider).value ?? const []));
+
   /// The line of this invoice [bill] stands on, or null.
-  int? _lineOf(FinTxn bill) {
-    final i = costLineIndexOf(bill.description);
-    return i != null && i < widget.invoice.items.length ? i : null;
-  }
+  int? _lineOf(FinTxn bill) => costLinesOf(
+          bill,
+          widget.invoice,
+          invoiceCostLines(widget.invoice.number,
+              ref.read(finTxnsProvider).value ?? const []))
+      .firstOrNull;
 
   /// True when [l] is the one cost of a single-service line, which
   /// carries its own Edit and Remove.
-  bool _onLine(List<InvoiceCostLine> lines, InvoiceCostLine l) {
-    final i = costLineIndexOf(l.bill.description);
-    if (i == null ||
-        i >= widget.invoice.items.length ||
-        widget.invoice.status == 'cancelled' ||
-        _choices(i).services.length != 1) {
-      return false;
-    }
-    return lines
-            .where((x) =>
-                !x.reversed && costLineIndexOf(x.bill.description) == i)
-            .length ==
-        1;
+  bool _onLine(CostPlaces places, InvoiceCostLine l) {
+    final i = places.linesOf(l.bill.refNo).firstOrNull;
+    return i != null &&
+        widget.invoice.status != 'cancelled' &&
+        _choices(i).services.length == 1 &&
+        places.onLine(i).length == 1;
+  }
+
+  /// The costs of the whole invoice of which it was said in this window that
+  /// they are other costs than the one being added.
+  final _otherCosts = <String>{};
+
+  String _vendorNameOf(FinTxn bill) =>
+      (ref.read(partiesProvider).value ?? const <Party>[])
+          .where((p) => p.id == bill.partyId)
+          .firstOrNull
+          ?.name ??
+      'Vendor removed';
+
+  /// Line [i] in a question, with the part of a package [service] is.
+  String _lineWords(int i, String service) => [
+        widget.invoice.items[i].title,
+        if (_choices(i).services.length > 1)
+          costChoiceLabel(service, package: _choices(i).package),
+      ].join(' · ');
+
+  /// Asks which service a cost of the whole invoice paid for, and puts it
+  /// there.
+  Future<void> _sayWhich(InvoiceCostLine l) async {
+    final service = costServiceOf(l.bill);
+    final options = _places().linesFor(l);
+    final line = await showDialog<int>(
+      context: context,
+      builder: (context) => AlertDialog(
+        key: const ValueKey('cost-which-service'),
+        title: const Text('Which service did it pay for?'),
+        content: SizedBox(
+          width: dialogWidth(context, 520),
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  '${moneyPkr(l.bill.amountPkr)} to '
+                  '${_vendorNameOf(l.bill)}, ${l.bill.refNo}.',
+                  style: AppType.body(color: cc.textPrimary)
+                      .copyWith(fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: AppSpace.sm),
+                for (final (:line, :free) in options)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: AppSpace.xs2),
+                    child: OutlinedButton(
+                      key: ValueKey('cost-which-$line'),
+                      style: OutlinedButton.styleFrom(
+                          alignment: Alignment.centerLeft),
+                      onPressed:
+                          free ? () => Navigator.pop(context, line) : null,
+                      child: Text('${_lineWords(line, service)}'
+                          '${free ? '' : ' · has its cost'}'),
+                    ),
+                  ),
+                const SizedBox(height: AppSpace.xs),
+                Text(
+                  'The cost is taken back and posted again for that service: '
+                  'the same vendor, amount and day. What the vendor is owed '
+                  'stays the same.',
+                  style: AppType.bodySmall(color: cc.textSecondary),
+                ),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+        ],
+      ),
+    );
+    if (line != null && mounted) await _putOn(l, line);
+  }
+
+  /// Puts a cost of the whole invoice on line [i], as Edit and a press on
+  /// the line do: it is taken back and posted there. Nothing is written
+  /// before the question that follows is answered.
+  Future<void> _putOn(InvoiceCostLine l, int i) async {
+    final txns = ref.read(finTxnsProvider).value;
+    if (txns == null) return;
+    _edit(l);
+    _pick(i, _service);
+    await _post(txns, [
+      for (final p in ref.read(partiesProvider).value ?? const <Party>[])
+        if (p.type == 'vendor' && (p.enabled || p.id == _vendorId)) p,
+    ]);
+  }
+
+  /// "Add cost" on line [i]. A cost of the same kind that is posted for the
+  /// whole invoice may be the cost of this very service: that is asked
+  /// first, once for each, or the vendor would be owed it twice.
+  Future<void> _addCost(int i, String service) async {
+    // A cost on no service that is open in the form is put on this line by
+    // the pick itself.
+    final placing =
+        [?_editing?.bill, ..._sent].any((b) => _lineOf(b) == null);
+    final maybe = [
+      for (final l in _places().whole)
+        if (costServiceOf(l.bill) == service &&
+            !_otherCosts.contains(l.bill.refNo))
+          l,
+    ];
+    if (placing || maybe.isEmpty) return _pick(i, service);
+    final answer = await showDialog<(InvoiceCostLine?,)>(
+      context: context,
+      builder: (context) => AlertDialog(
+        key: const ValueKey('cost-is-it-this'),
+        title: const Text('Is it a cost that is posted already?'),
+        content: SizedBox(
+          width: dialogWidth(context, 520),
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final l in maybe) ...[
+                  Text(
+                    '${onNoServiceWords(l.bill)}.',
+                    style: AppType.body(color: cc.textPrimary)
+                        .copyWith(fontWeight: FontWeight.w700),
+                  ),
+                  Text(
+                    '${_vendorNameOf(l.bill)} · ${l.bill.refNo}',
+                    style: AppType.bodySmall(color: cc.textSecondary),
+                  ),
+                  const SizedBox(height: AppSpace.xs),
+                  FilledButton(
+                    key: ValueKey('cost-it-is-${l.bill.refNo}'),
+                    onPressed: () => Navigator.pop(context, (l,)),
+                    child: const Text('Yes, it paid for this service'),
+                  ),
+                  const SizedBox(height: AppSpace.md),
+                ],
+                Text(
+                  'Service: ${_lineWords(i, service)}. Entered a second '
+                  'time, the vendor would be owed the cost twice.',
+                  style: AppType.bodySmall(color: cc.textSecondary),
+                ),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          OutlinedButton(
+            key: const ValueKey('cost-is-another'),
+            onPressed: () => Navigator.pop(context, (null,)),
+            child: const Text('No, add another cost'),
+          ),
+        ],
+      ),
+    );
+    if (answer == null || !mounted) return;
+    if (answer.$1 case final l?) return _putOn(l, i);
+    _otherCosts.addAll([for (final l in maybe) l.bill.refNo]);
+    _pick(i, service);
   }
 
   /// Opens the form on a posted cost, filled with what was posted.
@@ -877,7 +1052,10 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
       _line == null ? '' : _costWordsFor(_line!, _billFx, _pkr);
 
   String get _fullNote => [
-    if (_line != null) costLineTag(_line!, widget.invoice.items[_line!].title),
+    if (_line != null)
+      costLineTag(_line!, widget.invoice.items[_line!].title)
+    else if (widget.invoice.items.isNotEmpty)
+      kWholeInvoiceNote,
     if ((_units > 0 || _isHotel) && _whole > 0) _costWords,
     if (_note.text.trim().isNotEmpty) _note.text.trim(),
   ].join(' — ');
@@ -904,6 +1082,18 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
   @override
   void initState() {
     super.initState();
+    if (widget.placing.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final l = !mounted
+            ? null
+            : _places()
+                .whole
+                .where((l) => l.bill.refNo == widget.placing)
+                .firstOrNull;
+        if (l != null) _sayWhich(l);
+      });
+      return;
+    }
     final p = widget.prefill;
     if (p == null) {
       _fromBooking();
@@ -1344,8 +1534,10 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
   /// whose removal still waits. The vendor is owed it until an approver
   /// acts, while the line shows no cost for it.
   String _stillOwedOn(FinTxn bill, List<FinTxn> txns, Set<String> approving) {
-    final lines = costLineIndexesOf(bill.description);
+    final lines = costLinesOf(bill, widget.invoice,
+        invoiceCostLines(widget.invoice.number, txns));
     if (lines.isEmpty) return '';
+    final places = _places(txns);
     final backs = <String, FinTxn>{};
     for (final t in txns) {
       if (t.voucher == VoucherType.journal &&
@@ -1360,7 +1552,7 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
           t.voided ||
           !t.approved ||
           !t.refNo.startsWith('${widget.invoice.number}-COST-') ||
-          !costLineIndexesOf(t.description).any(lines.contains)) {
+          !places.linesOf(t.refNo).any(lines.contains)) {
         continue;
       }
       final back = backs[costReversalRef(t.refNo)];
@@ -1431,6 +1623,63 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
       ? 'The cost stays owed until a finance approver approves it.'
       : 'It waits for a finance approver.';
 
+  /// What stands to [vendor] on this invoice for no one service, as [txns]
+  /// have it: one of these may be the very cost that is entered now.
+  List<FinTxn> _hisForTheWhole(Party vendor, List<FinTxn> txns) => [
+        for (final l in _places(txns).whole)
+          if (l.bill.partyId == vendor.id) l.bill,
+      ];
+
+  static num _sum(List<FinTxn> bills) =>
+      bills.fold<num>(0, (s, b) => s + b.amountPkr);
+
+  static String _hasAlready(Party vendor, List<FinTxn> his) =>
+      '${vendor.name} has ${moneyPkr(_sum(his))} on this invoice already '
+      '(${his.map((b) => b.refNo).join(' and ')}), '
+      '${his.every((b) => costTitleOf(b).isEmpty) ? 'posted for the whole '
+          'invoice and not for one service' : 'for no service that is on it '
+          'now'}.';
+
+  /// Said before one more cost of [vendor], [morePkr], is posted beside
+  /// [his], or ''.
+  static String _owedAlready(Party vendor, List<FinTxn> his, num morePkr) =>
+      his.isEmpty
+          ? ''
+          : '${_hasAlready(vendor, his)} With this cost it is '
+              '${moneyPkr(_sum(his) + morePkr)}. Go on only if this is '
+              'another cost.\n\n';
+
+  /// Why the cost is not posted after the question, which named [his]: in
+  /// [now], read from the ledger since, there is one more. Null when not.
+  String? _oneMoreSince(Party vendor, List<FinTxn> his, List<FinTxn> now) {
+    final all = _hisForTheWhole(vendor, now);
+    return all.every((b) => his.any((x) => x.refNo == b.refNo))
+        ? null
+        : '${_hasAlready(vendor, all)} Nothing was posted now. Press again '
+            'only if this is another cost.';
+  }
+
+  /// Said before [old] is taken back and [bill] posted in its place: what
+  /// was paid on it already, or ''. Such money stays on the vendor's account
+  /// and pays no other bill by itself (vendor_payables.dart), so the new bill
+  /// is offered for payment once more.
+  String _paidAlready(FinTxn old, FinTxn bill, List<FinTxn> txns) {
+    final paid = old.id.isEmpty
+        ? 0
+        : txns
+            .where((t) =>
+                t.voucher == VoucherType.payment &&
+                !t.voided &&
+                t.billId == old.id)
+            .fold<num>(0, (s, t) => s + t.amountPkr);
+    if (paid <= 0) return '';
+    return ' ${moneyPkr(paid)} is paid on ${old.refNo} already and stays on '
+        'the account of ${_vendorNameOf(old)}.'
+        '${old.partyId == bill.partyId ? ' Pay a vendor lists '
+            '${bill.refNo} as not paid all the same: do not pay it a second '
+            'time.' : ''}';
+  }
+
   Future<void> _post(List<FinTxn> txns, List<Party> vendors) async {
     // A press takes the last refusal away: what this press yields stands in
     // its place, and no stale line stands beside the question (release 23,
@@ -1475,7 +1724,8 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
     // A new cost on a line whose removal still waits takes that cost's
     // place, and says so: the two are settled together.
     final gone = old == null && _line != null
-        ? costAwaitingRemovalOn(inv.number, _line!, _service, txns)
+        ? costAwaitingRemovalOn(inv.number, _line!, _service, txns,
+            invoice: inv)
         : null;
     final cost = _cost(nextCostNumber(inv.number, txns), vendor,
         replacesRef: gone?.refNo ?? '');
@@ -1495,11 +1745,17 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
     final plan = _settling([bill], txns, lock);
     if (plan.refused != null) return setState(() => _error = plan.refused);
     final approver = ref.read(finPermsProvider).can('approve');
+    final his = old == null ? _hisForTheWhole(vendor, txns) : const <FinTxn>[];
     final sure = await confirmDialog(
       context,
-      title: old == null ? 'Post this cost?' : 'Change this cost?',
+      title: old != null
+          ? 'Change this cost?'
+          : his.isNotEmpty
+          ? 'Post one more cost to this vendor?'
+          : 'Post this cost?',
       message: old == null
-          ? '${moneyPkr(bill.amountPkr)}$foreign will be owed to '
+          ? '${_owedAlready(vendor, his, bill.amountPkr)}'
+              '${moneyPkr(bill.amountPkr)}$foreign will be owed to '
               '${vendor.name} for ${kCostServices[_service]} on invoice '
               '${inv.number}. It goes to the vendor ledger as ${bill.refNo}. '
               'It can be edited or removed afterwards from this screen.'
@@ -1509,7 +1765,7 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
               '${moneyPkr(bill.amountPkr)}$foreign to ${vendor.name} is '
               'posted in its place as ${bill.refNo}. '
               '${_bothWait(old, approver)}Both entries stay on record.'
-              '${plan.also}',
+              '${plan.also}${_paidAlready(old, bill, txns)}',
       confirmLabel: old == null ? 'Post cost' : 'Save change',
       destructive: false,
     );
@@ -1538,6 +1794,8 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
       if (again.also != plan.also) {
         return setState(() => _error = _changedMeanwhile);
       }
+      final more = old == null ? _oneMoreSince(vendor, his, now) : null;
+      if (more != null) return setState(() => _error = more);
       if (old != null && _isOut(old)) {
         return setState(() => _error = '${old.refNo} was changed or '
             'cancelled meanwhile. Nothing was changed.');
@@ -1586,16 +1844,11 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
   /// 50,000 per person" for a package is no rate for a hotel's nights.
   /// A line that names no service (a guide, insurance) could take any
   /// cost: the cost of a visa line is not for it.
-  List<int> _sameUncosted(List<InvoiceCostLine> lines) {
+  List<int> _sameUncosted(CostPlaces places) {
     if (_line == null) return const [];
-    final costed = {
-      for (final l in lines)
-        if (!l.reversed) costLineIndexOf(l.bill.description),
-    };
     return [
-      for (var i = 0; i < widget.invoice.items.length; i++)
+      for (final i in places.noCost)
         if (i != _line &&
-            !costed.contains(i) &&
             _choices(i).services.contains(_service) &&
             _namesItself(i) == _namesItself(_line!) &&
             _wayOf(i) == _wayOf(_line!))
@@ -1605,16 +1858,16 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
 
   /// Those lines and the open one, unless it has got its cost already:
   /// pressed again after a lost connection it was posted a second time.
-  List<int> _allUncosted(List<FinTxn> txns, List<InvoiceCostLine> lines) => [
+  List<int> _allUncosted(List<FinTxn> txns, CostPlaces places) => [
         if (_costingOn(_line!, txns, const []) == null) _line!,
-        ..._sameUncosted(lines),
+        ..._sameUncosted(places),
       ]..sort();
 
   /// The cost in the form, posted once against this line and every
   /// other line of the same service still without a cost: eight visas
   /// from one vendor at one price are entered once, not eight times.
   Future<void> _postAll(List<FinTxn> txns, List<Party> vendors,
-      List<InvoiceCostLine> lines) async {
+      CostPlaces places) async {
     setState(() => _error = null);
     final inv = widget.invoice;
     final problem = costLineProblem(
@@ -1632,7 +1885,7 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
     final closed = await _closedMonth();
     if (!mounted) return;
     if (closed != null) return setState(() => _error = closed);
-    final targets = _allUncosted(txns, lines);
+    final targets = _allUncosted(txns, places);
     final n = targets.length;
     final one = n == 1;
     final vendor = _vendorAmong(vendors);
@@ -1669,7 +1922,9 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
           fxRate: _num(_rate),
           // A line whose removal still waits: the new cost takes its place.
           replacesRef:
-              costAwaitingRemovalOn(inv.number, i, _service, txns)?.refNo ??
+              costAwaitingRemovalOn(inv.number, i, _service, txns,
+                          invoice: inv)
+                      ?.refNo ??
                   '',
         ),
     ];
@@ -1678,10 +1933,12 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
     if (!mounted) return;
     final plan = _settling(bills, txns, lock);
     if (plan.refused != null) return setState(() => _error = plan.refused);
+    final his = _hisForTheWhole(vendor, txns);
     final sure = await confirmDialog(
       context,
       title: 'Post this cost on $n service${one ? '' : 's'}?',
-      message: '${moneyPkr(_currency == 'PKR' ? _whole : pkrFor(_whole, _num(_rate)))} '
+      message: '${_owedAlready(vendor, his, allPkr)}'
+          '${moneyPkr(_currency == 'PKR' ? _whole : pkrFor(_whole, _num(_rate)))} '
           '${_rateWord(n)}, ${moneyPkr(allPkr)} '
           'in all, will be owed to ${vendor.name} for '
           '$n ${kCostServices[_service]} line${one ? '' : 's'} on invoice '
@@ -1706,6 +1963,8 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
       if (again.also != plan.also) {
         return setState(() => _error = _changedMeanwhile);
       }
+      final more = _oneMoreSince(vendor, his, now);
+      if (more != null) return setState(() => _error = more);
       final unanswered = _unanswered;
       var done = 0;
       await _guard(() async {
@@ -1804,22 +2063,88 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
     });
   }
 
+  /// A cost that is for no one service, said in words above the services:
+  /// they have no cost of their own, and yet the vendor is owed. [canSay]
+  /// is true while a service that takes it has no cost.
+  Widget _wholeRow(InvoiceCostLine l, bool canSay, String vendorName) {
+    final ref = l.bill.refNo;
+    final words = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          '${onNoServiceWords(l.bill)}.',
+          style: AppType.bodySmall(color: cc.textPrimary)
+              .copyWith(fontWeight: FontWeight.w700),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          '$vendorName · $ref',
+          style: AppType.bodySmall(color: cc.textSecondary),
+        ),
+      ],
+    );
+    final button = canSay && widget.invoice.status != 'cancelled'
+        ? OutlinedButton(
+            key: ValueKey('cost-say-which-$ref'),
+            onPressed: _busy ? null : () => _sayWhich(l),
+            child: const Text('Say which service it paid for'),
+          )
+        : null;
+    return Container(
+      key: ValueKey('cost-whole-$ref'),
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: 6),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpace.smd,
+        vertical: AppSpace.sm,
+      ),
+      decoration: BoxDecoration(
+        color: cc.mist,
+        borderRadius: BorderRadius.circular(AppRadius.sm),
+        border: Border.all(color: cc.warning),
+      ),
+      // Beside the words where there is room; under them on a phone.
+      child: LayoutBuilder(
+        builder: (context, box) => box.maxWidth < 520 || button == null
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  words,
+                  if (button != null) ...[
+                    const SizedBox(height: AppSpace.xs),
+                    button,
+                  ],
+                ],
+              )
+            : Row(
+                children: [
+                  Expanded(child: words),
+                  const SizedBox(width: AppSpace.sm),
+                  button,
+                ],
+              ),
+      ),
+    );
+  }
+
   /// One line of the invoice with what has been entered against it. A
   /// line that names its service has one button; a package has one per
   /// service it is bought in.
   Widget _lineRow(
     InvoiceDoc inv,
     int i,
-    List<InvoiceCostLine> lines,
+    CostPlaces places,
     Map<String, String> nameOf,
   ) {
     final item = inv.items[i];
     final c = _choices(i);
-    final own = [
-      for (final l in lines)
-        if (!l.reversed && costLineIndexOf(l.bill.description) == i) l,
-    ];
+    final own = places.onLine(i);
     final open = inv.status != 'cancelled';
+    // An old bill without words, read as the cost of the only service.
+    final unsaid = [
+      for (final l in own)
+        if (places.unsaid(l.bill.refNo)) l.bill.refNo,
+    ];
     // The costed state, in the same words everywhere: vendor and
     // the per-pax working, never a bare total.
     String said(Iterable<InvoiceCostLine> costs) => [
@@ -1829,7 +2154,8 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
     Widget button(String service, bool has) {
       final picked = _line == i && _service == service;
       final existing = own
-          .where((l) => costServiceOf(l.bill) == service)
+          .where((l) =>
+              c.services.length == 1 || costServiceOf(l.bill) == service)
           .firstOrNull;
       return OutlinedButton(
         key: ValueKey(c.package ? 'cost-line-$i-$service' : 'cost-line-$i'),
@@ -1837,7 +2163,9 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
         // to edit, it never starts a second one.
         onPressed: _busy
             ? null
-            : () => existing != null ? _edit(existing) : _pick(i, service),
+            : () => existing != null
+                ? _edit(existing)
+                : _addCost(i, service),
         child: Text(
           picked
               ? 'Entering'
@@ -1922,15 +2250,37 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
                     if (single) costChoiceLabel(c.services.single),
                     if (c.package) 'Package',
                     'Sale ${moneyPkr(item.qty * item.unitPkr)}',
-                    if (single)
-                      own.isEmpty ? 'no cost yet' : said(own)
-                    else if (own.isEmpty)
-                      'no cost yet',
+                    if (own.isEmpty)
+                      places.whole.isEmpty
+                          ? 'no cost yet'
+                          : 'no cost of its own yet'
+                    else if (single)
+                      said(own),
                   ].join('  ·  '),
                   style: AppType.bodySmall(
                     color: own.isEmpty ? cc.warning : cc.success,
                   ),
                 ),
+                if (open && unsaid.isNotEmpty)
+                  Text(
+                    '${unsaid.join(' and ')} '
+                    '${unsaid.length == 1 ? 'does not say which service it '
+                        'was for. If it is' : 'do not say which service they '
+                        'were for. If one is'} an extra and not the cost of '
+                    'this service, press Edit, then “A cost not listed '
+                    'above”.',
+                    key: ValueKey('cost-line-unsaid-$i'),
+                    style: AppType.bodySmall(color: cc.textSecondary),
+                  ),
+                for (final two in places.twiceOn(i))
+                  Text(
+                    '${twiceWords([for (final l in two) l.bill])} Remove one '
+                    'below if it was entered twice.',
+                    key: ValueKey('cost-line-twice-$i-'
+                        '${costServiceOf(two.first.bill)}'),
+                    style: AppType.bodySmall(color: cc.error)
+                        .copyWith(fontWeight: FontWeight.w600),
+                  ),
               ],
             );
             // On a phone the words had the width left over from the
@@ -2024,6 +2374,7 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
         keep: (v) => v.id == _vendorId);
     final narrowed = shown.length < vendors.length;
     final lines = invoiceCostLines(inv.number, txns ?? const []);
+    final places = CostPlaces(inv, lines);
     final t = InvoiceCostTotals(inv, lines);
     final salePosted = (txns ?? const <FinTxn>[]).any(
       (x) => x.voucher == VoucherType.sale && x.refNo == inv.number,
@@ -2095,10 +2446,7 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
                   ),
                   if (inv.items.isNotEmpty)
                     Builder(builder: (context) {
-                      final p = costProgress(inv, [
-                        for (final l in lines)
-                          if (!l.reversed) l.bill,
-                      ]);
+                      final p = places.progress;
                       return fact(
                         'Services costed',
                         '${p.done} of ${p.of}',
@@ -2130,11 +2478,7 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
               // every service, or one supplier bill shared out, in one go.
               if (inv.items.length > 1 &&
                   inv.status != 'cancelled' &&
-                  {
-                        for (final l in lines)
-                          if (!l.reversed) costLineIndexOf(l.bill.description),
-                      }.length <
-                      inv.items.length)
+                  places.noCost.isNotEmpty)
                 Container(
                   width: double.infinity,
                   margin: const EdgeInsets.only(bottom: AppSpace.md),
@@ -2202,8 +2546,11 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
                   style: AppType.bodySmall(color: cc.textSecondary),
                 ),
                 const SizedBox(height: AppSpace.sm),
+                for (final l in places.whole)
+                  _wholeRow(l, places.linesFor(l).any((x) => x.free),
+                      nameOf[l.bill.partyId] ?? 'Vendor removed'),
                 for (var i = 0; i < inv.items.length; i++)
-                  _lineRow(inv, i, lines, nameOf),
+                  _lineRow(inv, i, places, nameOf),
                 const SizedBox(height: AppSpace.sm),
               ],
               if (lines.isNotEmpty)
@@ -2228,8 +2575,9 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
                           nameOf[l.bill.partyId] ?? 'Vendor removed',
                           moneyPkr(l.bill.amountPkr),
                           if (l.bill.currency != 'PKR')
-                            '${l.bill.currency} ${l.bill.amountFx} at '
-                                '${l.bill.fxRate}',
+                            '${l.bill.currency} '
+                                '${MoneyFormat().format(l.bill.amountFx)} at '
+                                '${costRateWords(l.bill.fxRate)}',
                         ].join(' · '),
                         style: AppType.bodySmall(color: cc.textPrimary)
                             .copyWith(
@@ -2244,7 +2592,7 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
                         const StatusChip.followUp('Waiting for approval')
                       else
                         const StatusChip.confirmed('Posted'),
-                      if (!l.reversed && !_onLine(lines, l))
+                      if (!l.reversed && !_onLine(places, l))
                         TextButton(
                           key: ValueKey('cost-reverse-${l.bill.refNo}'),
                           onPressed: _busy
@@ -2257,7 +2605,7 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
                         ),
                       if (!l.reversed &&
                           inv.status != 'cancelled' &&
-                          !_onLine(lines, l))
+                          !_onLine(places, l))
                         TextButton(
                           key: ValueKey('cost-edit-${l.bill.refNo}'),
                           onPressed: _busy ? null : () => _edit(l),
@@ -2634,11 +2982,11 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
             _line != null &&
             _editing == null &&
             txns != null &&
-            _sameUncosted(lines).isNotEmpty)
+            _sameUncosted(places).isNotEmpty)
           FilledButton.tonal(
             key: const ValueKey('cost-post-all'),
-            onPressed: _busy ? null : () => _postAll(txns, vendors, lines),
-            child: Text(switch (_allUncosted(txns, lines).length) {
+            onPressed: _busy ? null : () => _postAll(txns, vendors, places),
+            child: Text(switch (_allUncosted(txns, places).length) {
               1 => 'Post same cost on the 1 uncosted line',
               final n => 'Post same cost on all $n uncosted',
             }),

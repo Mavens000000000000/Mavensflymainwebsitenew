@@ -26,17 +26,25 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mavensfly/core/design/console_palette.dart';
 import 'package:mavensfly/core/theme/app_theme.dart';
+import 'package:mavensfly/data/booking_costs.dart';
+import 'package:mavensfly/data/cost_places.dart' show kWholeInvoiceNote;
 import 'package:mavensfly/data/document_email.dart';
 import 'package:mavensfly/data/finance_providers.dart';
 import 'package:mavensfly/data/fx_api.dart';
 import 'package:mavensfly/data/invoice_costs.dart';
 import 'package:mavensfly/data/invoice_service_lines.dart';
+import 'package:mavensfly/data/models/booking_crm.dart';
 import 'package:mavensfly/data/models/cms_models.dart';
 import 'package:mavensfly/data/models/finance_models.dart';
 import 'package:mavensfly/data/safeguards_api.dart';
+import 'package:mavensfly/data/service_posting.dart';
 import 'package:mavensfly/features/admin/admin_finance.dart'
     show VouchersScreen, showVoucherDetail;
+import 'package:mavensfly/features/admin/admin_finance_saas.dart'
+    show ServiceCostingScreen;
 import 'package:mavensfly/features/admin/admin_providers.dart';
+import 'package:mavensfly/features/admin/booking_cost_providers.dart';
+import 'package:mavensfly/features/admin/booking_providers.dart';
 import 'package:mavensfly/features/admin/cost_entry_steps.dart';
 import 'package:mavensfly/features/admin/invoice_costs_dialog.dart';
 import 'package:mavensfly/features/admin/widgets/fx_convert.dart'
@@ -277,7 +285,12 @@ class _Fx extends FxApi {
       FxStamp(currency: currency, missing: true, canOverride: true);
 }
 
-Widget _console(Desk d) => SizedBox(
+Widget _console(
+  Desk d, {
+  required List<InvoiceDoc> invoices,
+  required List<Party> vendors,
+  required Books books,
+}) => SizedBox(
   key: d.key,
   width: 1440,
   height: 1900,
@@ -298,16 +311,25 @@ Widget _console(Desk d) => SizedBox(
           ]),
         ),
         finTxnsProvider.overrideWith((ref) => d.ledger()),
-        partiesProvider.overrideWith(
-          (ref) => Stream.value(const [vendorA, vendorB]),
+        partiesProvider.overrideWith((ref) => Stream.value(vendors)),
+        invoicesProvider.overrideWith((ref) => Stream.value(invoices)),
+        confirmedBookingsProvider.overrideWith(
+          (ref) => Stream.value(const <ConfirmedBooking>[]),
         ),
-        invoicesProvider.overrideWith(
-          (ref) => Stream.value(const <InvoiceDoc>[]),
+        bookingCostsProvider.overrideWith(
+          (ref) async => const <String, BookingCosts>{},
+        ),
+        postingSummaryProvider.overrideWith(
+          (ref) async => const PostingSummary(
+            all: PostingCount(),
+            services: {},
+            labels: {},
+          ),
         ),
         docEmailHistoryProvider.overrideWith((ref, arg) async => const []),
         fxApiProvider.overrideWithValue(_Fx()),
         fxCurrenciesProvider.overrideWith((ref) async => const <FxCurrency>[]),
-        costBooksProvider.overrideWithValue(() async => const Books()),
+        costBooksProvider.overrideWithValue(() async => books),
       ],
       child: MaterialApp(
         theme: consoleTheme(ConsolePalette.light, AppTheme.console),
@@ -331,8 +353,16 @@ Future<void> settle(WidgetTester t) async {
   }
 }
 
-/// The desks of the office, side by side.
-Future<void> office(WidgetTester t, List<Desk> desks) async {
+/// The desks of the office, side by side. The lists show [invoices], the
+/// vendors of the house are [vendors], and [books] is what the server says of
+/// closed months ([closeNovember] closes one in the ledger itself).
+Future<void> office(
+  WidgetTester t,
+  List<Desk> desks, {
+  List<InvoiceDoc> invoices = const [],
+  List<Party> vendors = const [vendorA, vendorB],
+  Books books = const Books(),
+}) async {
   t.view.physicalSize = Size(1440.0 * desks.length, 1900);
   t.view.devicePixelRatio = 1;
   addTearDown(t.view.reset);
@@ -342,7 +372,10 @@ Future<void> office(WidgetTester t, List<Desk> desks) async {
       textDirection: TextDirection.ltr,
       child: Row(
         key: UniqueKey(),
-        children: [for (final d in desks) _console(d)],
+        children: [
+          for (final d in desks)
+            _console(d, invoices: invoices, vendors: vendors, books: books),
+        ],
       ),
     ),
   );
@@ -365,6 +398,12 @@ Future<void> costsWindow(WidgetTester t, Desk d, InvoiceDoc inv) async {
 /// Enter all costs of [inv] on the desk of [d].
 Future<void> allCosts(WidgetTester t, Desk d, InvoiceDoc inv) async {
   d.screen.value = CostEntrySteps(key: ValueKey(++_shown), invoice: inv);
+  await settle(t);
+}
+
+/// Service Costing on the desk of [d]: the list of missing costs.
+Future<void> missingCosts(WidgetTester t, Desk d) async {
+  d.screen.value = ServiceCostingScreen(key: ValueKey(++_shown));
   await settle(t);
 }
 
@@ -566,7 +605,8 @@ InvoiceItem hotel(String city) => hotelLine(
 var _minute = 0;
 
 /// A cost as an entry window has written it, put in the database directly:
-/// `<invoice>-COST-<n>`, of [service] on line [line] (null: on no line).
+/// `<invoice>-COST-<n>`, of [service] on line [line], or on no line (null),
+/// which the window says in the bill.
 FinTxn put(
   InvoiceDoc inv,
   String n,
@@ -591,7 +631,7 @@ FinTxn put(
     approved: approved,
     now: at ?? DateTime(2026, 12, 20, 9, ++_minute),
     note: line == null
-        ? 'Extra beds'
+        ? '$kWholeInvoiceNote — Extra beds'
         : costLineTag(line, inv.items[line].title),
   );
   final ref = '${inv.number}-COST-$n';

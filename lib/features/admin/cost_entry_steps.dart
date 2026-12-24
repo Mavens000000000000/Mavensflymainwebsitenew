@@ -15,6 +15,7 @@ import '../../core/design/console_palette.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../core/utils/format.dart';
+import '../../data/cost_places.dart';
 import '../../data/cost_steps.dart' show costAwaitingRemovalOn;
 import '../../data/finance_providers.dart';
 import '../../data/fx_api.dart';
@@ -287,14 +288,13 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
       }).catchError((_) {});
     }
     final inv = widget.invoice;
-    final lines = invoiceCostLines(
-        inv.number, ref.read(finTxnsProvider).value ?? const <FinTxn>[]);
+    final places = CostPlaces(
+        inv,
+        invoiceCostLines(
+            inv.number, ref.read(finTxnsProvider).value ?? const <FinTxn>[]));
     for (var i = 0; i < inv.items.length; i++) {
       final c = costChoicesForLine(inv.items[i].title, fallback: inv.dept);
-      final own = [
-        for (final l in lines)
-          if (!l.reversed && costLineIndexOf(l.bill.description) == i) l,
-      ];
+      final own = places.onLine(i);
       for (final s in c.services) {
         final has = c.services.length == 1
             ? own.isNotEmpty
@@ -540,7 +540,8 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
           fxRate: _fx,
           // A line whose removal still waits: the new cost takes its place.
           replacesRef:
-              costAwaitingRemovalOn(inv.number, r.line, r.service, now)
+              costAwaitingRemovalOn(inv.number, r.line, r.service, now,
+                          invoice: inv)
                       ?.refNo ??
                   '',
         );
@@ -584,6 +585,17 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
       }
     });
   }
+
+  /// The costs posted for no service of the invoice: one of them may be the
+  /// cost of a service that is listed here as without one.
+  List<FinTxn> _whole() => [
+        for (final l in CostPlaces(
+                widget.invoice,
+                invoiceCostLines(widget.invoice.number,
+                    ref.watch(finTxnsProvider).value ?? const <FinTxn>[]))
+            .whole)
+          l.bill,
+      ];
 
   // The three step chips wrap on a phone (390 px) instead of running
   // off the right of the title.
@@ -964,9 +976,21 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
         Text('OWED TO EACH VENDOR',
             style: AppType.eyebrow(color: cc.textTertiary)),
         const SizedBox(height: 4),
-        for (final e in byVendor.entries)
+        for (final e in byVendor.entries) ...[
           Text('${nameOf[e.key] ?? 'Vendor'}  ·  ${moneyPkr(e.value)}',
               style: AppType.body(color: cc.textPrimary)),
+          if (_whole()
+                  .where((b) => b.partyId == e.key)
+                  .fold<num>(0, (a, b) => a + b.amountPkr)
+              case final owed when owed > 0)
+            Text(
+                'has ${moneyPkr(owed)} on this invoice already, posted for the '
+                'whole invoice. With these it is ${moneyPkr(owed + e.value)}: '
+                'post only if these are other costs.',
+                key: ValueKey('steps-owed-${e.key}'),
+                style: AppType.bodySmall(color: cc.warning)
+                    .copyWith(fontWeight: FontWeight.w600)),
+        ],
         const SizedBox(height: AppSpace.md),
         Text('LINES', style: AppType.eyebrow(color: cc.textTertiary)),
         const SizedBox(height: 4),
@@ -1018,6 +1042,20 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
+              if (_step == 0)
+                for (final b in _whole())
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: AppSpace.sm),
+                    child: Text(
+                        '${onNoServiceWords(b)}: '
+                        '${nameOf[b.partyId] ?? 'Vendor removed'}, '
+                        '${b.refNo}. If it paid for one of these services, '
+                        'say which in Costs and vendors: entered here it '
+                        'would be owed twice.',
+                        key: ValueKey('steps-whole-${b.refNo}'),
+                        style: AppType.bodySmall(color: cc.warning)
+                            .copyWith(fontWeight: FontWeight.w600)),
+                  ),
               if (_rows.isEmpty && _step != 2)
                 Text('Every service on this invoice already has a cost.',
                     key: const ValueKey('steps-none'),

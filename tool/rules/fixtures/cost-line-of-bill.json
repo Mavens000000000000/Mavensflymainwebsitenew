@@ -1,0 +1,569 @@
+{
+ "about": "Which service of an invoice a vendor cost paid for. One rule for the two places that read it: lib/data/cost_places.dart (Costs and vendors, Missing costs, the dashboards, the invoices list, the papers) and functions/cost-places.js (the costs of a booking, the Vendor bills sheet, the Costing report, the morning notice). A test on each side reads this file, so the two cannot drift apart. `lines` are the titles of the invoice as they stand now. Of an entry, `says` is its text after `Cost of invoice <number> — `; `service` is the cost account it was posted to; `voidedAt` means it was voided then; `back` is the entry that cancels it: posted, waits (for approval) or voided; `replaces` is the bill whose place it took, as the console writes it; `vendor` is whose bill it is, V1 when it is not said. Expected: `on`, the lines (from 1) each cost is for, none for a cost of the whole invoice; `noCost`, the lines no standing cost is for; `whole`, the standing costs of the whole invoice; `missing`, whether the invoice stands in the list Missing costs: a service has no cost, and the costs of the whole invoice cannot be the costs of all that have none, one for each. Only one that says nothing of its service can be the cost of any; a complete package is that of all when the invoice sells its parts one by one and none of them has a cost of its own.",
+ "cases": [
+  {
+   "about": "Every writer names the line: number and title",
+   "lines": ["Umrah Visa — Test Traveller One"],
+   "entries": [
+    { "ref": "COST-1", "service": "visas", "says": "Line 1: Umrah Visa — Test Traveller One — Sample Visa Vendor — PKR 36100 per person × 1 person = PKR 36100" }
+   ],
+   "on": { "COST-1": [1] }, "noCost": [], "whole": [], "missing": false
+  },
+  {
+   "about": "The owner's case: the cost was changed in the Posting Center, and the new bill has the title but no number",
+   "lines": ["Umrah Visa — Test Traveller One"],
+   "entries": [
+    { "ref": "COST-1", "service": "visas", "at": "2026-12-22T11:40:00.000Z", "voidedAt": "2026-12-22T12:02:47.000Z", "says": "Line 1: Umrah Visa — Test Traveller One — Sample Visa Vendor — SAR 1 per person × 1 person = SAR 1 at 77 = PKR 77" },
+    { "ref": "COST-Emxy0aaa1", "service": "visas", "at": "2026-12-22T12:02:47.000Z", "says": "Umrah Visa — Test Traveller One — Sample Visa Vendor — PKR 36100 per person × 1 person = PKR 36100" }
+   ],
+   "on": { "COST-1": [1], "COST-Emxy0aaa1": [1] }, "noCost": [], "whole": [], "missing": false
+  },
+  {
+   "about": "No cost at all",
+   "lines": ["Umrah Visa — Test Traveller One"],
+   "entries": [],
+   "on": {}, "noCost": [1], "whole": [], "missing": true
+  },
+  {
+   "about": "Three visas, the second changed twice: the last bill is for the second",
+   "lines": ["Umrah Visa — Test Traveller One", "Umrah Visa — Test Traveller Two", "Umrah Visa — Test Traveller Three"],
+   "entries": [
+    { "ref": "COST-1", "service": "visas", "says": "Line 1: Umrah Visa — Test Traveller One — Sample Visa Vendor — PKR 36100 per person × 1 person = PKR 36100" },
+    { "ref": "COST-2", "service": "visas", "at": "2026-12-22T10:00:00.000Z", "voidedAt": "2026-12-22T11:00:00.000Z", "says": "Line 2: Umrah Visa — Test Traveller Two — Sample Visa Vendor — PKR 77 per person × 1 person = PKR 77" },
+    { "ref": "COST-3", "service": "visas", "says": "Line 3: Umrah Visa — Test Traveller Three — Sample Visa Vendor — PKR 36100 per person × 1 person = PKR 36100" },
+    { "ref": "COST-Emxy0aaa1", "service": "visas", "at": "2026-12-22T11:00:00.000Z", "voidedAt": "2026-12-22T12:00:00.000Z", "says": "Umrah Visa — Test Traveller Two — Sample Visa Vendor — PKR 36000 per person × 1 person = PKR 36000" },
+    { "ref": "COST-Emxy0aaa2", "service": "visas", "at": "2026-12-22T12:00:00.000Z", "says": "Umrah Visa — Test Traveller Two — Other Visa Vendor — PKR 36100 per person × 1 person = PKR 36100" }
+   ],
+   "on": { "COST-1": [1], "COST-2": [2], "COST-3": [3], "COST-Emxy0aaa1": [2], "COST-Emxy0aaa2": [2] }, "noCost": [], "whole": [], "missing": false
+  },
+  {
+   "about": "One bill on an invoice of three services leaves two to be costed",
+   "lines": ["Umrah Visa — Test Traveller One", "Umrah Visa — Test Traveller Two", "Umrah Visa — Test Traveller Three"],
+   "entries": [
+    { "ref": "COST-Emxy0aaa1", "service": "visas", "at": "2026-12-22T11:00:00.000Z", "says": "Umrah Visa — Test Traveller Two — Sample Visa Vendor — PKR 36100 per person × 1 person = PKR 36100" }
+   ],
+   "on": { "COST-Emxy0aaa1": [2] }, "noCost": [1, 3], "whole": [], "missing": true
+  },
+  {
+   "about": "The title was typed over since the change: the bill it took the place of still says the line",
+   "lines": ["Umrah Visa — Test Traveller One", "Umrah Visa — Test Traveller Two (urgent)"],
+   "entries": [
+    { "ref": "COST-1", "service": "visas", "says": "Line 1: Umrah Visa — Test Traveller One — Sample Visa Vendor — PKR 36100 per person × 1 person = PKR 36100" },
+    { "ref": "COST-2", "service": "visas", "at": "2026-12-22T10:00:00.000Z", "voidedAt": "2026-12-22T11:00:00.000Z", "says": "Line 2: Umrah Visa — Test Traveller Two — Sample Visa Vendor — PKR 77 per person × 1 person = PKR 77" },
+    { "ref": "COST-Emxy0aaa1", "service": "visas", "at": "2026-12-22T11:00:00.000Z", "voidedAt": "2026-12-22T12:00:00.000Z", "says": "Umrah Visa — Test Traveller Two — Sample Visa Vendor — PKR 36000 per person × 1 person = PKR 36000" },
+    { "ref": "COST-Emxy0aaa2", "service": "visas", "at": "2026-12-22T12:00:00.000Z", "says": "Umrah Visa — Test Traveller Two — Sample Visa Vendor — PKR 36100 per person × 1 person = PKR 36100" }
+   ],
+   "on": { "COST-1": [1], "COST-2": [2], "COST-Emxy0aaa1": [2], "COST-Emxy0aaa2": [2] }, "noCost": [], "whole": [], "missing": false
+  },
+  {
+   "about": "Two travellers of one name: the bill it took the place of tells which",
+   "lines": ["Umrah Visa — Test Traveller One", "Umrah Visa — Test Traveller One"],
+   "entries": [
+    { "ref": "COST-2", "service": "visas", "at": "2026-12-22T10:00:00.000Z", "voidedAt": "2026-12-22T11:00:00.000Z", "says": "Line 2: Umrah Visa — Test Traveller One — Sample Visa Vendor — PKR 77 per person × 1 person = PKR 77" },
+    { "ref": "COST-Emxy0aaa1", "service": "visas", "at": "2026-12-22T11:00:00.000Z", "says": "Umrah Visa — Test Traveller One — Sample Visa Vendor — PKR 36100 per person × 1 person = PKR 36100" }
+   ],
+   "on": { "COST-2": [2], "COST-Emxy0aaa1": [2] }, "noCost": [1], "whole": [], "missing": true
+  },
+  {
+   "about": "Two travellers of one name, and nothing tells which: it takes the one that has no cost",
+   "lines": ["Umrah Visa — Test Traveller One", "Umrah Visa — Test Traveller One"],
+   "entries": [
+    { "ref": "COST-1", "service": "visas", "says": "Line 1: Umrah Visa — Test Traveller One — Sample Visa Vendor — PKR 36100 per person × 1 person = PKR 36100" },
+    { "ref": "COST-Emxy0aaa1", "service": "visas", "at": "2026-12-22T11:00:00.000Z", "says": "Umrah Visa — Test Traveller One — Sample Visa Vendor — PKR 36100 per person × 1 person = PKR 36100" }
+   ],
+   "on": { "COST-1": [1], "COST-Emxy0aaa1": [2] }, "noCost": [], "whole": [], "missing": false
+  },
+  {
+   "about": "Two travellers of one name and one cost: one of them is still without",
+   "lines": ["Umrah Visa — Test Traveller One", "Umrah Visa — Test Traveller One"],
+   "entries": [
+    { "ref": "COST-Emxy0aaa1", "service": "visas", "at": "2026-12-22T11:00:00.000Z", "says": "Umrah Visa — Test Traveller One — Sample Visa Vendor — PKR 36100 per person × 1 person = PKR 36100" }
+   ],
+   "on": { "COST-Emxy0aaa1": [1] }, "noCost": [2], "whole": [], "missing": true
+  },
+  {
+   "about": "The first line was taken off the invoice: the others are known by their titles, and the cost of the one that is gone is on no service",
+   "lines": ["Umrah Visa — Test Traveller Two", "Umrah Visa — Test Traveller Three"],
+   "entries": [
+    { "ref": "COST-1", "service": "visas", "says": "Line 1: Umrah Visa — Test Traveller One — Sample Visa Vendor — PKR 36100 per person × 1 person = PKR 36100" },
+    { "ref": "COST-2", "service": "visas", "says": "Line 2: Umrah Visa — Test Traveller Two — Sample Visa Vendor — PKR 36100 per person × 1 person = PKR 36100" },
+    { "ref": "COST-3", "service": "visas", "says": "Line 3: Umrah Visa — Test Traveller Three — Sample Visa Vendor — PKR 36100 per person × 1 person = PKR 36100" }
+   ],
+   "on": { "COST-1": [], "COST-2": [1], "COST-3": [2] }, "noCost": [], "whole": ["COST-1"], "missing": false
+  },
+  {
+   "about": "The first line was taken off and the last has no cost: it is still found missing",
+   "lines": ["Umrah Visa — Test Traveller Two", "Umrah Visa — Test Traveller Three"],
+   "entries": [
+    { "ref": "COST-2", "service": "visas", "says": "Line 2: Umrah Visa — Test Traveller Two — Sample Visa Vendor — PKR 36100 per person × 1 person = PKR 36100" }
+   ],
+   "on": { "COST-2": [1] }, "noCost": [2], "whole": [], "missing": true
+  },
+  {
+   "about": "One title begins with another: the longer one that fits",
+   "lines": ["Umrah visa", "Umrah visa — Test Traveller Two"],
+   "entries": [
+    { "ref": "COST-1", "service": "visas", "says": "Line 1: Umrah visa — Test Traveller Two — Sample Visa Vendor — PKR 36100 per person × 1 person = PKR 36100" }
+   ],
+   "on": { "COST-1": [2] }, "noCost": [1], "whole": [], "missing": true
+  },
+  {
+   "about": "The title was typed over: the number tells",
+   "lines": ["Hotel · Sample Tower", "Umrah visas for the group"],
+   "entries": [
+    { "ref": "COST-1", "service": "visas", "says": "Visa — Sample Visa Vendor — Line 2: Umrah visa — PKR 36,100 per person × 1 person = PKR 36,100" }
+   ],
+   "on": { "COST-1": [2] }, "noCost": [1], "whole": [], "missing": true
+  },
+  {
+   "about": "A number that is not on the invoice any more, among several services",
+   "lines": ["Hotel · Sample Tower", "Umrah visas for the group"],
+   "entries": [
+    { "ref": "COST-1", "service": "transport", "says": "Transport — Sample Cars — Line 4: Transport · Jeddah to Makkah — PKR 20,000 per vehicle × 1 vehicle = PKR 20,000" }
+   ],
+   "on": { "COST-1": [] }, "noCost": [1, 2], "whole": ["COST-1"], "missing": true
+  },
+  {
+   "about": "One bill for two services",
+   "lines": ["Hotel · Sample Tower", "Umrah visa", "Transport · Jeddah to Makkah"],
+   "entries": [
+    { "ref": "COST-1", "service": "hotels", "says": "Hotel — Sample Hotel Vendor — Line 1: Hotel · Sample Tower — Line 3: Transport · Jeddah to Makkah — PKR 90,000" }
+   ],
+   "on": { "COST-1": [1, 3] }, "noCost": [2], "whole": [], "missing": true
+  },
+  {
+   "about": "One service and one cost of it that names no line: it is for that service",
+   "lines": ["Umrah visa"],
+   "entries": [
+    { "ref": "COST-1", "service": "visas", "says": "Visa — Sample Visa Vendor" }
+   ],
+   "on": { "COST-1": [1] }, "noCost": [], "whole": [], "missing": false
+  },
+  {
+   "about": "One service, and a cost of another kind: it is not the cost of that service",
+   "lines": ["Umrah visa"],
+   "entries": [
+    { "ref": "COST-1", "service": "transport", "says": "Transport — Sample Cars — Airport pick-up" }
+   ],
+   "on": { "COST-1": [] }, "noCost": [1], "whole": ["COST-1"], "missing": true
+  },
+  {
+   "about": "One service that has its cost, and one more of the same kind: that is beside it",
+   "lines": ["Umrah visa"],
+   "entries": [
+    { "ref": "COST-1", "service": "visas", "says": "Visa — Sample Visa Vendor — Line 1: Umrah visa — PKR 36,100 per person × 1 person = PKR 36,100" },
+    { "ref": "COST-2", "service": "visas", "says": "Visa — Sample Visa Vendor — Extension" }
+   ],
+   "on": { "COST-1": [1], "COST-2": [] }, "noCost": [], "whole": ["COST-2"], "missing": false
+  },
+  {
+   "about": "One service and two costs of it that name no line: the first is its cost",
+   "lines": ["Umrah visa"],
+   "entries": [
+    { "ref": "COST-2", "service": "visas", "says": "Visa — Sample Visa Vendor — Extension" },
+    { "ref": "COST-1", "service": "visas", "says": "Visa — Sample Visa Vendor" }
+   ],
+   "on": { "COST-1": [1], "COST-2": [] }, "noCost": [], "whole": ["COST-2"], "missing": false
+  },
+  {
+   "about": "One service, and a cost entered as belonging to none: it says so, and stays so",
+   "lines": ["Umrah visa"],
+   "entries": [
+    { "ref": "COST-1", "service": "visas", "says": "Visa — Sample Visa Vendor — For the whole invoice — Extension" }
+   ],
+   "on": { "COST-1": [] }, "noCost": [1], "whole": ["COST-1"], "missing": true
+  },
+  {
+   "about": "One package: its parts, each from its own vendor",
+   "lines": ["Umrah package — 5 persons"],
+   "dept": "umrah",
+   "entries": [
+    { "ref": "COST-1", "service": "hotels", "says": "Hotel — Sample Hotel Vendor" },
+    { "ref": "COST-2", "service": "visas", "says": "Visa — Sample Visa Vendor" },
+    { "ref": "COST-3", "service": "hotels", "says": "Hotel — Sample Hotel Vendor — One night more" }
+   ],
+   "on": { "COST-1": [1], "COST-2": [1], "COST-3": [] }, "noCost": [], "whole": ["COST-3"], "missing": false
+  },
+  {
+   "about": "A line that names nothing is of the invoice's department",
+   "lines": ["Group of 5 persons"],
+   "dept": "hotels",
+   "entries": [
+    { "ref": "COST-1", "service": "hotels", "says": "Hotel — Sample Hotel Vendor" }
+   ],
+   "on": { "COST-1": [1] }, "noCost": [], "whole": [], "missing": false
+  },
+  {
+   "about": "The same line and a visa: another kind of cost",
+   "lines": ["Group of 5 persons"],
+   "dept": "hotels",
+   "entries": [
+    { "ref": "COST-1", "service": "visas", "says": "Visa — Sample Visa Vendor" }
+   ],
+   "on": { "COST-1": [] }, "noCost": [1], "whole": ["COST-1"], "missing": true
+  },
+  {
+   "about": "The Posting Center only posts the cost of a service: on an invoice of one service it is that one, whatever its account",
+   "lines": ["Umrah visa for the traveller"],
+   "entries": [
+    { "ref": "COST-Emxy0aaa1", "service": "ticketing", "at": "2026-12-22T11:00:00.000Z", "says": "Dubai Visa — Test Traveller One — Sample Visa Vendor — PKR 36100 per person × 1 person = PKR 36100" }
+   ],
+   "on": { "COST-Emxy0aaa1": [1] }, "noCost": [], "whole": [], "missing": false
+  },
+  {
+   "about": "Three services and one cost of the whole invoice: something was entered, and it cannot be told for which",
+   "lines": ["Hotel · Sample Tower", "Umrah visa", "Transport · Jeddah to Makkah"],
+   "entries": [
+    { "ref": "COST-1", "service": "umrah", "says": "Umrah / Hajj package — Sample Vendor" }
+   ],
+   "on": { "COST-1": [] }, "noCost": [1, 2, 3], "whole": ["COST-1"], "missing": false
+  },
+  {
+   "about": "Three services, one with its cost, and a cost of the whole invoice: two are still without",
+   "lines": ["Hotel · Sample Tower", "Umrah visa", "Transport · Jeddah to Makkah"],
+   "entries": [
+    { "ref": "COST-1", "service": "hotels", "says": "Hotel — Sample Hotel Vendor — Line 1: Hotel · Sample Tower — PKR 90,000" },
+    { "ref": "COST-2", "service": "visas", "says": "Visa — Sample Visa Vendor" }
+   ],
+   "on": { "COST-1": [1], "COST-2": [] }, "noCost": [2, 3], "whole": ["COST-2"], "missing": true
+  },
+  {
+   "about": "The only cost was cancelled: nothing is entered",
+   "lines": ["Umrah visa"],
+   "entries": [
+    { "ref": "COST-1", "service": "visas", "back": "posted", "says": "Visa — Sample Visa Vendor" }
+   ],
+   "on": { "COST-1": [1] }, "noCost": [1], "whole": [], "missing": true
+  },
+  {
+   "about": "Its cancellation still waits for an approver: it counts as done",
+   "lines": ["Umrah visa"],
+   "entries": [
+    { "ref": "COST-1", "service": "visas", "back": "waits", "says": "Visa — Sample Visa Vendor — Line 1: Umrah visa — PKR 36,100" }
+   ],
+   "on": { "COST-1": [1] }, "noCost": [1], "whole": [], "missing": true
+  },
+  {
+   "about": "The entry that cancelled it was voided: the cost stands again",
+   "lines": ["Umrah visa"],
+   "entries": [
+    { "ref": "COST-1", "service": "visas", "back": "voided", "says": "Visa — Sample Visa Vendor — Line 1: Umrah visa — PKR 36,100" }
+   ],
+   "on": { "COST-1": [1] }, "noCost": [], "whole": [], "missing": false
+  },
+  {
+   "about": "The service's cost was cancelled and the one beside it stands: that one is then the cost of the one service",
+   "lines": ["Umrah visa"],
+   "entries": [
+    { "ref": "COST-1", "service": "visas", "back": "posted", "says": "Visa — Sample Visa Vendor — Line 1: Umrah visa — PKR 77" },
+    { "ref": "COST-2", "service": "visas", "says": "Visa — Sample Visa Vendor" }
+   ],
+   "on": { "COST-1": [1], "COST-2": [1] }, "noCost": [], "whole": [], "missing": false
+  },
+  {
+   "about": "A bill without a number was corrected in Costs and vendors, which showed it on no service: the correction is for the same service",
+   "lines": ["Umrah Visa — Test Traveller One", "Umrah Visa — Test Traveller Two"],
+   "entries": [
+    { "ref": "COST-Emxy0aaa1", "service": "visas", "at": "2026-12-22T11:00:00.000Z", "back": "posted", "says": "Umrah Visa — Test Traveller Two — Sample Visa Vendor — PKR 36000 per person × 1 person = PKR 36000" },
+    { "ref": "COST-1", "service": "visas", "replaces": "COST-Emxy0aaa1", "says": "Visa — Sample Visa Vendor" }
+   ],
+   "on": { "COST-Emxy0aaa1": [2], "COST-1": [2] }, "noCost": [1], "whole": [], "missing": true
+  },
+  {
+   "about": "A cost of a service was put on no service in Costs and vendors: that was meant",
+   "lines": ["Umrah Visa — Test Traveller One", "Umrah Visa — Test Traveller Two"],
+   "entries": [
+    { "ref": "COST-1", "service": "visas", "back": "posted", "says": "Visa — Sample Visa Vendor — Line 1: Umrah Visa — Test Traveller One — PKR 36,100" },
+    { "ref": "COST-2", "service": "visas", "replaces": "COST-1", "says": "Visa — Sample Visa Vendor" }
+   ],
+   "on": { "COST-1": [1], "COST-2": [] }, "noCost": [1, 2], "whole": ["COST-2"], "missing": true
+  },
+  {
+   "about": "Nothing tells it: the title is gone, and so is the bill it took the place of",
+   "lines": ["Umrah visas for the group", "Hotel · Sample Tower"],
+   "entries": [
+    { "ref": "COST-Emxy0aaa1", "service": "visas", "at": "2026-12-22T11:00:00.000Z", "says": "Umrah Visa — Test Traveller Two — Sample Visa Vendor — PKR 36100 per person × 1 person = PKR 36100" }
+   ],
+   "on": { "COST-Emxy0aaa1": [] }, "noCost": [1, 2], "whole": ["COST-Emxy0aaa1"], "missing": true
+  },
+  {
+   "about": "Three visas of one title, each with its own cost, and a name typed into the second since: every cost stays where it was",
+   "lines": ["Umrah visa", "Umrah visa — Test Traveller Two", "Umrah visa"],
+   "entries": [
+    { "ref": "COST-1", "service": "visas", "says": "Visa — Sample Visa Vendor — Line 1: Umrah visa — PKR 36,100 per person × 1 person = PKR 36,100" },
+    { "ref": "COST-2", "service": "visas", "says": "Visa — Sample Visa Vendor — Line 2: Umrah visa — PKR 36,100 per person × 1 person = PKR 36,100" },
+    { "ref": "COST-3", "service": "visas", "says": "Visa — Sample Visa Vendor — Line 3: Umrah visa — PKR 36,100 per person × 1 person = PKR 36,100" }
+   ],
+   "on": { "COST-1": [1], "COST-2": [2], "COST-3": [3] }, "noCost": [], "whole": [], "missing": false
+  },
+  {
+   "about": "The same three, with names typed into two of them",
+   "lines": ["Umrah visa", "Umrah visa — Test Traveller Two", "Umrah visa — Test Traveller Three"],
+   "entries": [
+    { "ref": "COST-1", "service": "visas", "says": "Visa — Sample Visa Vendor — Line 1: Umrah visa — PKR 36,100 per person × 1 person = PKR 36,100" },
+    { "ref": "COST-2", "service": "visas", "says": "Visa — Sample Visa Vendor — Line 2: Umrah visa — PKR 36,100 per person × 1 person = PKR 36,100" },
+    { "ref": "COST-3", "service": "visas", "says": "Visa — Sample Visa Vendor — Line 3: Umrah visa — PKR 36,100 per person × 1 person = PKR 36,100" }
+   ],
+   "on": { "COST-1": [1], "COST-2": [2], "COST-3": [3] }, "noCost": [], "whole": [], "missing": false
+  },
+  {
+   "about": "The same three, with a name in each",
+   "lines": ["Umrah visa — Test Traveller One", "Umrah visa — Test Traveller Two", "Umrah visa — Test Traveller Three"],
+   "entries": [
+    { "ref": "COST-1", "service": "visas", "says": "Visa — Sample Visa Vendor — Line 1: Umrah visa — PKR 36,100 per person × 1 person = PKR 36,100" },
+    { "ref": "COST-2", "service": "visas", "says": "Visa — Sample Visa Vendor — Line 2: Umrah visa — PKR 36,100 per person × 1 person = PKR 36,100" },
+    { "ref": "COST-3", "service": "visas", "says": "Visa — Sample Visa Vendor — Line 3: Umrah visa — PKR 36,100 per person × 1 person = PKR 36,100" }
+   ],
+   "on": { "COST-1": [1], "COST-2": [2], "COST-3": [3] }, "noCost": [], "whole": [], "missing": false
+  },
+  {
+   "about": "Two of three visas have their cost, and the names of these two were typed in: the one without a name is the one without a cost",
+   "lines": ["Umrah visa — Test Traveller One", "Umrah visa — Test Traveller Two", "Umrah visa"],
+   "entries": [
+    { "ref": "COST-1", "service": "visas", "says": "Visa — Sample Visa Vendor — Line 1: Umrah visa — PKR 36,100 per person × 1 person = PKR 36,100" },
+    { "ref": "COST-2", "service": "visas", "says": "Visa — Sample Visa Vendor — Line 2: Umrah visa — PKR 36,100 per person × 1 person = PKR 36,100" }
+   ],
+   "on": { "COST-1": [1], "COST-2": [2] }, "noCost": [3], "whole": [], "missing": true
+  },
+  {
+   "about": "Two rooms of one hotel, each costed by its own vendor, and the second made another room since: neither cost leaves its room",
+   "lines": ["Hotel · Sample Tower Hotel, Makkah, Quad · 5 nights", "Hotel · Sample Tower Hotel, Makkah, Triple · 5 nights"],
+   "dept": "hotels",
+   "entries": [
+    { "ref": "COST-1", "service": "hotels", "says": "Hotel — Sample Hotel Vendor — Line 1: Hotel · Sample Tower Hotel, Makkah, Quad · 5 nights — Total for the stay: PKR 150,000 (5 nights × 1 room)" },
+    { "ref": "COST-2", "service": "hotels", "vendor": "V2", "says": "Hotel — Other Hotel Vendor — Line 2: Hotel · Sample Tower Hotel, Makkah, Quad · 5 nights — Total for the stay: PKR 150,000 (5 nights × 1 room)" }
+   ],
+   "on": { "COST-1": [1], "COST-2": [2] }, "noCost": [], "whole": [], "missing": false
+  },
+  {
+   "about": "A cost changed in the Posting Center without the line number, and a name typed into its line since: the bill it took the place of says the number",
+   "lines": ["Umrah visa", "Umrah visa — Test Traveller Two"],
+   "entries": [
+    { "ref": "COST-1", "service": "visas", "says": "Visa — Sample Visa Vendor — Line 1: Umrah visa — PKR 36,100 per person × 1 person = PKR 36,100" },
+    { "ref": "COST-2", "service": "visas", "at": "2026-12-22T10:00:00.000Z", "voidedAt": "2026-12-22T11:00:00.000Z", "says": "Visa — Sample Visa Vendor — Line 2: Umrah visa — PKR 36,100 per person × 1 person = PKR 36,100" },
+    { "ref": "COST-Emxy0aaa1", "service": "visas", "at": "2026-12-22T11:00:00.000Z", "says": "Umrah visa — Sample Visa Vendor — PKR 36000 per person × 1 person = PKR 36000" }
+   ],
+   "on": { "COST-1": [1], "COST-2": [2], "COST-Emxy0aaa1": [2] }, "noCost": [], "whole": [], "missing": false
+  },
+  {
+   "about": "A cost entered a second time after the name was typed in: two costs stand on that line, and none on another",
+   "lines": ["Umrah visa", "Umrah visa — Test Traveller Two"],
+   "entries": [
+    { "ref": "COST-1", "service": "visas", "says": "Visa — Sample Visa Vendor — Line 1: Umrah visa — PKR 36,100 per person × 1 person = PKR 36,100" },
+    { "ref": "COST-2", "service": "visas", "says": "Visa — Sample Visa Vendor — Line 2: Umrah visa — PKR 36,100 per person × 1 person = PKR 36,100" },
+    { "ref": "COST-3", "service": "visas", "says": "Visa — Sample Visa Vendor — Line 2: Umrah visa — Test Traveller Two — PKR 36,100 per person × 1 person = PKR 36,100" }
+   ],
+   "on": { "COST-1": [1], "COST-2": [2], "COST-3": [2] }, "noCost": [], "whole": [], "missing": false
+  },
+  {
+   "about": "A cost without a number that was entered a second time: both are for the first of two lines alike, and the second has none",
+   "lines": ["Umrah visa", "Umrah visa"],
+   "entries": [
+    { "ref": "COST-1", "service": "visas", "at": "2026-12-22T10:00:00.000Z", "voidedAt": "2026-12-22T11:00:00.000Z", "says": "Visa — Sample Visa Vendor — Line 1: Umrah visa — PKR 36,100 per person × 1 person = PKR 36,100" },
+    { "ref": "COST-Emxy0aaa1", "service": "visas", "at": "2026-12-22T11:00:00.000Z", "says": "Umrah visa — Sample Visa Vendor — PKR 36000 per person × 1 person = PKR 36000" },
+    { "ref": "COST-2", "service": "visas", "says": "Visa — Sample Visa Vendor — Line 1: Umrah visa — PKR 36,100 per person × 1 person = PKR 36,100" }
+   ],
+   "on": { "COST-1": [1], "COST-Emxy0aaa1": [1], "COST-2": [1] }, "noCost": [2], "whole": [], "missing": true
+  },
+  {
+   "about": "The line above was taken off, and one more room alike was added with its cost: two costs say one number, and each room has its own",
+   "lines": ["Hotel · Sample Tower Hotel, Makkah, Quad · 5 nights", "Hotel · Sample Tower Hotel, Makkah, Quad · 5 nights"],
+   "dept": "hotels",
+   "entries": [
+    { "ref": "COST-1", "service": "hotels", "says": "Hotel — Sample Hotel Vendor — Line 2: Hotel · Sample Tower Hotel, Makkah, Quad · 5 nights — Total for the stay: PKR 150,000 (5 nights × 1 room)" },
+    { "ref": "COST-2", "service": "hotels", "says": "Hotel — Sample Hotel Vendor — Line 2: Hotel · Sample Tower Hotel, Makkah, Quad · 5 nights — Total for the stay: PKR 150,000 (5 nights × 1 room)" }
+   ],
+   "on": { "COST-1": [2], "COST-2": [1] }, "noCost": [], "whole": [], "missing": false
+  },
+  {
+   "about": "The line above was taken off, and the cost was entered again: two costs stand on the one service",
+   "lines": ["Umrah visa — Test Traveller One"],
+   "entries": [
+    { "ref": "COST-1", "service": "visas", "says": "Visa — Sample Visa Vendor — Line 2: Umrah visa — Test Traveller One — PKR 36,100 per person × 1 person = PKR 36,100" },
+    { "ref": "COST-2", "service": "visas", "says": "Visa — Sample Visa Vendor — Line 1: Umrah visa — Test Traveller One — PKR 36,100 per person × 1 person = PKR 36,100" }
+   ],
+   "on": { "COST-1": [1], "COST-2": [1] }, "noCost": [], "whole": [], "missing": false
+  },
+  {
+   "about": "A ticket was taken off, and a hotel stands in its place: the cost of the ticket is not the cost of the hotel",
+   "lines": ["Umrah visa — Test Traveller One", "Hotel · Sample Tower Hotel, Makkah, Quad · 5 nights"],
+   "dept": "umrah",
+   "entries": [
+    { "ref": "COST-1", "service": "visas", "says": "Visa — Sample Visa Vendor — Line 1: Umrah visa — Test Traveller One — PKR 36,100 per person × 1 person = PKR 36,100" },
+    { "ref": "COST-2", "service": "ticketing", "vendor": "V2", "says": "Air ticket — Sample Tickets — Line 2: Air ticket LHE to JED — Test Traveller One — PKR 185,000 per person × 1 person = PKR 185,000" }
+   ],
+   "on": { "COST-1": [1], "COST-2": [] }, "noCost": [2], "whole": ["COST-2"], "missing": true
+  },
+  {
+   "about": "The same, and the hotel has its own cost: the cost of the ticket stands beside it",
+   "lines": ["Umrah visa — Test Traveller One", "Hotel · Sample Tower Hotel, Makkah, Quad · 5 nights"],
+   "dept": "umrah",
+   "entries": [
+    { "ref": "COST-1", "service": "visas", "says": "Visa — Sample Visa Vendor — Line 1: Umrah visa — Test Traveller One — PKR 36,100 per person × 1 person = PKR 36,100" },
+    { "ref": "COST-2", "service": "ticketing", "vendor": "V2", "says": "Air ticket — Sample Tickets — Line 2: Air ticket LHE to JED — Test Traveller One — PKR 185,000 per person × 1 person = PKR 185,000" },
+    { "ref": "COST-3", "service": "hotels", "says": "Hotel — Sample Hotel Vendor — Line 2: Hotel · Sample Tower Hotel, Makkah, Quad · 5 nights — Total for the stay: PKR 150,000 (5 nights × 1 room)" }
+   ],
+   "on": { "COST-1": [1], "COST-2": [], "COST-3": [2] }, "noCost": [], "whole": ["COST-2"], "missing": false
+  },
+  {
+   "about": "A visa whose cost was posted as a ticket, and its title typed over: the words of the bill name a visa, so the number holds",
+   "lines": ["Umrah visa for the traveller", "Hotel · Sample Tower Hotel, Makkah, Quad · 5 nights"],
+   "dept": "ticketing",
+   "entries": [
+    { "ref": "COST-1", "service": "ticketing", "says": "Air ticket — Sample Tickets — Line 1: Dubai Visa — Test Traveller One — PKR 36,100 per person × 1 person = PKR 36,100" }
+   ],
+   "on": { "COST-1": [1] }, "noCost": [2], "whole": [], "missing": true
+  },
+  {
+   "about": "One service is left of two, and the cost names the other one: it is not taken for the cost of this one",
+   "lines": ["Umrah visa — Test Traveller One"],
+   "entries": [
+    { "ref": "COST-1", "service": "visas", "says": "Visa — Sample Visa Vendor — Line 2: Umrah visa — Test Traveller Two — PKR 36,100 per person × 1 person = PKR 36,100" }
+   ],
+   "on": { "COST-1": [] }, "noCost": [1], "whole": ["COST-1"], "missing": true
+  },
+  {
+   "about": "Two costs were changed at one moment, and the title of the new bill is nowhere now: nothing tells which of the two it took the place of",
+   "lines": ["Dubai visa — Test Traveller One", "Dubai visa — Test Traveller Two", "Hotel · Sample Tower Hotel, Makkah, Quad · 5 nights"],
+   "dept": "umrah",
+   "entries": [
+    { "ref": "COST-1", "service": "visas", "at": "2026-12-22T10:00:00.000Z", "voidedAt": "2026-12-22T11:00:00.000Z", "says": "Visa — Sample Visa Vendor — Line 1: Umrah visa — Test Traveller One — PKR 36,100 per person × 1 person = PKR 36,100" },
+    { "ref": "COST-2", "service": "visas", "at": "2026-12-22T10:00:00.000Z", "voidedAt": "2026-12-22T11:00:00.000Z", "says": "Visa — Sample Visa Vendor — Line 2: Umrah visa — Test Traveller Two — PKR 36,100 per person × 1 person = PKR 36,100" },
+    { "ref": "COST-3", "service": "hotels", "says": "Hotel — Sample Hotel Vendor — Line 3: Hotel · Sample Tower Hotel, Makkah, Quad · 5 nights — Total for the stay: PKR 150,000 (5 nights × 1 room)" },
+    { "ref": "COST-Emxy0aaa1", "service": "visas", "at": "2026-12-22T11:00:00.000Z", "says": "Umrah visa — Test Traveller Two — Sample Visa Vendor — PKR 36000 per person × 1 person = PKR 36000" }
+   ],
+   "on": { "COST-1": [1], "COST-2": [2], "COST-3": [3], "COST-Emxy0aaa1": [] }, "noCost": [1, 2], "whole": ["COST-Emxy0aaa1"], "missing": true
+  },
+  {
+   "about": "A cost changed in the Posting Center and corrected in Costs and vendors since: both bills are for the first of two lines alike, and the second has none",
+   "lines": ["Umrah visa", "Umrah visa"],
+   "entries": [
+    { "ref": "COST-Emxy0aaa1", "service": "visas", "at": "2026-12-22T11:00:00.000Z", "back": "posted", "says": "Line 1: Umrah visa — Sample Visa Vendor — PKR 36000 per person × 1 person = PKR 36000" },
+    { "ref": "COST-1", "service": "visas", "replaces": "COST-Emxy0aaa1", "says": "Visa — Sample Visa Vendor — Line 1: Umrah visa — PKR 36,100 per person × 1 person = PKR 36,100" }
+   ],
+   "on": { "COST-Emxy0aaa1": [1], "COST-1": [1] }, "noCost": [2], "whole": [], "missing": true
+  },
+  {
+   "about": "The same two rooms alike, the one more costed by another vendor: his own list says the room the list of all says",
+   "lines": ["Hotel · Sample Tower Hotel, Makkah, Quad · 5 nights", "Hotel · Sample Tower Hotel, Makkah, Quad · 5 nights"],
+   "dept": "hotels",
+   "entries": [
+    { "ref": "COST-1", "service": "hotels", "says": "Hotel — Sample Hotel Vendor — Line 2: Hotel · Sample Tower Hotel, Makkah, Quad · 5 nights — Total for the stay: PKR 150,000 (5 nights × 1 room)" },
+    { "ref": "COST-2", "service": "hotels", "vendor": "V2", "says": "Hotel — Other Hotel Vendor — Line 2: Hotel · Sample Tower Hotel, Makkah, Quad · 5 nights — Total for the stay: PKR 150,000 (5 nights × 1 room)" }
+   ],
+   "on": { "COST-1": [2], "COST-2": [1] }, "noCost": [], "whole": [], "missing": false
+  },
+  {
+   "about": "Five services without a cost, and one for a pick-up that belongs to none of them: all five are still without",
+   "lines": ["Hotel · Sample Tower Hotel, Makkah, Quad · 5 nights", "Hotel · Sample Plaza Hotel, Madinah, Triple · 10 nights", "Umrah visa — Test Traveller One", "Transport · Jeddah to Makkah", "Air ticket LHE to JED — Test Traveller One"],
+   "dept": "umrah",
+   "entries": [
+    { "ref": "COST-1", "service": "transport", "says": "Transport — Sample Cars — For the whole invoice — Airport pick-up" }
+   ],
+   "on": { "COST-1": [] }, "noCost": [1, 2, 3, 4, 5], "whole": ["COST-1"], "missing": true
+  },
+  {
+   "about": "Two services and one cost that names none: it can be the cost of one of them, so the other is without",
+   "lines": ["Umrah visa — Test Traveller One", "Umrah visa — Test Traveller Two"],
+   "entries": [
+    { "ref": "COST-1", "service": "visas", "says": "Visa — Sample Visa Vendor" }
+   ],
+   "on": { "COST-1": [] }, "noCost": [1, 2], "whole": ["COST-1"], "missing": true
+  },
+  {
+   "about": "Two services and two costs that name none: each can be the cost of one",
+   "lines": ["Umrah visa — Test Traveller One", "Umrah visa — Test Traveller Two"],
+   "entries": [
+    { "ref": "COST-1", "service": "visas", "says": "Visa — Sample Visa Vendor" },
+    { "ref": "COST-2", "service": "visas", "says": "Visa — Sample Visa Vendor" }
+   ],
+   "on": { "COST-1": [], "COST-2": [] }, "noCost": [1, 2], "whole": ["COST-1", "COST-2"], "missing": false
+  },
+  {
+   "about": "A visa and a hotel, and two costs of a visa that name no service: the hotel is without",
+   "lines": ["Umrah visa — Test Traveller One", "Hotel · Sample Tower Hotel, Makkah, Quad · 5 nights"],
+   "dept": "umrah",
+   "entries": [
+    { "ref": "COST-1", "service": "visas", "says": "Visa — Sample Visa Vendor" },
+    { "ref": "COST-2", "service": "visas", "says": "Visa — Sample Visa Vendor" }
+   ],
+   "on": { "COST-1": [], "COST-2": [] }, "noCost": [1, 2], "whole": ["COST-1", "COST-2"], "missing": true
+  },
+  {
+   "about": "One of three services has its cost, and two costs that name no service can be those of the others",
+   "lines": ["Hotel · Sample Tower Hotel, Makkah, Quad · 5 nights", "Umrah visa — Test Traveller One", "Transport · Jeddah to Makkah"],
+   "dept": "umrah",
+   "entries": [
+    { "ref": "COST-1", "service": "hotels", "says": "Hotel — Sample Hotel Vendor — Line 1: Hotel · Sample Tower Hotel, Makkah, Quad · 5 nights — Total for the stay: PKR 150,000 (5 nights × 1 room)" },
+    { "ref": "COST-2", "service": "visas", "says": "Visa — Sample Visa Vendor" },
+    { "ref": "COST-3", "service": "transport", "says": "Transport — Sample Cars" }
+   ],
+   "on": { "COST-1": [1], "COST-2": [], "COST-3": [] }, "noCost": [2, 3], "whole": ["COST-2", "COST-3"], "missing": false
+  },
+  {
+   "about": "A package and a hotel beside it, and a cost of a hotel and of a visa that name no service: the visa is of the package, the other of the hotel",
+   "lines": ["Umrah package — 5 persons", "Hotel · Sample Tower Hotel, Makkah, Quad · 5 nights"],
+   "dept": "umrah",
+   "entries": [
+    { "ref": "COST-1", "service": "hotels", "says": "Hotel — Sample Hotel Vendor" },
+    { "ref": "COST-2", "service": "visas", "says": "Visa — Sample Visa Vendor" }
+   ],
+   "on": { "COST-1": [], "COST-2": [] }, "noCost": [1, 2], "whole": ["COST-1", "COST-2"], "missing": false
+  },
+  {
+   "about": "A package and a ticket beside it, and the cost of a package: the ticket is without",
+   "lines": ["Umrah package — 5 persons", "Air ticket LHE to JED — Test Traveller One"],
+   "dept": "umrah",
+   "entries": [
+    { "ref": "COST-1", "service": "umrah", "says": "Umrah / Hajj package — Sample Vendor" }
+   ],
+   "on": { "COST-1": [] }, "noCost": [1, 2], "whole": ["COST-1"], "missing": true
+  },
+  {
+   "about": "Three services bought as one complete package, entered as the cost of the whole invoice: it is the cost of all",
+   "lines": ["Hotel · Sample Tower Hotel, Makkah, Quad · 5 nights", "Umrah visa — Test Traveller One", "Transport · Jeddah to Makkah"],
+   "dept": "umrah",
+   "entries": [
+    { "ref": "COST-1", "service": "umrah", "says": "Umrah / Hajj package — Sample Vendor — For the whole invoice" }
+   ],
+   "on": { "COST-1": [] }, "noCost": [1, 2, 3], "whole": ["COST-1"], "missing": false
+  },
+  {
+   "about": "A cost changed in the Posting Center whose title is nowhere now, beside a service that has none: it names another service, so that one is still without",
+   "lines": ["Umrah visa — Test Traveller One", "Dubai visa — Test Traveller Three"],
+   "entries": [
+    { "ref": "COST-1", "service": "visas", "says": "Visa — Sample Visa Vendor — Line 1: Umrah visa — Test Traveller One — PKR 36,100 per person × 1 person = PKR 36,100" },
+    { "ref": "COST-Emxy0aaa1", "service": "visas", "at": "2026-12-22T11:00:00.000Z", "says": "Umrah visa — Test Traveller Two — Sample Visa Vendor — PKR 36000 per person × 1 person = PKR 36000" }
+   ],
+   "on": { "COST-1": [1], "COST-Emxy0aaa1": [] }, "noCost": [2], "whole": ["COST-Emxy0aaa1"], "missing": true
+  },
+  {
+   "about": "One visa and the cost of a package, which is not the cost of a visa: it is still without",
+   "lines": ["Umrah visa — Test Traveller One"],
+   "dept": "umrah",
+   "entries": [
+    { "ref": "COST-1", "service": "umrah", "says": "Umrah / Hajj package — Sample Vendor" }
+   ],
+   "on": { "COST-1": [] }, "noCost": [1], "whole": ["COST-1"], "missing": true
+  },
+  {
+   "about": "Two tickets and the cost of a package: nothing here is the part of a package, so both are still without",
+   "lines": ["Air ticket LHE to JED — Test Traveller One", "Air ticket KHI to MED — Test Traveller Two"],
+   "dept": "umrah",
+   "entries": [
+    { "ref": "COST-1", "service": "umrah", "says": "Umrah / Hajj package — Sample Vendor" }
+   ],
+   "on": { "COST-1": [] }, "noCost": [1, 2], "whole": ["COST-1"], "missing": true
+  },
+  {
+   "about": "Three services, one with its own cost, and the cost of a package: it did not pay for all, so two are still without",
+   "lines": ["Hotel · Sample Tower Hotel, Makkah, Quad · 5 nights", "Umrah visa — Test Traveller One", "Transport · Jeddah to Makkah"],
+   "dept": "umrah",
+   "entries": [
+    { "ref": "COST-1", "service": "hotels", "says": "Hotel — Sample Hotel Vendor — Line 1: Hotel · Sample Tower Hotel, Makkah, Quad · 5 nights — Total for the stay: PKR 150,000 (5 nights × 1 room)" },
+    { "ref": "COST-2", "service": "umrah", "says": "Umrah / Hajj package — Sample Vendor" }
+   ],
+   "on": { "COST-1": [1], "COST-2": [] }, "noCost": [2, 3], "whole": ["COST-2"], "missing": true
+  }
+ ]
+}

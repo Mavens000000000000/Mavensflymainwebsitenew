@@ -11,7 +11,9 @@
 library;
 
 import '../core/utils/format.dart' show money2, moneyPkr;
+import 'cost_places.dart';
 import 'invoice_costs.dart';
+import 'models/cms_models.dart' show InvoiceDoc;
 import 'models/finance_models.dart';
 
 /// The reference of the bill that [t] is or cancels; null for an entry
@@ -279,9 +281,16 @@ List<CostEntries> settledWith(FinTxn entry, List<FinTxn> txns) {
 /// correction waits to be removed too, it is the last bill: the one no
 /// other of them replaces. A new cost entered on the line takes its place
 /// and says so, in replacesRef: the two are then settled together whatever
-/// the clocks of the desks say.
+/// the clocks of the desks say. With the [invoice] at hand a cost that names
+/// its line otherwise than by its number is found too ([CostPlaces]).
 FinTxn? costAwaitingRemovalOn(
-    String number, int line, String service, Iterable<FinTxn> txns) {
+    String number, int line, String service, Iterable<FinTxn> txns,
+    {InvoiceDoc? invoice}) {
+  final places = invoice == null
+      ? null
+      : CostPlaces(invoice, invoiceCostLines(number, txns));
+  List<int> linesOf(FinTxn t) =>
+      places?.linesOf(t.refNo) ?? costLineIndexesOf(t.description);
   final backs = <String, FinTxn>{};
   for (final t in txns) {
     if (t.voucher == VoucherType.journal &&
@@ -296,7 +305,7 @@ FinTxn? costAwaitingRemovalOn(
           !t.voided &&
           t.refNo.startsWith('$number-COST-') &&
           costServiceOf(t) == service &&
-          costLineIndexesOf(t.description).contains(line) &&
+          linesOf(t).contains(line) &&
           backs[costReversalRef(t.refNo)]?.approved == false)
         t
   ];

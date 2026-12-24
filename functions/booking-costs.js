@@ -7,6 +7,9 @@
  * Firestore rule opens: the API is its only door, behind costing.
  */
 
+const { costsByInvoice, costPlaces, invoiceCosts, invoiceOf, namesItsLine } =
+  require("./cost-places.js");
+
 const COLLECTION = "bookingCosts";
 const MARKER = "_sweep";
 const FX_KEYS = ["costCurrency", "costFx", "costRate"];
@@ -180,32 +183,20 @@ function applyOp(current, booking, body) {
   return { ok: false, error: "Unknown change." };
 }
 
-/** Every booking's costs, by booking number. */
-/** The invoice line a posted cost bill is for, from its description. */
-const billLine = (description) => {
-  const m = / — Line (\d+): /.exec(String(description || ""));
-  return m ? parseInt(m[1], 10) - 1 : null;
-};
-
 /**
- * Where in [items] the line of bill [t] stands now (from 0), or null for a
- * bill that names no line. The bill's text has the number and the title
- * its line had that day. A line taken off the invoice since moves the
- * later ones up, so the title decides, the longest that fits ("Umrah visa"
- * also begins "Umrah visa — <name>"); the number, where titles are alike.
+ * The services of booking [b] in the place of its invoice's lines. One
+ * made from the invoice has a service for each line, `inv1`, `inv2`…, with
+ * the title the line had; one the invoice was raised from has its live
+ * services in their order.
  */
-const lineOfBill = (t, items) => {
-  const i = billLine(t.description);
-  if (i == null) return null;
-  const said = `${String(t.description).split(/ — Line \d+: /)[1]} — `;
-  const fits = items.map((x) => {
-    const title = String((x || {}).title || "").trim();
-    return title && said.startsWith(`${title} — `) ? title.length : 0;
-  });
-  const most = Math.max(0, ...fits);
-  return most > 0 && fits.indexOf(most) === fits.lastIndexOf(most)
-    ? fits.indexOf(most) : i;
-};
+function servicesByLine(b) {
+  const all = lines(b).filter(Boolean);
+  const at = all.map((c) => Number((/^inv(\d+)$/.exec(String(c.id)) || [])[1]));
+  if (!at.some((n) => n > 0)) return all.filter((c) => c.status !== "cancelled");
+  const out = Array.from({ length: Math.max(...at.filter((n) => n > 0)) });
+  all.forEach((c, i) => { if (at[i] > 0) out[at[i] - 1] = c; });
+  return out;
+}
 
 /**
  * The costs of a booking as every desk must see them: what was entered
@@ -218,37 +209,27 @@ const lineOfBill = (t, items) => {
 function withPosted(costs, bookings, bills, vendorNames) {
   // A voided reversal brings the cost back. One still waiting for
   // approval counts as done here: the corrected cost waits beside it, and
-  // the two together would double the booking's cost.
-  const reversed = new Set(bills.filter((t) => t.voucher === "journal" &&
-    t.voided !== true &&
-    String(t.refNo || "").endsWith("-REV")).map((t) => String(t.refNo)));
-  const byInvoice = new Map();
-  for (const t of bills) {
-    if (t.voucher !== "bill" || t.voided === true) continue;
-    const ref = String(t.refNo || "");
-    const at = ref.lastIndexOf("-COST-");
-    if (at <= 0 || reversed.has(`${ref}-REV`)) continue;
-    const inv = ref.slice(0, at);
-    if (!byInvoice.has(inv)) byInvoice.set(inv, []);
-    byInvoice.get(inv).push(t);
-  }
+  // the two together would double the booking's cost (costsByInvoice).
+  const byInvoice = costsByInvoice(bills);
   for (const b of bookings) {
-    const posted = byInvoice.get(String(b.invoiceNumber || ""));
-    if (!posted || !b.number) continue;
+    const all = byInvoice.get(String(b.invoiceNumber || "")) || [];
+    const posted = all.filter((x) => x.stands).map((x) => x.t);
+    if (!posted.length || !b.number) continue;
     const doc = costs[b.number] || { components: {}, otherCosts: [] };
-    const live = lines(b).filter((c) => c && c.status !== "cancelled");
+    const services = servicesByLine(b);
+    const on = costPlaces(services.map((c) =>
+      String((((c || {}).fields || {}).title) || (c || {}).kind || "")),
+    String(b.dept || ""), all);
     const links = { ...(doc.links || {}) };
     const components = { ...doc.components };
     const fx = { ...(doc.fx || {}) };
     const otherCosts = [...doc.otherCosts];
     const sums = {};
     for (const t of posted) {
-      const i = billLine(t.description);
-      const c = i == null ? null
-        : live.find((x) => String(x.id) === `inv${i + 1}`) || live[i];
+      const c = services[on.get(String(t.refNo || ""))[0]];
       const vendorName = vendorNames.get(String(t.partyId || "")) || "";
       const amount = whole(t.amountPkr);
-      if (!c) {
+      if (!c || c.status === "cancelled") {
         otherCosts.push({ description: `Posted to vendor · ${t.refNo}`,
           vendor: vendorName, amountPkr: amount });
         continue;
@@ -272,6 +253,7 @@ function withPosted(costs, bookings, bills, vendorNames) {
   return costs;
 }
 
+/** Every booking's costs, by booking number. */
 async function readAll(db) {
   const [snap, bookings, bills, parties] = await Promise.all([
     db.collection(COLLECTION).get(),
@@ -306,11 +288,7 @@ const allocationsOf = (docs, txnId) => {
 };
 
 /** The invoice a cost bill was posted against, or "". */
-const invoiceOfBill = (refNo) => {
-  const ref = String(refNo || "");
-  const at = ref.lastIndexOf("-COST-");
-  return at > 0 ? ref.slice(0, at) : "";
-};
+const invoiceOfBill = (refNo) => invoiceOf({ refNo });
 
 const billStatus = (t, allocated, reversed = false) =>
   (reversed ? "Reversed" : t.voided === true ? "Cancelled"
@@ -508,11 +486,12 @@ const costedNames = (item) =>
 /** A cost bill's own text with the invoice line's words in it cleaned the
  * same way: they follow "Line N: ", or stand before the vendor's name on
  * a posted entry. The vendor's working, his bill number, the booking and
- * a clerk's note stay as written. */
-function billWords(t, invoice, vendorName) {
+ * a clerk's note stay as written. [line] is the line it is for (from 0),
+ * undefined for the whole invoice. */
+function billWords(t, invoice, vendorName, line) {
   const items = Array.isArray((invoice || {}).items) ? invoice.items : [];
-  const at = lineOfBill(t, items);
   // A bill that names no line may be for any: every private fact counts.
+  const at = / — Line \d+: /.test(String(t.description || "")) ? line : -1;
   const details = items[at] ? factsBehind(items, at)
     : items.flatMap((x) => factsOf(x).map(([l, v]) => ({ l, v })));
   const parts = String(t.description || "").split(" — ");
@@ -526,17 +505,17 @@ function billWords(t, invoice, vendorName) {
 
 /** Invoice facts a bill row carries so the sheet can show, in one
  * place, whose sale it costed: account, selling amount, service and
- * passengers (names only). Read from the invoice the bill names;
+ * passengers (names only). Read from the invoice the bill names, and of
+ * it [line] (from 0), undefined for the whole invoice;
  * never invented: a line that names nobody has no passengers. */
-function invoiceFacts(t, invoices) {
+function invoiceFacts(t, invoices, line) {
   const own = invoiceOfBill(t.refNo);
   const inv = own ? invoices.get(own) : null;
   if (!inv) return { invoiceNumber: own, accountName: "",
     accountType: "", sellingPkr: 0, invoiceTotalPkr: 0, line: 0,
     serviceTitle: "", passengers: "" };
   const items = Array.isArray(inv.items) ? inv.items : [];
-  const i = lineOfBill(t, items);
-  const item = i == null ? null : items[i];
+  const item = items[line];
   // A cancelled invoice sold nothing; its vendor's bill may still stand.
   const sale = (x) => (inv.status === "cancelled" ? 0
     : whole((Number(x.qty) || 1) * (Number(x.unitPkr) || 0)));
@@ -548,15 +527,16 @@ function invoiceFacts(t, invoices) {
     invoiceTotalPkr: total,
     // The line as it stands now, from 1; 0 for the whole invoice. The
     // report's total counts each line's sale once by it.
-    line: item ? i + 1 : 0,
+    line: item ? line + 1 : 0,
     serviceTitle: item ? costedWords({ title: item.title,
-      details: factsBehind(items, i) }) : "",
+      details: factsBehind(items, line) }) : "",
     passengers: item ? costedNames(item).join(", ") : "" };
 }
 
 const billRow = (d, linkedDocs, invoices = new Map(), vendorName = "",
-    reversedRefs = new Set()) => {
+    reversedRefs = new Set(), on = new Map()) => {
   const t = d.data() || {};
+  const [line] = on.get(String(t.refNo || "")) || [];
   // A bill posted as the cost of an invoice belongs to that
   // invoice whole: it is not free to give to another booking.
   const own = invoiceOfBill(t.refNo);
@@ -568,12 +548,12 @@ const billRow = (d, linkedDocs, invoices = new Map(), vendorName = "",
     vendorId: String(t.partyId || ""),
     date: String(t.date && t.date.toDate ? t.date.toDate().toISOString()
       : t.date || "").slice(0, 10),
-    description: (own ? billWords(t, invoices.get(own), vendorName)
+    description: (own ? billWords(t, invoices.get(own), vendorName, line)
       : String(t.description || "")).slice(0, 240),
     service: String(t.dept || ""), amountPkr: whole(t.amountPkr),
     currency: String(t.currency || "PKR"),
     amountFx: Number(t.amountFx) || 0, fxRate: Number(t.fxRate) || 0,
-    ...invoiceFacts(t, invoices),
+    ...invoiceFacts(t, invoices, line),
     posted: t.approved !== false && t.voided !== true,
     status: billStatus(t, allocated,
       reversedRefs.has(`${String(t.refNo || "")}-REV`)),
@@ -591,6 +571,35 @@ const reversalsIn = (journals) => new Set(journals.docs
   .filter((t) => t.voided !== true)
   .map((t) => String(t.refNo || "")).filter((r) => r.endsWith("-REV")));
 
+/**
+ * The lines (from 0) of its invoice each cost bill of [docs] is for, by
+ * its reference (cost-places.js). When [docs] are one vendor's only, the
+ * other costs of an invoice are read too where one of his does not say its
+ * line by itself: the bill whose place it took may be another vendor's.
+ */
+async function linesOfBills(db, docs, journals, invoices, hisOnly) {
+  const bills = new Map(docs.map((d) => [d.id, d.data() || {}])
+    .filter(([, t]) => t.voucher === "bill" && invoices.has(invoiceOf(t))));
+  if (hisOnly) {
+    const titles = (t) => (invoices.get(invoiceOf(t)).items || [])
+      .map((x) => (x || {}).title);
+    const unclear = new Set([...bills.values()]
+      .filter((t) => !namesItsLine(titles(t), t)).map(invoiceOf));
+    const more = await Promise.all([...unclear].map((n) =>
+      db.collection("finTxns").where("refNo", ">=", `${n}-COST-`)
+        .where("refNo", "<", `${n}-COST-\uf8ff`).get()));
+    for (const s of more) for (const d of s.docs) bills.set(d.id, d.data() || {});
+  }
+  const on = new Map();
+  for (const [n, costs] of costsByInvoice([...bills.values(),
+    ...journals.docs.map((d) => d.data() || {})])) {
+    for (const [ref, at] of invoiceCosts(invoices.get(n), costs).on) {
+      on.set(ref, at);
+    }
+  }
+  return on;
+}
+
 async function vendorBills(db, vendorId) {
   const id = text(vendorId, 80);
   if (!id) return [];
@@ -605,9 +614,10 @@ async function vendorBills(db, vendorId) {
   const vendorName = party.exists
     ? String((party.data() || {}).name || "") : "";
   const reversedRefs = reversalsIn(journals);
+  const on = await linesOfBills(db, tx.docs, journals, invoices, true);
   return tx.docs.filter((d) => (d.data() || {}).voucher === "bill")
     .map((d) => ({ ...billRow(d, linked.docs, invoices, vendorName,
-      reversedRefs), vendorName }))
+      reversedRefs, on), vendorName }))
     .sort((a, b) => b.date.localeCompare(a.date));
 }
 
@@ -631,10 +641,11 @@ async function allBills(db, { vendorId = "", open = false } = {}) {
     [d.id, String((d.data() || {}).name || "")]));
   const withLinks = linked.docs.filter((d) => (d.data() || {}).links);
   const reversedRefs = reversalsIn(journals);
+  const on = await linesOfBills(db, tx.docs, journals, invoices, id !== "");
   return tx.docs.filter((d) => (d.data() || {}).voucher === "bill")
     .map((d) => {
       const vendorName = names.get(String((d.data() || {}).partyId || "")) || "";
-      const r = billRow(d, withLinks, invoices, vendorName, reversedRefs);
+      const r = billRow(d, withLinks, invoices, vendorName, reversedRefs, on);
       return { ...r, vendorName };
     })
     .filter((r) => !open || (r.status !== "Cancelled" && r.remainingPkr > 0))

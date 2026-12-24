@@ -30,8 +30,8 @@ import '../../data/invoice_costs.dart'
     show
         costEntryWords,
         costLineIndexOf,
-        costLineIndexesOf,
         enteredCostWorking,
+        invoiceCostLines,
         kCostServices,
         linkedInvoiceOf,
         perPersonCostWords,
@@ -39,6 +39,7 @@ import '../../data/invoice_costs.dart'
         saysOurPrice,
         staffCostDetails,
         withoutOurRate;
+import '../../data/cost_places.dart' show costLinesOf;
 import '../../data/cost_steps.dart' show costBillRef;
 import '../../data/doc_numbers.dart';
 import '../../data/document_vault.dart';
@@ -2116,6 +2117,7 @@ class _VoucherDetailDialog extends ConsumerWidget {
     };
     final party = t.partyId == null ? null : parties[t.partyId];
     final docs = ref.watch(invoicesProvider).value ?? const <InvoiceDoc>[];
+    final cost = staffCostDetails(t, docs, ref.watch(costLinesProvider));
     // A vendor bill's reference is `<invoice>-COST-<n>`, never the
     // invoice number: resolve the linked invoice so Costs and
     // vendors / Edit invoice stand on this popup too (owner, 22 Dec).
@@ -2411,9 +2413,9 @@ class _VoucherDetailDialog extends ConsumerWidget {
                   DetailRow('In ${t.currency}',
                       '${t.currency} ${_n.format(t.amountFx)} at '
                       '${t.fxRate} = ${_rs(t.amountPkr)}'),
-                if (staffCostDetails(t, docs).isNotEmpty) ...[
+                if (cost.isNotEmpty) ...[
                   section('VENDOR COST — TO PAY'),
-                  for (final line in staffCostDetails(t, docs))
+                  for (final line in cost)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 4),
                       child: Text(line,
@@ -2434,9 +2436,7 @@ class _VoucherDetailDialog extends ConsumerWidget {
                       '${party.phone.isEmpty ? '' : ' · ${party.phone}'}'),
                 DetailRow(
                     'Narration',
-                    staffCostDetails(t, docs).isNotEmpty
-                        ? staffCostDetails(t, docs).join('\n')
-                        : t.description),
+                    cost.isNotEmpty ? cost.join('\n') : t.description),
                 if (t.serviceLabel.isNotEmpty)
                   DetailRow('Service', t.serviceLabel),
                 if (t.dept != null && t.dept!.isNotEmpty)
@@ -5476,6 +5476,7 @@ class _PartyStatementDialog extends ConsumerWidget {
     final aging = partyAging(party, txns, DateTime.now());
     final balance = partyBalance(party, txns);
     final docs = ref.watch(invoicesProvider).value ?? const <InvoiceDoc>[];
+    final costs = ref.watch(costLinesProvider);
 
     var running = party.openingPkr;
     // The same rows twice. On the screen our staff reads whom a vendor's
@@ -5520,10 +5521,11 @@ class _PartyStatementDialog extends ConsumerWidget {
         paper.addAll(once);
         continue;
       }
-      final cost = staffCostDetails(t, docs);
+      final cost = staffCostDetails(t, docs, costs);
       rows.addAll(row(cost.isEmpty ? t.description : cost.join(' · ')));
-      paper.addAll(
-          row(statementEntryDetails(t, docs, fallback: '').join(' · ')));
+      paper.addAll(row(
+          statementEntryDetails(t, docs, costs: costs, fallback: '')
+              .join(' · ')));
     }
 
     return AlertDialog(
@@ -8278,6 +8280,10 @@ List<String> voucherDetailLines(FinTxn txn, List<InvoiceDoc> docs,
     }
   }
   final costWords = reversedBill?.description.trim() ?? '';
+  // The lines of the invoice this vendor's cost is for.
+  final costLines = invoice == null
+      ? const <int>[]
+      : costLinesOf(txn, invoice, invoiceCostLines(invoice.number, txns));
   final lineIndex = costLineIndexOf(
       txn.description.isNotEmpty && costLineIndexOf(txn.description) != null
           ? txn.description
@@ -8316,12 +8322,7 @@ List<String> voucherDetailLines(FinTxn txn, List<InvoiceDoc> docs,
       // 555" on a line made from a quotation).
       if (txn.voucher == VoucherType.bill ||
           txn.refNo.contains('-COST-')) ...[
-        for (final i in costLineIndexesOf(
-            txn.description.isNotEmpty &&
-                    costLineIndexOf(txn.description) != null
-                ? txn.description
-                : costWords))
-          if (i < invoice.items.length) ...[
+        for (final i in costLines) ...[
             '${invoice.items[i].qty > 1 && !isLegacyPerPersonTransport(invoice.items[i]) ? '${invoice.items[i].qty} × ' : ''}'
                 '${withoutOurRate(invoice.items[i].title)}',
             for (final row in invoice.items[i].detailRows)
@@ -8352,23 +8353,15 @@ List<String> voucherDetailLines(FinTxn txn, List<InvoiceDoc> docs,
           final working = enteredCostWorking(entry);
           if (working.isNotEmpty) return 'Calculation: $working';
         }
-        final indexes = costLineIndexesOf(
-            txn.description.isNotEmpty &&
-                    costLineIndexOf(txn.description) != null
-                ? txn.description
-                : costWords);
-        final units = indexes
-            .where((i) => i < inv.items.length)
-            .fold<int>(
-                0, (a, i) => a + costUnitsOnInvoiceLine(inv.items[i]));
+        final units = costLines.fold<int>(
+            0, (a, i) => a + costUnitsOnInvoiceLine(inv.items[i]));
         if (units < 1) {
           return 'Calculation: PKR '
               '${MoneyFormat().format(txn.amountPkr)}';
         }
         final foreign = txn.currency != 'PKR' && txn.amountFx > 0;
-        final perVehicle = indexes
-            .where((i) => i < inv.items.length)
-            .every((i) => isTransportLine(inv.items[i]));
+        final perVehicle =
+            costLines.every((i) => isTransportLine(inv.items[i]));
         final unitFx =
             money2((foreign ? txn.amountFx : txn.amountPkr) / units);
         return 'Calculation: '
@@ -8433,8 +8426,9 @@ String _plainName(String name) => name
     .toLowerCase()
     .replaceAll(RegExp(r'[^\p{L}\p{N}]', unicode: true), '');
 
-/// The bill of an invoice line: MF-INV-…-COST-2.
-final _costRef = RegExp(r'^(.+)-COST-\d+$');
+/// The bill of an invoice line: MF-INV-…-COST-2, or …-COST-E… once its cost
+/// was changed in the Posting Center.
+final _costRef = RegExp(r'^(.+)-COST-(?:\d+|E[0-9a-z]+)$');
 
 /// Opens Costs and vendors on an invoice that is not among the loaded
 /// ones, by the number that stands in the bill's reference.

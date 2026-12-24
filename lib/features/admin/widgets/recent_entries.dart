@@ -262,7 +262,8 @@ class _RecentEntriesCardState extends ConsumerState<RecentEntriesCard> {
     void open() => payment
         ? showPaymentEntry(context, ref, e.row)
         : showVoucherDetail(context, e.first);
-    final costs = staffCostDetails(e.first, docs);
+    final costs =
+        staffCostDetails(e.first, docs, ref.watch(costLinesProvider));
     final label = Text(e.label,
         style: AppType.bodySmall(color: cc.ink800)
             .copyWith(fontWeight: FontWeight.w700));

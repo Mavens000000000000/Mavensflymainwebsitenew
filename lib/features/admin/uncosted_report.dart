@@ -13,6 +13,7 @@ import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../core/utils/export/exporter.dart';
 import '../../core/utils/format.dart';
+import '../../data/cost_places.dart';
 import '../../data/finance_providers.dart';
 import '../../data/invoice_costs.dart';
 import '../../data/models/cms_models.dart';
@@ -22,6 +23,10 @@ import 'invoice_costs_dialog.dart';
 import 'vendor_bill_trail.dart';
 import 'widgets/admin_ui.dart';
 
+/// A standing cost that is for no service of its invoice (cost_places.dart);
+/// [canSay] while a service that takes it has none.
+typedef UnplacedCost = ({FinTxn bill, bool canSay});
+
 typedef UncostedRow = ({
   InvoiceDoc invoice,
   int done,
@@ -30,12 +35,23 @@ typedef UncostedRow = ({
   /// The lines with no cost against them.
   List<InvoiceItem> missing,
   num missingSalePkr,
+  List<UnplacedCost> whole,
 });
 
-/// Every live invoice with at least one service that has no vendor
-/// cost standing against it, the largest uncosted sale first.
+/// An invoice whose costs somebody has to look at: a cost that does not say
+/// for which of the services [open] it is, which have none, or that names
+/// one which is not on the invoice now; and what stands twice on one.
+typedef CostsToCheck = ({
+  InvoiceDoc invoice,
+  List<UnplacedCost> whole,
+  List<InvoiceItem> open,
+  List<List<FinTxn>> twice,
+});
+
 /// Invoice number to the lines whose cost is an existing vendor bill
-/// linked on the booking: costed, though no bill names the invoice.
+/// linked on the booking: costed, though no bill names the invoice. A bill
+/// posted against the invoice itself is read from the ledger, by the one
+/// rule that tells its line, and not a second time from here.
 final linkedInvoiceLinesProvider = Provider<Map<String, Set<int>>>((ref) {
   final costs = ref.watch(bookingCostsProvider).value ?? const {};
   final out = <String, Set<int>>{};
@@ -48,7 +64,7 @@ final linkedInvoiceLinesProvider = Provider<Map<String, Set<int>>>((ref) {
         if (c.status != ComponentStatus.cancelled) c,
     ];
     for (final (i, c) in live.indexed) {
-      if (!links.containsKey(c.id)) continue;
+      if (links[c.id]?.posted ?? true) continue;
       final m = RegExp(r'^inv(\d+)$').firstMatch(c.id);
       (out[b.invoiceNumber] ??= {})
           .add(m == null ? i : int.parse(m.group(1)!) - 1);
@@ -57,34 +73,127 @@ final linkedInvoiceLinesProvider = Provider<Map<String, Set<int>>>((ref) {
   return out;
 });
 
+bool _sold(InvoiceDoc d) =>
+    d.kind == 'invoice' && d.status != 'cancelled' && d.items.isNotEmpty;
+
+/// The lines (from 0) of [d] that have no cost: neither one of [places] nor a
+/// vendor bill linked on the booking.
+List<int> _open(
+        InvoiceDoc d, CostPlaces places, Map<String, Set<int>> linked) =>
+    [
+      for (final i in places.noCost)
+        if (!(linked[d.number]?.contains(i) ?? false)) i,
+    ];
+
+UnplacedCost _unplaced(CostPlaces places, InvoiceCostLine l) =>
+    (bill: l.bill, canSay: places.linesFor(l).any((x) => x.free));
+
+/// Every live invoice with at least one service that has no vendor cost
+/// standing against it, the largest uncosted sale first. One where each such
+/// service can have a cost of the whole invoice ([CostPlaces.mayCover]) is
+/// not among them, as if nothing was entered: it stands in [costsToCheck].
 List<UncostedRow> uncostedInvoices(List<InvoiceDoc> invoices, List<FinTxn> txns,
     [Map<String, Set<int>> linked = const {}]) {
-  final bills = standingCostBills(txns);
+  final costs = costLinesByInvoice(txns);
   final out = <UncostedRow>[];
   for (final d in invoices) {
-    if (d.kind != 'invoice' || d.status == 'cancelled' || d.items.isEmpty) {
-      continue;
-    }
-    final costed = <int>{
-      for (final b in bills[d.number] ?? const <FinTxn>[])
-        if (costLineIndexOf(b.description) case final int i) i,
-      ...?linked[d.number],
-    };
-    final missing = [
-      for (var i = 0; i < d.items.length; i++)
-        if (!costed.contains(i)) d.items[i],
-    ];
-    if (missing.isEmpty) continue;
+    if (!_sold(d)) continue;
+    final places = CostPlaces(d, costs[d.number] ?? const []);
+    final open = _open(d, places, linked);
+    if (open.isEmpty || places.mayCover(open)) continue;
+    final missing = [for (final i in open) d.items[i]];
     out.add((
       invoice: d,
       done: d.items.length - missing.length,
       of: d.items.length,
       missing: missing,
       missingSalePkr: missing.fold(0, (s, i) => s + i.totalPkr),
+      whole: [for (final l in places.whole) _unplaced(places, l)],
     ));
   }
   return out..sort((a, b) => b.missingSalePkr.compareTo(a.missingSalePkr));
 }
+
+/// Every live invoice whose costs somebody has to look at, the newest first.
+/// A cost on no service is said once: on the card of [uncostedInvoices] as
+/// long as the invoice stands there, else here, unless it says itself that
+/// it belongs to none.
+List<CostsToCheck> costsToCheck(List<InvoiceDoc> invoices, List<FinTxn> txns,
+    [Map<String, Set<int>> linked = const {}]) {
+  final costs = costLinesByInvoice(txns);
+  final out = <CostsToCheck>[];
+  for (final d in invoices) {
+    if (!_sold(d) || !costs.containsKey(d.number)) continue;
+    final places = CostPlaces(d, costs[d.number]!);
+    final open = _open(d, places, linked);
+    final whole = [
+      if (open.isEmpty || places.mayCover(open))
+        for (final l in places.whole)
+          // Beside services that all have their cost, one more is an extra.
+          if (costTitleOf(l.bill).isNotEmpty ||
+              open.isNotEmpty && !saysWholeInvoice(l.bill))
+            _unplaced(places, l),
+    ];
+    final twice = [
+      for (final group in places.twice) [for (final l in group) l.bill],
+    ];
+    if (whole.isEmpty && twice.isEmpty) continue;
+    out.add((
+      invoice: d,
+      whole: whole,
+      open: [
+        if (whole.isNotEmpty)
+          for (final i in open) d.items[i],
+      ],
+      twice: twice,
+    ));
+  }
+  return out
+    ..sort((a, b) => (b.invoice.createdAt ?? DateTime(2000))
+        .compareTo(a.invoice.createdAt ?? DateTime(2000)));
+}
+
+/// What stands in the place of the missing costs when there are none: [said],
+/// unless one of [check] has a service without a cost of its own. [newest]
+/// is the number of invoices and receipts that were looked at when there are
+/// older ones.
+String noneMissingWords(List<CostsToCheck> check, String said, {int? newest}) {
+  final n = check.where((c) => c.open.isNotEmpty).length;
+  if (n == 0) {
+    return newest == null
+        ? said
+        : 'No missing cost in the newest $newest invoices and receipts. Older '
+            'ones were not looked at.';
+  }
+  return 'Every invoice has its costs, but ${n == 1 ? '1 has' : '$n have'} a '
+      'cost that does not say which service it paid for: see '
+      '“$kCostsToCheckTitle” below.'
+      '${newest == null ? '' : ' Only the newest $newest invoices and '
+          'receipts were looked at.'}';
+}
+
+/// The [costsToCheck] under a heading of their own, in a window; nothing when
+/// there are none.
+List<Widget> _toCheck(List<CostsToCheck> rows) => [
+      if (rows.isNotEmpty) ...[
+        Padding(
+          key: const ValueKey('costs-to-check'),
+          padding:
+              const EdgeInsets.only(top: AppSpace.md, bottom: AppSpace.sm),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('$kCostsToCheckTitle (${rows.length})',
+                  style: AppType.h3(color: cc.textPrimary)
+                      .copyWith(fontSize: 15)),
+              Text(kCostsToCheckNote,
+                  style: AppType.bodySmall(color: cc.textTertiary)),
+            ],
+          ),
+        ),
+        for (final r in rows) CostsToCheckCard(r),
+      ],
+    ];
 
 Future<void> showUncostedReport(BuildContext context) => showDialog<void>(
     context: context, builder: (_) => const UncostedReportDialog());
@@ -110,6 +219,9 @@ class UncostedReportDialog extends ConsumerWidget {
         ? null
         : uncostedInvoices(
             invoices, txns, ref.watch(linkedInvoiceLinesProvider));
+    final check = invoices == null || txns == null
+        ? const <CostsToCheck>[]
+        : costsToCheck(invoices, txns, ref.watch(linkedInvoiceLinesProvider));
     final total = (rows ?? const <UncostedRow>[])
         .fold<num>(0, (s, r) => s + r.missingSalePkr);
     const headers = [
@@ -140,11 +252,13 @@ class UncostedReportDialog extends ConsumerWidget {
               rows == null
                   ? 'Loading…'
                   : rows.isEmpty
-                      ? invoices!.length >= ref.watch(invoicesWindowProvider)
-                          ? 'No missing cost in the newest '
-                              '${invoices.length} invoices and receipts. '
-                              'Older ones were not looked at.'
-                          : 'Every service on every invoice has a vendor cost.'
+                      ? noneMissingWords(
+                          check,
+                          'Every service on every invoice has a vendor cost.',
+                          newest: invoices!.length >=
+                                  ref.watch(invoicesWindowProvider)
+                              ? invoices.length
+                              : null)
                       : '${rows.length} invoice${rows.length == 1 ? '' : 's'}, '
                           '${moneyPkr(total)} of sales with no cost '
                           'against them. Profit on these is not known.',
@@ -161,6 +275,7 @@ class UncostedReportDialog extends ConsumerWidget {
                 shrinkWrap: true,
                 children: [
                   for (final r in rows) UncostedCard(r),
+                  ..._toCheck(check),
                 ],
               ),
       ),
@@ -189,8 +304,65 @@ class UncostedReportDialog extends ConsumerWidget {
   }
 }
 
+/// One posted cost and the button that puts it right: side by side where
+/// there is room, the button under the words on a phone.
+class _CostFact extends StatelessWidget {
+  const _CostFact(this.said, this.detail, {super.key, this.button});
+  final String said;
+  final String detail;
+  final Widget? button;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(top: AppSpace.xs),
+        child: LayoutBuilder(builder: (context, box) {
+          final words = Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(said,
+                  style: AppType.bodySmall(color: cc.warning)
+                      .copyWith(fontWeight: FontWeight.w700)),
+              Text(detail, style: AppType.bodySmall(color: cc.textSecondary)),
+            ],
+          );
+          final button = this.button;
+          if (button == null) return words;
+          return box.maxWidth < 520
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    words,
+                    const SizedBox(height: AppSpace.xs),
+                    button,
+                  ],
+                )
+              : Row(children: [
+                  Expanded(child: words),
+                  const SizedBox(width: AppSpace.sm),
+                  button,
+                ]);
+        }),
+      );
+}
+
+/// "Say which service it paid for", for [bill] of [d].
+Widget _sayWhich(BuildContext context, InvoiceDoc d, FinTxn bill) =>
+    OutlinedButton(
+      key: ValueKey('costs-say-which-${bill.refNo}'),
+      onPressed: () => showInvoiceCosts(context, d, placing: bill.refNo),
+      child: const Text('Say which service it paid for'),
+    );
+
+/// The name of the vendor a bill is owed to.
+String Function(FinTxn bill) _vendorOf(WidgetRef ref) {
+  final parties = ref.watch(partiesProvider).value ?? const <Party>[];
+  return (b) =>
+      parties.where((p) => p.id == b.partyId).firstOrNull?.name ??
+      'Vendor removed';
+}
+
 /// One invoice with services still to cost, and the way in to cost it.
-class UncostedCard extends StatelessWidget {
+class UncostedCard extends ConsumerWidget {
   const UncostedCard(this.r, {super.key, this.canEnter = true});
   final UncostedRow r;
 
@@ -198,7 +370,8 @@ class UncostedCard extends StatelessWidget {
   final bool canEnter;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final nameOf = _vendorOf(ref);
     return Container(
       key: ValueKey('uncosted-${r.invoice.number}'),
       margin: const EdgeInsets.only(bottom: 6),
@@ -256,6 +429,88 @@ class UncostedCard extends StatelessWidget {
                   '• ${i.title}  (${moneyPkr(i.totalPkr)})',
                   style: AppType.bodySmall(
                       color: cc.textPrimary)),
+            ),
+          for (final (:bill, :canSay) in r.whole)
+            _CostFact(
+              '${onNoServiceWords(bill)}.',
+              '${nameOf(bill)} · ${bill.refNo}',
+              key: ValueKey('uncosted-whole-${bill.refNo}'),
+              button: canEnter && canSay
+                  ? _sayWhich(context, r.invoice, bill)
+                  : null,
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// What stands over the [costsToCheck], and under it.
+const kCostsToCheckTitle = 'Costs to look at';
+const kCostsToCheckNote = 'A cost is posted, but it does not say for which '
+    'service, or it names one that is not on the invoice now, or one service '
+    'has it twice.';
+
+/// One invoice of [costsToCheck]: what is posted, to whom, and the way in to
+/// put it right.
+class CostsToCheckCard extends ConsumerWidget {
+  const CostsToCheckCard(this.r, {super.key, this.canEnter = true});
+  final CostsToCheck r;
+
+  /// False for a login that may read the list but not enter costs.
+  final bool canEnter;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final d = r.invoice;
+    final nameOf = _vendorOf(ref);
+    Widget open() => OutlinedButton(
+          key: ValueKey('costs-open-${d.number}'),
+          onPressed: () => showInvoiceCosts(context, d),
+          child: const Text('Open its costs'),
+        );
+    return Container(
+      key: ValueKey('costs-to-check-${d.number}'),
+      margin: const EdgeInsets.only(bottom: 6),
+      padding: const EdgeInsets.all(AppSpace.smd),
+      decoration: BoxDecoration(
+        color: cc.surface,
+        borderRadius: BorderRadius.circular(AppRadius.sm),
+        border: Border.all(color: cc.line),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('${d.number}  ·  ${d.customerName}',
+              style: AppType.body(color: cc.textPrimary)
+                  .copyWith(fontWeight: FontWeight.w700)),
+          for (final (:bill, :canSay) in r.whole)
+            _CostFact(
+              '${onNoServiceWords(bill)}.',
+              '${nameOf(bill)} · ${bill.refNo}',
+              button: !canEnter
+                  ? null
+                  : canSay
+                  ? _sayWhich(context, d, bill)
+                  : open(),
+            ),
+          if (r.open.isNotEmpty) ...[
+            const SizedBox(height: AppSpace.xs),
+            Text('No cost of ${r.open.length == 1 ? 'its' : 'their'} own:',
+                style: AppType.bodySmall(color: cc.textSecondary)),
+            for (final i in r.open)
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: Text('• ${i.title}  (${moneyPkr(i.totalPkr)})',
+                    style: AppType.bodySmall(color: cc.textPrimary)),
+              ),
+          ],
+          for (final bills in r.twice)
+            _CostFact(
+              twiceWords(bills, on: 'one service'),
+              '${{for (final b in bills) nameOf(b)}.join(', ')} · '
+              '${bills.map((b) => b.refNo).join(', ')}',
+              button: canEnter ? open() : null,
             ),
         ],
       ),
@@ -326,6 +581,9 @@ class _CostingReportState extends ConsumerState<CostingReportDialog> {
         ? null
         : uncostedInvoices(
             invoices, txns, ref.watch(linkedInvoiceLinesProvider));
+    final check = invoices == null || txns == null
+        ? const <CostsToCheck>[]
+        : costsToCheck(invoices, txns, ref.watch(linkedInvoiceLinesProvider));
     final accounts = uncostedByAccount(rows ?? const []);
     final total = (rows ?? const <UncostedRow>[])
         .fold<num>(0, (s, r) => s + r.missingSalePkr);
@@ -374,8 +632,10 @@ class _CostingReportState extends ConsumerState<CostingReportDialog> {
               rows == null
                   ? 'Loading…'
                   : rows.isEmpty
-                      ? 'Every service on every invoice in the console '
-                          'has a vendor cost.'
+                      ? noneMissingWords(
+                          check,
+                          'Every service on every invoice in the console '
+                          'has a vendor cost.')
                       : '${accounts.length} account'
                           '${accounts.length == 1 ? '' : 's'}, '
                           '${rows.length} invoice'
@@ -465,6 +725,7 @@ class _CostingReportState extends ConsumerState<CostingReportDialog> {
                           ]),
                         ),
                     ],
+                  ..._toCheck(check),
                 ],
               ),
       ),

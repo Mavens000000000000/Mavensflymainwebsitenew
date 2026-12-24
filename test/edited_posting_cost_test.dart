@@ -2,7 +2,8 @@
 // a new bill numbered by its moment, `<invoice>-COST-E…`. "Costs and
 // vendors" on the invoice counted only the numbered bills: it showed a
 // cost of 144,000 where the ledger held 179,000, and offered that visa
-// for a cost again.
+// for a cost again. It did so once more for the bills that name their
+// visa by its title alone (the owner's invoice of 22 December).
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -72,11 +73,11 @@ void main() {
   });
 
   // The second text is what stands on the bills changed before the
-  // server wrote the line number: the money counts, the line is not
-  // guessed.
-  for (final (what, line, costed) in [
-    ('with its line number', 'Line 3: ', '5 of 5'),
-    ('from before the line number', '', '4 of 5'),
+  // server wrote the line number: the traveller is named in it, so it is
+  // the cost of his visa and nobody is asked for it again.
+  for (final (what, line) in [
+    ('with its line number', 'Line 3: '),
+    ('from before the line number', ''),
   ]) {
     testWidgets('Costs and vendors counts the changed cost, $what', (t) async {
       t.view.physicalSize = const Size(1280, 1800);
@@ -105,8 +106,10 @@ void main() {
       String said(String key) =>
           t.widget<Text>(find.byKey(ValueKey(key))).data ?? '';
       expect(said('cost-total'), 'PKR 179,000');
-      expect(said('cost-progress'), costed);
+      expect(said('cost-progress'), '5 of 5');
+      expect(find.text('Add cost'), findsNothing);
       expect(find.textContaining('$_n-COST-Emxybs336'), findsWidgets);
+      expect(uncostedInvoices([_invoice], _ledger(line)), isEmpty);
     });
   }
 }

@@ -457,13 +457,15 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
     // A vendor's bill in its clean words, everything else as written. On
     // the screen our staff reads whom an older bill is for; the PDF and
     // the Excel may go to the vendor and never say it.
+    final costs = ref.watch(costLinesProvider);
     String said(FinTxn t) {
-      final cost = staffCostDetails(t, docs);
+      final cost = staffCostDetails(t, docs, costs);
       return cost.isEmpty ? t.description : cost.join(' · ');
     }
 
     String onPaper(FinTxn t) =>
-        statementEntryDetails(t, docs, fallback: '').join(' · ');
+        statementEntryDetails(t, docs, costs: costs, fallback: '')
+            .join(' · ');
     final partyList =
         ref.watch(partiesProvider).value ?? const <Party>[];
     final parties = {for (final p in partyList) p.id: p.name};

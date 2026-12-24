@@ -6,6 +6,7 @@
 library;
 
 import '../core/utils/format.dart';
+import 'cost_places.dart';
 import 'finance_providers.dart';
 import 'invoice_service_lines.dart'
     show HotelRateMode, isHotelLine, isTransportLine;
@@ -193,15 +194,17 @@ bool isReversedCostPair(FinTxn t, Set<String> reversalRefs) {
 /// of the invoice, so the cost can be shown under that line again.
 String costLineTag(int index, String title) => 'Line ${index + 1}: $title';
 
-/// The invoice line (from 0) a posted cost was entered for, or null
-/// for a cost entered against the invoice as a whole.
+/// The number (from 0) of the line a posted cost names in its own words, or
+/// null when it names none. Which service of the invoice it is for is told
+/// by [CostPlaces]: a line taken off since moves the numbers, and a bill
+/// may name its line by the title alone.
 int? costLineIndexOf(String description) {
   final m = RegExp(r' — Line (\d+): ').firstMatch(description);
   final n = m == null ? null : int.tryParse(m.group(1)!);
   return n == null || n < 1 ? null : n - 1;
 }
 
-/// Every invoice line (from 0) a posted cost was entered for — one
+/// Every line number (from 0) a posted cost names in its own words — one
 /// bill normally covers one line, but a bill entered against several
 /// lines of the same vendor carries a tag for each.
 List<int> costLineIndexesOf(String description) => [
@@ -488,14 +491,18 @@ final _ourPriceRow = RegExp(
 /// The working of his own cost and what staff wrote after it stay.
 String costEntryWords(FinTxn txn) {
   final words = txn.description;
+  if (!txn.refNo.contains('-COST-')) return words;
   final tags = RegExp(r' — Line \d+: ').allMatches(words);
-  if (tags.isEmpty || !txn.refNo.contains('-COST-')) return words;
   // The title ends where the working starts.
   final working = costWorkingWords(txn);
   if (working.isNotEmpty) {
     final end = words.indexOf(working);
-    return withoutOurRate(words.substring(0, end)) + words.substring(end);
+    final title = words.substring(0, end);
+    return (tags.isEmpty ? title : withoutOurRate(title)) +
+        shownCostWorking(txn) +
+        words.substring(end + working.length);
   }
+  if (tags.isEmpty) return words;
   // In a bill from before the working was written it ends at the next long
   // dash, unless a route or a hotel was typed with one ("Jeddah — Makkah"):
   // there our price is known by the words a quotation puts it in.
@@ -578,10 +585,11 @@ List<String> passengerNamesOnLine(InvoiceItem item) {
 /// [costStatementDetails] for the windows of our own staff. Nothing while
 /// the bill's invoice is not loaded: they then show its own text, which
 /// names the customer, the booking and the traveller.
-List<String> staffCostDetails(FinTxn txn, Iterable<InvoiceDoc> invoices) =>
+List<String> staffCostDetails(FinTxn txn, Iterable<InvoiceDoc> invoices,
+        Map<String, List<InvoiceCostLine>> costs) =>
     linkedInvoiceOf(txn, invoices) == null
         ? const []
-        : costStatementDetails(txn, invoices);
+        : costStatementDetails(txn, invoices, costs);
 
 /// The clean vendor-statement narration of a cost bill (owner,
 /// 22 Dec): vendor bill number, linked invoice number, the costed
@@ -594,8 +602,12 @@ List<String> staffCostDetails(FinTxn txn, Iterable<InvoiceDoc> invoices) =>
 /// an older one is told from the bill alone (its number, the service of
 /// its cost account, the cost): its own text names our customer, and the
 /// line's title with a passport or the rate we sell at.
+///
+/// [costs] are the costs of all invoices (`costLinesProvider`): of lines
+/// alike, all of them together tell which one a bill is for.
 List<String> costStatementDetails(
-    FinTxn txn, Iterable<InvoiceDoc> invoices) {
+    FinTxn txn, Iterable<InvoiceDoc> invoices,
+    [Map<String, List<InvoiceCostLine>> costs = const {}]) {
   if (txn.voucher != VoucherType.bill && !txn.refNo.contains('-COST-')) {
     return const [];
   }
@@ -605,11 +617,10 @@ List<String> costStatementDetails(
   final number = invoice?.number ?? txn.refNo.substring(0, costAt);
   final items = invoice?.items ?? const <InvoiceItem>[];
   final money = MoneyFormat();
-  final indexes = [
-    for (final i in costLineIndexesOf(txn.description))
-      if (i < items.length) i,
-  ];
-  final working = costWorkingWords(txn);
+  final indexes = invoice == null
+      ? const <int>[]
+      : costLinesOf(txn, invoice, costs[number] ?? const []);
+  final working = shownCostWorking(txn);
   String costLine() {
     if (working.isNotEmpty) return 'Cost: $working';
     // An old total-only bill: derive the per-pax figure from the
@@ -720,15 +731,20 @@ String costWorkingWords(FinTxn bill) {
   return '';
 }
 
+/// That working as it is shown, `PKR 36,100 per person × 1 person = PKR
+/// 36,100`: the Posting Center writes its figures without commas.
+String shownCostWorking(FinTxn bill) {
+  final money = MoneyFormat();
+  return costWorkingWords(bill).replaceAllMapped(
+      RegExp(r'([A-Z]{3}) (\d{4,}(?:\.\d+)?)'),
+      (m) => '${m[1]} ${money.format(num.parse(m[2]!))}');
+}
+
 /// The working [bill] was entered with, for its voucher. '' when it has
 /// none, and when the words no longer come to the rupees posted: the
 /// voucher editor changes the amount and leaves the words.
 String enteredCostWorking(FinTxn bill) {
-  final money = MoneyFormat();
-  // The Posting Center writes its figures without commas.
-  final words = costWorkingWords(bill).replaceAllMapped(
-      RegExp(r'([A-Z]{3}) (\d{4,}(?:\.\d+)?)'),
-      (m) => '${m[1]} ${money.format(num.parse(m[2]!))}');
+  final words = shownCostWorking(bill);
   final rupees = RegExp(r'PKR (\d[\d,]*(?:\.\d+)?)').allMatches(words);
   if (rupees.isEmpty) return '';
   final posts = num.parse(rupees.last[1]!.replaceAll(',', ''));
@@ -796,7 +812,7 @@ class LineCosting {
   /// = PKR 108,570` — vendor, per-pax working and total in one line,
   /// the same words on every surface.
   String get summary {
-    final working = costWorkingWords(bill);
+    final working = shownCostWorking(bill);
     final money = MoneyFormat();
     final body = working.isNotEmpty
         ? working
@@ -811,8 +827,9 @@ class LineCosting {
 
 /// The standing costing of line [lineIndex] (and [service], when
 /// given — a package line is costed part by part) on [invoice], or
-/// null when that service has no cost yet. [personsOf] reads the
-/// person count of a line.
+/// null when that service has no cost yet. A line that takes one service
+/// has its cost whatever account that was posted to. [personsOf] reads
+/// the person count of a line.
 LineCosting? costingForLine(
   InvoiceDoc invoice,
   int lineIndex,
@@ -821,22 +838,20 @@ LineCosting? costingForLine(
   required String Function(String vendorId) vendorNameOf,
   required int Function(InvoiceItem item) personsOf,
 }) {
-  final reversed = {
-    for (final t in txns)
-      if (t.voucher == VoucherType.journal &&
-          !t.voided &&
-          t.refNo.endsWith('-REV'))
-        t.refNo,
-  };
-  for (final t in txns) {
-    if (t.voucher != VoucherType.bill || t.voided) continue;
-    if (!t.refNo.startsWith('${invoice.number}-COST-')) continue;
-    if (reversed.contains(costReversalRef(t.refNo))) continue;
-    if (!costLineIndexesOf(t.description).contains(lineIndex)) continue;
-    if (service.isNotEmpty && costServiceOf(t) != service) continue;
+  final places = CostPlaces(invoice, invoiceCostLines(invoice.number, txns));
+  final parts = lineIndex < invoice.items.length &&
+      costChoicesForLine(invoice.items[lineIndex].title,
+                  fallback: invoice.dept)
+              .services
+              .length >
+          1;
+  for (final l in places.onLine(lineIndex)) {
+    if (parts && service.isNotEmpty && costServiceOf(l.bill) != service) {
+      continue;
+    }
     return LineCosting(
-      t,
-      vendorNameOf(t.partyId ?? ''),
+      l.bill,
+      vendorNameOf(l.bill.partyId ?? ''),
       lineIndex < invoice.items.length
           ? personsOf(invoice.items[lineIndex])
           : 0,
@@ -863,18 +878,12 @@ List<T> vendorsForService<T>(List<T> vendors, String service,
   return marked.any((v) => servicesOf(v).contains(service)) ? marked : vendors;
 }
 
-/// How many lines of [invoice] have a cost still standing, of how many.
-/// A package counts once, as soon as any of its parts is costed.
+/// How many lines of [invoice] have a cost still standing, of how many,
+/// by its [costs] ([costLinesByInvoice]). A package counts once, as soon
+/// as any of its parts is costed.
 ({int done, int of}) costProgress(
-    InvoiceDoc invoice, Iterable<FinTxn> standingBills) {
-  final lines = <int>{
-    for (final b in standingBills)
-      if (costLineIndexOf(b.description) case final int i
-          when i < invoice.items.length)
-        i,
-  };
-  return (done: lines.length, of: invoice.items.length);
-}
+        InvoiceDoc invoice, Iterable<InvoiceCostLine> costs) =>
+    CostPlaces(invoice, costs).progress;
 
 /// The cost bills still standing (not voided, not reversed), by invoice
 /// number.
@@ -982,29 +991,35 @@ String perVehicleCostWords({
       'at ${costRateWords(fxRate)} = PKR ${money.format(amountPkr)}';
 }
 
-/// Is [link]'s bill for line [lineIndex] already standing in [txns]?
-/// The same vendor, the same amount, tagged for the same line: a
-/// re-save must never post it twice.
-bool serviceCostAlreadyPosted(
-    String invoiceNumber, ServiceCostLink link, int lineIndex,
-    Iterable<FinTxn> txns) {
-  final tag = ' — Line ${lineIndex + 1}: ';
-  final reversed = {
-    for (final t in txns)
-      if (t.voucher == VoucherType.journal &&
-          !t.voided &&
-          t.refNo.endsWith('-REV'))
-        t.refNo,
-  };
-  return txns.any((t) =>
-      t.voucher == VoucherType.bill &&
-      !t.voided &&
-      t.refNo.startsWith('$invoiceNumber-COST-') &&
-      !reversed.contains(costReversalRef(t.refNo)) &&
-      t.partyId == link.vendorId &&
-      t.amountPkr == link.amountPkr &&
-      t.description.contains(tag));
+/// The standing costs of [service] that are line [lineIndex]'s of [invoice]
+/// beyond doubt, for the form that posts a cost with a line added in it: a
+/// bill that says the title only this line has ([CostPlaces.names]), and one
+/// that is not among [before], the references of the bills the invoice had
+/// before the form posted any. Any other that stands on the line may be the
+/// bill of a service that was taken off, or of a line alike.
+List<FinTxn> ownCostsOf(
+  InvoiceDoc invoice,
+  int lineIndex,
+  String service,
+  Iterable<FinTxn> txns, {
+  Set<String>? before,
+}) {
+  if (lineIndex >= invoice.items.length) return const [];
+  final places = CostPlaces(invoice, invoiceCostLines(invoice.number, txns));
+  final parts = costChoicesForLine(invoice.items[lineIndex].title,
+              fallback: invoice.dept)
+          .services
+          .length >
+      1;
+  return [
+    for (final l in places.onLine(lineIndex))
+      if ((!parts || costServiceOf(l.bill) == service) &&
+          (places.names(l.bill.refNo, lineIndex) ||
+              before != null && !before.contains(l.bill.refNo)))
+        l.bill,
+  ];
 }
+
 String costReversalRef(String billRef) => '$billRef-REV';
 
 /// The ledger document id for a reference: one document per reference,
@@ -1025,7 +1040,7 @@ class InvoiceCostLine {
 
 /// The cost lines of [invoiceNumber], in the order they were posted.
 List<InvoiceCostLine> invoiceCostLines(
-    String invoiceNumber, List<FinTxn> txns) {
+    String invoiceNumber, Iterable<FinTxn> txns) {
   final prefix = '$invoiceNumber-COST-';
   final reversals = {
     for (final t in txns)
@@ -1048,6 +1063,27 @@ List<InvoiceCostLine> invoiceCostLines(
           n(t) > 0)
         InvoiceCostLine(t, reversals[costReversalRef(t.refNo)]),
   ]..sort((a, b) => n(a.bill).compareTo(n(b.bill)));
+}
+
+/// The cost lines of every invoice, by its number: [invoiceCostLines] of
+/// them all in one go, for the lists.
+Map<String, List<InvoiceCostLine>> costLinesByInvoice(List<FinTxn> txns) {
+  final reversals = {
+    for (final t in txns)
+      if (t.voucher == VoucherType.journal &&
+          !t.voided &&
+          t.refNo.endsWith('-REV'))
+        t.refNo: t,
+  };
+  final out = <String, List<InvoiceCostLine>>{};
+  for (final t in txns) {
+    if (t.voucher != VoucherType.bill) continue;
+    final at = t.refNo.lastIndexOf('-COST-');
+    if (at <= 0) continue;
+    (out[t.refNo.substring(0, at)] ??= [])
+        .add(InvoiceCostLine(t, reversals[costReversalRef(t.refNo)]));
+  }
+  return out;
 }
 
 int nextCostNumber(String invoiceNumber, List<FinTxn> txns) {
@@ -1102,15 +1138,16 @@ Map<String, num> ledgerCostByInvoice(List<FinTxn> txns) {
 }
 
 /// Sale less posted vendor cost, or null when no cost is posted.
-/// [partial] is true while some service line has no cost yet.
+/// [partial] is true while some service line has no cost yet, by [costs]
+/// ([costLinesByInvoice]).
 ({num pkr, double percent, bool partial})? invoiceProfit(InvoiceDoc d,
-    Map<String, num> costTotals, Map<String, List<FinTxn>>? costBills) {
+    Map<String, num> costTotals, Map<String, List<InvoiceCostLine>>? costs) {
   final cost = costTotals[d.number];
   if (d.kind != 'invoice' || cost == null) return null;
   final pkr = d.revenuePkr - cost;
   final p = d.items.isEmpty
       ? null
-      : costProgress(d, costBills?[d.number] ?? const []);
+      : costProgress(d, costs?[d.number] ?? const []);
   return (
     pkr: pkr,
     percent: d.revenuePkr == 0 ? 0 : pkr * 100 / d.revenuePkr,

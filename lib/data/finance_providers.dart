@@ -3,6 +3,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'firebase/firebase_bootstrap.dart';
+import 'invoice_costs.dart' show InvoiceCostLine, costLinesByInvoice;
 import 'models/finance_models.dart';
 
 /// Finance streams + pure accounting computations. All heavy math is
@@ -43,6 +44,12 @@ final partiesProvider = StreamProvider<List<Party>>((ref) => _col(
 final finTxnsProvider = StreamProvider<List<FinTxn>>((ref) => _col(
     'finTxns', FinTxn.fromMap,
     sort: (a, b) => b.date.compareTo(a.date)));
+
+/// The costs of all invoices ([costLinesByInvoice]), worked out once for each
+/// change of the ledger: of lines alike, all the costs of an invoice together
+/// tell which one a vendor's bill is for.
+final costLinesProvider = Provider<Map<String, List<InvoiceCostLine>>>((ref) =>
+    costLinesByInvoice(ref.watch(finTxnsProvider).value ?? const []));
 
 final bookingFilesProvider = StreamProvider<List<BookingFile>>((ref) =>
     _col('bookingFiles', BookingFile.fromMap,

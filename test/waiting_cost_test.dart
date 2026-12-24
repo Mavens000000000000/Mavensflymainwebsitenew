@@ -96,7 +96,7 @@ List<String> _entries(MemStore store) => [
     ]..sort();
 
 /// The cost of 240,000 a clerk who may not approve has posted, on line 1
-/// or on no line.
+/// or on no line, which the window says in the bill.
 FinTxn _bill({bool approved = false, bool line = true}) => buildCostBill(
     invoice: _invoice,
     n: 1,
@@ -107,7 +107,9 @@ FinTxn _bill({bool approved = false, bool line = true}) => buildCostBill(
     by: 'clerk@example.test',
     approved: approved,
     now: DateTime(2026, 12, 21, 11),
-    note: line ? costLineTag(0, _invoice.items.first.title) : 'Extra beds');
+    note: line
+        ? costLineTag(0, _invoice.items.first.title)
+        : 'For the whole invoice — Extra beds');
 
 /// The same cost made 250,000 on the invoice form.
 const ServiceCostLink _changed = (
@@ -267,7 +269,7 @@ void main() {
                     now: DateTime.now(),
                     note: line
                         ? costLineTag(0, _invoice.items.first.title)
-                        : 'Extra beds'),
+                        : 'For the whole invoice — Extra beds'),
                 replaces: old),
         logAs: 'on another desk'));
   }

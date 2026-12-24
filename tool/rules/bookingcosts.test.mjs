@@ -616,8 +616,11 @@ console.log('\n7. a line taken off the invoice after its costs were entered');
   for (const [line, title] of [[3, 'Umrah visa'], [3, 'Umrah visa — Test Traveller Seven'], [1, 'Umrah visa — Test Traveller Seven'],
     [2, 'Umrah visa'], [3, 'Hotel'], [4, 'Hotel'], [2, 'A title changed since'], [9, 'A title changed since']]) got.push(await told1(line, title));
   check('a title that begins like another line\'s still finds its own line',
-    got.slice(0, 4).join(' | ') === 'Test Traveller Six, 50000, 1 | Test Traveller Seven, 60000, 2 | '
-      + 'Test Traveller Seven, 60000, 2 | Test Traveller Six, 50000, 1', got.slice(0, 4).join(' | '));
+    got.slice(0, 3).join(' | ') === 'Test Traveller Six, 50000, 1 | Test Traveller Seven, 60000, 2 | '
+      + 'Test Traveller Seven, 60000, 2', got.slice(0, 3).join(' | '));
+  // "Line 2: Umrah visa", and line 2 is "Umrah visa — Test Traveller Seven": a name typed into it since, as when the
+  // passports of a group come in. Both number and title point there, and no longer to the first line (24 Dec).
+  check('the line with its number that says its title and more is its line', got[3] === 'Test Traveller Seven, 60000, 2', got[3]);
   check('two lines with one title are told apart by the number, as before', got.slice(4, 6).join(' | ') === '-, 70000, 3 | -, 80000, 4', got.slice(4, 6).join(' | '));
   check('a title found nowhere: the numbered line, or the whole invoice when there is none, as before',
     got.slice(6).join(' | ') === 'Test Traveller Seven, 60000, 2 | -, 260000, 0', got.slice(6).join(' | '));

@@ -38,6 +38,7 @@ import '../../core/design/typography.dart';
 import '../../data/models/booking_crm.dart';
 import '../../data/models/booking_spec.dart';
 import '../../data/models/cms_models.dart';
+import '../../data/cost_places.dart';
 import '../../data/invoice_costs.dart';
 import '../../data/invoice_service_lines.dart'
     show costUnitsOnInvoiceLine;
@@ -105,11 +106,15 @@ class BookingCostingPanel extends ConsumerWidget {
     // vendor: the same ledger entries, read, never copied.
     final postedByLine = <int, List<InvoiceCostLine>>{};
     final unplaced = <InvoiceCostLine>[];
+    final costs = invoice == null
+        ? const <InvoiceCostLine>[]
+        : invoiceCostLines(invoice.number,
+            ref.watch(finTxnsProvider).value ?? const <FinTxn>[]);
     if (posted > 0 && invoice != null) {
-      for (final l in invoiceCostLines(invoice.number,
-          ref.watch(finTxnsProvider).value ?? const <FinTxn>[])) {
+      final places = CostPlaces.ofLines(_lineTitles(b), costs, dept: b.dept);
+      for (final l in costs) {
         if (!l.counts) continue;
-        final i = costLineIndexOf(l.bill.description);
+        final i = places.linesOf(l.bill.refNo).firstOrNull;
         if (i != null && b.components.any((c) => c.id == 'inv${i + 1}')) {
           (postedByLine[i] ??= []).add(l);
         } else {
@@ -138,8 +143,7 @@ class BookingCostingPanel extends ConsumerWidget {
         _ => service,
       };
       return [
-        for (final l in invoiceCostLines(invoice.number,
-            ref.watch(finTxnsProvider).value ?? const <FinTxn>[]))
+        for (final l in costs)
           if (l.counts && costServiceOf(l.bill) == costService) l,
       ];
     }
@@ -235,14 +239,14 @@ class BookingCostingPanel extends ConsumerWidget {
                           LineCosting(
                                   l.bill,
                                   vendorName[l.bill.partyId] ?? 'Vendor',
-                                  invoice != null &&
-                                          costLineIndexOf(l.bill.description) !=
-                                              null &&
-                                          costLineIndexOf(l.bill.description)! <
-                                              invoice.items.length
-                                      ? costUnitsOnInvoiceLine(invoice.items[
-                                          costLineIndexOf(l.bill.description)!])
-                                      : 0)
+                                  switch (invoice == null
+                                      ? null
+                                      : costLinesOf(l.bill, invoice, costs)
+                                          .firstOrNull) {
+                                    final int i => costUnitsOnInvoiceLine(
+                                        invoice!.items[i]),
+                                    _ => 0,
+                                  })
                               .summary,
                       }.join('  ·  ')}',
                       postedOf(c)
@@ -390,6 +394,21 @@ class BookingCostingPanel extends ConsumerWidget {
             ]),
       ),
     );
+  }
+
+  /// The services of a booking made from its invoice in the place of the
+  /// invoice's lines, `inv1`, `inv2`…, each with the title its line had. The
+  /// server reads them the same way (servicesByLine in booking-costs.js).
+  static List<String> _lineTitles(ConfirmedBooking b) {
+    final byLine = <int, String>{};
+    for (final c in b.components) {
+      final n = RegExp(r'^inv(\d+)$').firstMatch(c.id)?[1];
+      if (n == null || n == '0') continue;
+      final title = '${c.fields['title'] ?? ''}'.trim();
+      byLine[int.parse(n)] = title.isEmpty ? c.kind : title;
+    }
+    final last = byLine.keys.fold(0, (a, n) => n > a ? n : a);
+    return [for (var n = 1; n <= last; n++) byLine[n] ?? ''];
   }
 
   Widget _line(String what, String who, num pkr, {VoidCallback? onRemove}) =>
