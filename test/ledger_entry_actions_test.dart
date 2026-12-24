@@ -2351,7 +2351,7 @@ void main() {
       expect(words, contains('MF-INV-261201-0004: paid Rs 30,000 › Rs 0'));
       expect(words, contains('MF-INV-261201-0005: paid Rs 20,000 › Rs 0'));
       final writesBefore = store.writes.length;
-      await tap(t, button('Void all 3 shares'));
+      await tap(t, button('Void all 3 parts'));
       expect(lastResult, isTrue);
       for (final s in shares) {
         expect(at(s.id).voided, isTrue, reason: s.refNo);
@@ -2388,7 +2388,7 @@ void main() {
         ),
       );
       await goInWindow(t);
-      await tap(t, button('Un-void all 3 lines'));
+      await tap(t, button('Un-void all 3 parts'));
       expect(lastResult, isTrue);
       for (final s in shares) {
         expect(at(s.id).voided, isFalse, reason: s.refNo);

@@ -46,6 +46,7 @@ import 'finance_statement.dart'
 import 'ledger_entry_actions.dart'
     show staffNameOf, unvoidHiddenReason, unvoidHiddenReasonText, voidedByRows;
 import 'widgets/admin_ui.dart';
+import 'widgets/console_components.dart' show StatusChip;
 import 'widgets/payment_tags.dart';
 
 /// What a part of a payment was for, by number: the invoice a receipt is on,
@@ -340,16 +341,32 @@ class _PaymentEntryDialog extends ConsumerWidget {
   /// The payment as the ledger has it now: a part that was corrected, voided
   /// or deleted from its own window since is out of it, as it is out of the
   /// line of the list ([ledgerRows]).
+  ///
+  /// Void in part it had two lines there, and this window is opened from one
+  /// of them: once Void or Un-void did the rest, all of it is one line again.
   LedgerRow _now(List<FinTxn> ledger, List<InvoiceDoc> docs) {
     final ids = {for (final t in opened.txns) t.id};
-    final rows = ledgerRows(
-      [
-        for (final t in ledger)
-          if (ids.contains(t.id)) t,
-      ],
-      byParty: false,
-      onPaper: paymentNumbersOnPaper(docs),
-    );
+    String place(FinTxn t) =>
+        '${t.partyId}|${t.debitAccountId}|${t.creditAccountId}';
+    final places = {for (final t in opened.txns) place(t)};
+    final there = ledger.where((t) => ids.contains(t.id)).firstOrNull;
+    final all = {
+      ...ids,
+      if (there != null)
+        for (final t in ledgerEntryOf(there, ledger, docs).lines)
+          if (places.contains(place(t))) t.id,
+    };
+    final rows = [
+      for (final r in ledgerRows(
+        [
+          for (final t in ledger)
+            if (all.contains(t.id)) t,
+        ],
+        byParty: false,
+        onPaper: paymentNumbersOnPaper(docs),
+      ))
+        if (r.txns.any((t) => ids.contains(t.id))) r,
+    ];
     if (rows.isEmpty) return opened;
     // What still counts before what was voided, then the larger part.
     rows.sort((a, b) {
@@ -408,8 +425,17 @@ class _PaymentEntryDialog extends ConsumerWidget {
     // bank's paper and the receipt say the whole sum.
     final whole = wholeOfEntry(row, entry);
     final mayVoid = canEdit || ref.watch(finPermsProvider).can('void');
-    final unvoidHidden = first.voided ? unvoidHiddenReason(entry) : null;
-    final canUnvoid = first.voided && canEdit && unvoidHidden == null;
+    // Void in part: each of the two lines it has in a list opens here, says so
+    // and has the buttons for the rest of it.
+    final half = entry.halfVoided;
+    final dead = first.voided
+        ? first
+        : half
+        ? entry.personVoided.first
+        : null;
+    final voided = dead == null ? null : ledgerEntryOf(dead, ledger, docs);
+    final unvoidHidden = voided == null ? null : unvoidHiddenReason(voided);
+    final canUnvoid = voided != null && canEdit && unvoidHidden == null;
     // What the account comes to after the whole payment.
     final after = several || party == null || !isLiveTxn(first)
         ? null
@@ -419,20 +445,29 @@ class _PaymentEntryDialog extends ConsumerWidget {
     final bank = ref.watch(paymentSettingsProvider).value;
     final settings = ref.watch(docSettingsProvider).value;
     final narrow = MediaQuery.sizeOf(context).width < 600;
-    final kind = Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-      decoration: BoxDecoration(
-        color: cc.ink100,
-        borderRadius: BorderRadius.circular(AppRadius.pill),
-      ),
-      child: Text(
-        party == null
-            ? first.voucher.label
-            : statementVoucherLabel(party, first),
-        style: AppType.bodySmall(
-          color: cc.ink800,
-        ).copyWith(fontWeight: FontWeight.w700, fontSize: 11),
-      ),
+    final kind = Wrap(
+      spacing: AppSpace.sm,
+      runSpacing: AppSpace.xs,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+          decoration: BoxDecoration(
+            color: cc.ink100,
+            borderRadius: BorderRadius.circular(AppRadius.pill),
+          ),
+          child: Text(
+            party == null
+                ? first.voucher.label
+                : statementVoucherLabel(party, first),
+            style: AppType.bodySmall(
+              color: cc.ink800,
+            ).copyWith(fontWeight: FontWeight.w700, fontSize: 11),
+          ),
+        ),
+        // In the heading, which stays where the rest is scrolled.
+        if (first.voided) const StatusChip.cancelled('VOID'),
+      ],
     );
 
     return AlertDialog(
@@ -456,7 +491,7 @@ class _PaymentEntryDialog extends ConsumerWidget {
                   [
                     if (party != null && !several) party.name,
                     day.format(first.date),
-                    if (!canEdit) 'View only',
+                    if (!mayVoid) 'View only',
                   ].join('  ·  '),
                   style: AppType.bodySmall(color: cc.textSecondary),
                 ),
@@ -469,7 +504,8 @@ class _PaymentEntryDialog extends ConsumerWidget {
       ),
       content: SizedBox(
         width: dialogWidth(context, 720),
-        child: SingleChildScrollView(
+        child: _BackToTop(
+          when: first.voided,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
@@ -493,7 +529,8 @@ class _PaymentEntryDialog extends ConsumerWidget {
                 ].join(' '),
                 style: AppType.bodySmall(color: cc.textSecondary),
               ),
-              if (first.voided) _voidBox(ref, entry, canUnvoid: canUnvoid),
+              if (voided != null)
+                _voidBox(ref, voided, mayVoid: mayVoid, canUnvoid: canUnvoid),
               _section('WHAT IT IS FOR'),
               for (final (i, t) in row.txns.indexed)
                 _part(
@@ -562,7 +599,10 @@ class _PaymentEntryDialog extends ConsumerWidget {
               ),
               DetailRow('Entered by', first.createdBy),
               if (first.createdAt != null)
-                DetailRow('Entered on', day.format(first.createdAt!)),
+                DetailRow(
+                  'Entered on',
+                  EntryWords.enteredOn(first.createdAt!),
+                ),
               DetailRow('Narration', paymentWords(row)),
             ],
           ),
@@ -586,7 +626,7 @@ class _PaymentEntryDialog extends ConsumerWidget {
               ),
               // The two doors of an entry (Release 3), for the whole payment. Off
               // until the ledger is there: an entry is never judged by one part.
-              if (!first.voided && mayVoid)
+              if ((!first.voided || half) && mayVoid)
                 _Door(
                   key: const ValueKey('payment-entry-void'),
                   icon: Icons.block_outlined,
@@ -598,7 +638,7 @@ class _PaymentEntryDialog extends ConsumerWidget {
                       : (working) => voidVoucherEntry(
                           context,
                           ref,
-                          first,
+                          first.voided ? entry.live.first : first,
                           from: from,
                           working: working,
                         ),
@@ -610,8 +650,12 @@ class _PaymentEntryDialog extends ConsumerWidget {
                   label: EntryWords.unvoidPaymentButton,
                   run: ledger.isEmpty
                       ? null
-                      : (_) =>
-                            unvoidVoucherEntry(context, ref, first, from: from),
+                      : (_) => unvoidVoucherEntry(
+                          context,
+                          ref,
+                          voided.pressed,
+                          from: from,
+                        ),
                 ),
               if (!first.voided && canEdit)
                 _Door(
@@ -680,11 +724,19 @@ class _PaymentEntryDialog extends ConsumerWidget {
     );
   }
 
-  /// That the payment is void, who voided it and when, and why it cannot be
-  /// brought back where it cannot.
-  Widget _voidBox(WidgetRef ref, LedgerEntry entry, {required bool canUnvoid}) {
+  /// That the payment is void, or how much of it, who voided it and when, and
+  /// why it cannot be brought back where it cannot. [entry] is that of a part
+  /// that is void.
+  Widget _voidBox(
+    WidgetRef ref,
+    LedgerEntry entry, {
+    required bool mayVoid,
+    required bool canUnvoid,
+  }) {
     final t = entry.pressed;
     final style = AppType.bodySmall(color: cc.error);
+    // (The exchange line of a payment in riyals is no part of it.)
+    bool part(FinTxn x) => x.voucher == t.voucher;
     return Container(
       key: const ValueKey('payment-entry-void-box'),
       width: double.infinity,
@@ -700,7 +752,14 @@ class _PaymentEntryDialog extends ConsumerWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(
-            EntryWords.paymentIsVoid(canUnvoid: canUnvoid),
+            entry.halfVoided
+                ? EntryWords.paymentHalfVoid(
+                    entry.personVoided.where(part).length,
+                    [...entry.personVoided, ...entry.live].where(part).length,
+                    mayVoid: mayVoid,
+                    canUnvoid: canUnvoid,
+                  )
+                : EntryWords.paymentIsVoid(canUnvoid: canUnvoid),
             style: style.copyWith(fontWeight: FontWeight.w600),
           ),
           ...voidedByRows(
@@ -712,7 +771,10 @@ class _PaymentEntryDialog extends ConsumerWidget {
             ),
             style: style,
           ),
-          ?unvoidHiddenReasonText(entry, style: style),
+          unvoidHiddenReasonText(entry, style: style) ??
+              (canUnvoid
+                  ? const SizedBox.shrink()
+                  : Text(EntryWords.whoUnvoids, style: style)),
         ],
       ),
     );
@@ -727,6 +789,7 @@ class _PaymentEntryDialog extends ConsumerWidget {
   ) => switch (now) {
     null => 'Deleted. Not in this payment any more.',
     FinTxn(voided: true) => 'Voided. Not in this payment.',
+    _ when first.voided => 'Not voided. It counts, with a line of its own.',
     _ when now.partyId != first.partyId =>
       'On the account of ${parties[now.partyId]?.name ?? 'somebody else'}, '
           'with a line of its own there.',
@@ -801,7 +864,8 @@ class _PaymentEntryDialog extends ConsumerWidget {
           ),
         for (final s in [
           if (several && account.isNotEmpty) account,
-          if (numbers.isEmpty && !faded && !vendor)
+          // Void, it counts nowhere and can be put on none.
+          if (numbers.isEmpty && !faded && !vendor && !t.voided)
             'On no invoice yet. Excess Amount puts it on one.',
           if (out.isNotEmpty) out,
           if (vendor)
@@ -842,7 +906,9 @@ class _PaymentEntryDialog extends ConsumerWidget {
         TextButton.icon(
           key: ValueKey('payment-part-entry-$i'),
           icon: const Icon(Icons.open_in_new_outlined, size: 16),
-          label: Text(canEdit ? 'Open / edit entry' : 'Open entry'),
+          label: Text(
+            canEdit && !t.voided ? 'Open / edit entry' : 'Open entry',
+          ),
           // Of no account any more, it opens as a voucher.
           onPressed: () {
             if (showLedgerEntry(context, ref, t)) return;
@@ -884,6 +950,39 @@ class _PaymentEntryDialog extends ConsumerWidget {
             ),
     );
   }
+}
+
+/// What scrolls in the window, back at its top once [when] comes true: who had
+/// scrolled down to press Void saw the pressed button change and nothing else,
+/// the red box above it out of sight.
+class _BackToTop extends StatefulWidget {
+  const _BackToTop({required this.when, required this.child});
+
+  final bool when;
+  final Widget child;
+
+  @override
+  State<_BackToTop> createState() => _BackToTopState();
+}
+
+class _BackToTopState extends State<_BackToTop> {
+  final _scroll = ScrollController();
+
+  @override
+  void didUpdateWidget(_BackToTop old) {
+    super.didUpdateWidget(old);
+    if (widget.when && !old.when && _scroll.hasClients) _scroll.jumpTo(0);
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      SingleChildScrollView(controller: _scroll, child: widget.child);
 }
 
 /// A button of the window that is off while it works: a second press on a slow
