@@ -19,6 +19,7 @@ import '../../data/airports.dart';
 import '../../data/document_vault.dart';
 import 'documents/document_widgets.dart';
 import 'dart:async';
+import 'dart:convert' show json;
 
 import 'package:cloud_firestore/cloud_firestore.dart' show FirebaseFirestore;
 import 'package:firebase_auth/firebase_auth.dart';
@@ -3215,6 +3216,9 @@ Future<void> showInvoiceEditor(
         dept,
         currency,
         '$invoiceDate',
+        dealtBy,
+        // Typed in boxes of its own; a row left empty is nothing.
+        json.encode(cleanTravel(travel)),
       ].join('\n');
   final asOpened = written();
 
