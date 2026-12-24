@@ -1571,7 +1571,8 @@ void main() {
       store.refuse = (path, was, now, stored) =>
           path.startsWith('finTxns/') ? 'unavailable' : null;
       await confirm(t);
-      expect(said('Invoice not saved'), findsOneWidget);
+      expect(said('it is not known whether the invoice was saved'),
+          findsOneWidget);
       expect(everything, before);
       List<String> taken() => [
             for (final b in sentTo('posting/link-invoice'))

@@ -2984,6 +2984,10 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
   bool _saving = false;
   String? _error;
 
+  /// The voucher was sent and no answer came: it may be in the ledger. The
+  /// next press finds it there by its number.
+  bool _unanswered = false;
+
   /// Minted once per dialog. A retry after a failed attempt used to
   /// mint a fresh reference, so nothing could recognise the voucher
   /// the first attempt had already posted — and the ledger got two.
@@ -3152,6 +3156,8 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
       typed: () => _typed,
       busy: _saving,
       what: 'voucher',
+      unanswered: _unanswered,
+      look: 'in Vouchers',
       child: EntryDialogShell(
       icon: switch (type) {
         VoucherType.receipt => Icons.payments_outlined,
@@ -4122,6 +4128,7 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
       _saving = true;
       _error = null;
     });
+    var sent = false;
     try {
       // Guarantee the control accounts exist before posting. Was
       // awaited BEFORE this try: a throw here left _saving true and
@@ -4246,6 +4253,7 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
       // vouchers written before deterministic ids.
       final created =
           db.collection('finTxns').doc(autoVoucherDocId(refNo, type));
+      sent = true;
       await created.set(map);
       // Post-commit: the attachment bytes and the audit note. A
       // failure here must not tell the operator the voucher failed —
@@ -4272,10 +4280,20 @@ class _VoucherDialogState extends ConsumerState<_VoucherDialog> {
       }
     } catch (e) {
       if (mounted) {
-        setState(() => _error =
-            e.toString().contains('permission-denied')
-                ? 'Posting this voucher needs finance posting rights.'
-                : 'Voucher failed: $e');
+        setState(() {
+          final noAnswer = connectionFailed(e);
+          _unanswered = _unanswered || sent && noAnswer;
+          _error = e.toString().contains('permission-denied')
+              ? 'Posting this voucher needs finance posting rights.'
+              : !noAnswer
+                  ? 'Voucher failed: ${failureText(e)}'
+                  : _unanswered
+                      ? 'The connection failed, so it is not known whether '
+                          'voucher $refNo was posted. Press Save entry again: '
+                          'what is posted is not posted twice.'
+                      : 'The connection failed. Voucher $refNo is not '
+                          'posted: press Save entry again.';
+        });
       }
     } finally {
       if (mounted) setState(() => _saving = false);

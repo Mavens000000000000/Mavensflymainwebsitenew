@@ -20,7 +20,7 @@ import '../../data/vendor_payables.dart';
 import 'admin_providers.dart';
 import 'posted_card.dart' show PostedEntry, PostedKind, PostedPlace;
 import 'service_entry_dialog.dart' show showVendorInvoiceDialog;
-import 'widgets/admin_ui.dart' show rs;
+import 'widgets/admin_ui.dart' show connectionFailed, rs;
 import 'widgets/entry_shell.dart';
 import 'widgets/unsaved_work.dart' show TypedWindow;
 
@@ -42,10 +42,21 @@ class VendorPaymentRefused implements Exception {
   String toString() => message;
 }
 
+/// Whether [vouchers], one payment as it was sent, stand in [ledger]. An
+/// answer that never came leaves this open: the Firestore client then asks
+/// again by itself, and so may the clerk.
+bool vendorPaymentPosted(List<FinTxn> vouchers, Iterable<FinTxn> ledger) =>
+    vouchers.every((v) => ledger.any((t) =>
+        t.id == v.id &&
+        t.voucher == v.voucher &&
+        t.partyId == v.partyId &&
+        t.billId == v.billId &&
+        t.amountPkr == v.amountPkr));
+
 abstract interface class VendorPaymentWriter {
-  /// Posts every voucher of one payment, or none. Refused when the
-  /// payment is already in the ledger or a bill no longer has the
-  /// amount outstanding.
+  /// Posts every voucher of one payment, or none; one that is in the ledger
+  /// already, as it was sent, is posted. Refused when another one has its
+  /// number or a bill no longer has the amount outstanding.
   Future<void> post(String vendorId, List<FinTxn> vouchers,
       {required String logAs});
 }
@@ -65,9 +76,9 @@ class FirestoreVendorPaymentWriter implements VendorPaymentWriter {
         .collection('finTxns')
         .where('partyId', isEqualTo: vendorId)
         .get(const GetOptions(source: Source.server));
-    final now = vendorPayables(
-        [for (final d in snap.docs) FinTxn.fromMap(d.id, d.data())],
-        vendorId);
+    final ledger = [for (final d in snap.docs) FinTxn.fromMap(d.id, d.data())];
+    if (vendorPaymentPosted(vouchers, ledger)) return;
+    final now = vendorPayables(ledger, vendorId);
     for (final v in vouchers.where((v) => v.voucher == VoucherType.payment)) {
       final bill = now.where((b) => b.bill.id == v.billId).firstOrNull;
       final paying = bill != null && bill.foreign ? v.amountFx : v.amountPkr;
@@ -81,11 +92,15 @@ class FirestoreVendorPaymentWriter implements VendorPaymentWriter {
     }
     final col = _db.collection('finTxns');
     final refused = await _db.runTransaction<String?>((tx) async {
+      final there = <FinTxn>[];
       for (final v in vouchers) {
-        if ((await tx.get(col.doc(v.id))).exists) {
-          return '${v.payGroup} is already in the ledger. Nothing was '
-              'posted again.';
-        }
+        final found = (await tx.get(col.doc(v.id))).data();
+        if (found != null) there.add(FinTxn.fromMap(v.id, found));
+      }
+      if (vendorPaymentPosted(vouchers, there)) return null;
+      if (there.isNotEmpty) {
+        return '${vouchers.first.payGroup} is already in the ledger. Nothing '
+            'was posted again.';
       }
       for (final v in vouchers) {
         tx.set(col.doc(v.id), {
@@ -185,6 +200,11 @@ class _State extends ConsumerState<VendorPaymentDialog> {
   /// Minted once: a retry posts the same payment, never a second one.
   String? _group;
 
+  /// The payment as it was last sent, and whether an answer never came: it may
+  /// be in the ledger.
+  PostedEntry? _sent;
+  bool _unanswered = false;
+
   @override
   void dispose() {
     for (final c in [..._share.values, _amount, _rate, _reference, _remarks]) {
@@ -275,7 +295,7 @@ class _State extends ConsumerState<VendorPaymentDialog> {
     });
     final group = _group ??= docNumber('MF-VPV');
     final perms = ref.read(finPermsProvider);
-    final vouchers = buildVendorPayment(
+    final rows = buildVendorPayment(
       group: group,
       vendorId: vendor.id,
       vendorName: vendor.name,
@@ -289,38 +309,61 @@ class _State extends ConsumerState<VendorPaymentDialog> {
       reference: _reference.text,
       remarks: _remarks.text,
     );
+    final posted = PostedEntry(
+      kind: PostedKind.vendorPayment,
+      number: group,
+      by: perms.email,
+      rows: rows,
+      says: [
+        for (final v in rows)
+          if (v.voucher == VoucherType.journal)
+            '${v.debitAccountId == kFxLossId ? 'Exchange loss' : 'Exchange gain'} '
+                'of ${rs(v.amountPkr)} is posted.',
+      ],
+      again: showVendorPayment,
+    );
     try {
-      await ref.read(vendorPaymentWriterProvider).post(vendor.id, vouchers,
+      await ref.read(vendorPaymentWriterProvider).post(vendor.id, rows,
           logAs: 'Vendor payment $group: $cur ${_amt(amount)} to '
               '${vendor.name} ($_method) over ${live.length} bill'
               '${live.length == 1 ? '' : 's'}: '
               '${[for (final s in live) '${s.bill.bill.refNo} ${_amt(s.amount)}'].join(', ')}');
       if (!mounted) return;
-      Navigator.pop(
-          context,
-          PostedEntry(
-            kind: PostedKind.vendorPayment,
-            number: group,
-            by: perms.email,
-            rows: vouchers,
-            says: [
-              for (final v in vouchers)
-                if (v.voucher == VoucherType.journal)
-                  '${v.debitAccountId == kFxLossId ? 'Exchange loss' : 'Exchange gain'} '
-                      'of ${rs(v.amountPkr)} is posted.',
-            ],
-            again: showVendorPayment,
-          ));
+      Navigator.pop(context, posted);
     } catch (e) {
       if (!mounted) return;
       setState(() {
         _busy = false;
+        if (connectionFailed(e)) {
+          _unanswered = true;
+          _sent = posted;
+        }
         _error = e is VendorPaymentRefused
             ? e.message
-            : 'The payment was not posted. Check the connection and try '
-                'again.';
+            : _unanswered
+                ? 'The connection failed, so it is not known whether this '
+                    'payment was posted. Press Post payment again: it is not '
+                    'posted twice.'
+                : 'The payment was not posted. Check the connection and try '
+                    'again.';
       });
     }
+  }
+
+  /// The answer was lost and the ledger shows the payment after all: it is
+  /// posted, and the window closes with its card. Its bill may be settled by
+  /// then, and no button is left that would say so.
+  void _closeWhenPosted(List<FinTxn> txns) {
+    final sent = _sent;
+    if (!_unanswered || _busy || sent == null) return;
+    // Not from under a question or a window that stands over this one.
+    if (!(ModalRoute.of(context)?.isCurrent ?? false)) return;
+    if (!vendorPaymentPosted(sent.rows, txns)) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && (ModalRoute.of(context)?.isCurrent ?? false)) {
+        Navigator.pop(context, sent);
+      }
+    });
   }
 
   Widget _chooseVendor(List<Party> vendors, List<FinTxn> txns) {
@@ -396,6 +439,7 @@ class _State extends ConsumerState<VendorPaymentDialog> {
   @override
   Widget build(BuildContext context) {
     final txns = ref.watch(finTxnsProvider).value ?? const <FinTxn>[];
+    _closeWhenPosted(txns);
     // One that was switched off is still paid while a bill of his is open.
     final vendors = [
       for (final p in ref.watch(partiesProvider).value ?? const <Party>[])
@@ -679,6 +723,7 @@ class _State extends ConsumerState<VendorPaymentDialog> {
       typed: () => _picked.isNotEmpty || _manual || _typedBeside,
       busy: _busy,
       what: 'payment',
+      unanswered: _unanswered,
       child: EntryDialogShell(
       icon: Icons.account_balance_wallet_outlined,
       title: 'Pay a vendor',
