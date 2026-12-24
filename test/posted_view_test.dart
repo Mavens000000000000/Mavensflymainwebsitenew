@@ -268,6 +268,63 @@ void main() {
     expect(_fact(v, 'Still owed'), 'Rs 95,000');
   });
 
+  test('deleted: seen in the books before and not there any more. One the '
+      'lists do not have yet, or only have no room for, is not', () {
+    InvoiceDoc doc(String number, int day) => InvoiceDoc(
+      number: number,
+      customerName: 'Zara Test',
+      phone: '',
+      dept: 'visas',
+      items: const [InvoiceItem(title: 'Umrah visa', unitPkr: 95000)],
+      createdAt: DateTime(2026, 12, day),
+    );
+    final own = doc('MF-INV-20261223-0001', 23);
+    final sale = FinTxn(
+      voucher: VoucherType.sale,
+      date: _day,
+      debitAccountId: kAccountsReceivableId,
+      creditAccountId: 'sales_visas',
+      amountPkr: 95000,
+      refNo: own.number,
+    );
+    final entry = PostedEntry(
+      kind: PostedKind.invoice,
+      number: own.number,
+      by: 'accounts@example.test',
+      invoice: own,
+      rows: [sale],
+    );
+    final others = [_paid('HTL-77', 120000)];
+    final older = doc('MF-INV-20261201-0003', 1);
+    final newer = doc('MF-INV-20261224-0009', 24);
+    PostedView shows(List<InvoiceDoc> papers, {bool before = true}) =>
+        postedView(
+          entry,
+          ledger: others,
+          papers: papers,
+          seen: {
+            if (before)
+              ...seenInBooks([entry], {}, ledger: [sale], papers: [own]),
+          },
+        );
+
+    final gone = shows([newer, older]);
+    expect((gone.title, gone.deleted, gone.voided), ('Deleted', true, true));
+    expect(gone.sentence, 'It is not in the books any more.');
+    expect(_fact(gone, 'Number'), own.number);
+    expect([
+      for (final (label, _) in gone.facts) label,
+    ], isNot(contains('Still owed')));
+
+    // On its way into the lists.
+    expect(shows([older], before: false).title, 'Invoice posted');
+    // The list holds the newest papers: this one is older than all of them.
+    expect(shows([newer]).title, 'Invoice posted');
+    // The lists are being read again.
+    expect(shows([]).title, 'Invoice posted');
+    expect(shows([older, own]).title, 'Invoice posted');
+  });
+
   test('the sitting: one place for each number, and each login its own', () {
     PostedEntry e(String number, {String by = 'a@example.test'}) =>
         PostedEntry(kind: PostedKind.expense, number: number, by: by);

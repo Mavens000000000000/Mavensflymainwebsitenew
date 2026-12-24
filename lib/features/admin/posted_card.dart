@@ -219,6 +219,10 @@ class PostedSitting extends Notifier<List<PostedEntry>> {
   @override
   List<PostedEntry> build() => const [];
 
+  /// What the lists have shown of it, by [seenInBooks]: an entry that was
+  /// there and is not any more was deleted; one they never had is on its way.
+  final seen = <String>{};
+
   /// Adds [entry] as the newest. A number that is there already (a second try
   /// that found its entry in the ledger) keeps its place.
   void add(PostedEntry entry) {
@@ -235,7 +239,8 @@ List<PostedEntry> postedBy(Iterable<PostedEntry> sitting, String login) => [
     if (e.by == login) e,
 ];
 
-/// One part of an entry: an invoice a payment went on, a bill it settled.
+/// One part of an entry: an invoice a payment went on, a bill it settled. One
+/// that was deleted since is [voided] and has no row any more.
 typedef PostedPart = ({
   String label,
   String amount,
@@ -257,6 +262,7 @@ class PostedView {
     this.lines = const [],
     this.waits = '',
     this.voided = false,
+    this.deleted = false,
     this.posted = true,
     this.receipts = const [],
   });
@@ -278,6 +284,10 @@ class PostedView {
   /// Nothing of it counts any more.
   final bool voided;
 
+  /// It is [voided] because nothing of it is in the books any more: there is
+  /// nothing to open, to correct, to print or to send.
+  final bool deleted;
+
   /// See [PostedEntry.posted].
   final bool posted;
 
@@ -287,6 +297,7 @@ class PostedView {
 
 final _day = DateFormat('d MMM yyyy');
 final _money = MoneyFormat();
+const _notInTheBooks = 'It is not in the books any more.';
 
 /// A part of a voucher's words: `via Cash`, `Ref: LESCO-11`.
 String _partOf(String description, String mark) {
@@ -316,17 +327,60 @@ bool _isRow(FinTxn t, FinTxn row) => row.id.isNotEmpty
           t.voucher == row.voucher &&
           t.billId == row.billId;
 
+String _rowKey(FinTxn row) => row.id.isNotEmpty
+    ? row.id
+    : '${row.voucher.name} ${row.refNo} ${row.billId}';
+String _paperKey(InvoiceDoc d) => '${d.kind} ${d.number}';
+
+/// The entries of [sitting] and its invoices that [ledger] and [papers] have,
+/// for [PostedSitting.seen]. What is [known] is not looked for again.
+Iterable<String> seenInBooks(
+  Iterable<PostedEntry> sitting,
+  Set<String> known, {
+  Iterable<FinTxn> ledger = const [],
+  Iterable<InvoiceDoc> papers = const [],
+}) => [
+  for (final e in sitting) ...[
+    for (final row in e.rows)
+      if (!known.contains(_rowKey(row)) && ledger.any((t) => _isRow(t, row)))
+        _rowKey(row),
+    if (e.invoice case final d?)
+      if (!known.contains(_paperKey(d)) &&
+          papers.any((p) => _paperKey(p) == _paperKey(d)))
+        _paperKey(d),
+  ],
+];
+
 /// What the card says of [e]. [ledger] and [papers] are the books as the
-/// screens have them; what they do not have yet is told as it was written.
+/// screens have them; what they do not have yet is told as it was written, and
+/// what they have had ([seen]) and do not have any more is deleted.
 PostedView postedView(
   PostedEntry e, {
   Iterable<FinTxn> ledger = const [],
   Iterable<InvoiceDoc> papers = const [],
   Map<String, FinAccount> accounts = const {},
   Map<String, Party> parties = const {},
+  Set<String> seen = const {},
 }) {
+  bool gone(FinTxn row) =>
+      seen.contains(_rowKey(row)) &&
+      ledger.isNotEmpty &&
+      !ledger.any((t) => _isRow(t, row));
+  // The list of papers holds the newest ones: one that is older than all of
+  // them left it for that alone.
+  bool paperGone(InvoiceDoc d) =>
+      seen.contains(_paperKey(d)) &&
+      !papers.any((p) => _paperKey(p) == _paperKey(d)) &&
+      papers.any(
+        (p) => !(p.createdAt ?? DateTime(2000)).isAfter(
+          d.createdAt ?? DateTime(2000),
+        ),
+      );
   FinTxn now(FinTxn row) =>
-      ledger.where((t) => _isRow(t, row)).firstOrNull ?? row;
+      ledger.where((t) => _isRow(t, row)).firstOrNull ??
+      (gone(row)
+          ? FinTxn.fromMap(row.id, {...row.toMap(), 'voided': true})
+          : row);
   InvoiceDoc paper(InvoiceDoc d) =>
       papers
           .where((p) => p.kind == d.kind && p.number == d.number)
@@ -345,6 +399,7 @@ PostedView postedView(
       if (!r.voided) r,
   ];
   final voided = rows.isNotEmpty && live.isEmpty;
+  final deleted = voided && e.rows.every(gone);
   final waits = live.any((r) => !r.approved);
 
   if (e.kind == PostedKind.journal) {
@@ -375,8 +430,15 @@ PostedView postedView(
     }
 
     return PostedView(
-      title: 'Journal ${e.number} ${voided ? 'voided' : 'posted'}',
-      sentence: '${rows.length} lines · $total balanced',
+      title:
+          'Journal ${e.number} ${deleted
+              ? 'deleted'
+              : voided
+              ? 'voided'
+              : 'posted'}',
+      sentence: deleted
+          ? _notInTheBooks
+          : '${rows.length} lines · $total balanced',
       facts: [
         if (rows.isNotEmpty) ('Day', _day.format(rows.first.date)),
         if (e.narration.isNotEmpty) ('Narration', e.narration),
@@ -387,14 +449,18 @@ PostedView postedView(
                 'once an approver confirms it.'
           : '',
       voided: voided,
+      deleted: deleted,
     );
   }
 
   if (e.invoice case final posted?) {
     final d = paper(posted);
+    final deleted = paperGone(posted);
     final costs = rows.where((r) => r.voucher != VoucherType.sale);
     return PostedView(
-      title: d.status == 'cancelled'
+      title: deleted
+          ? 'Deleted'
+          : d.status == 'cancelled'
           ? 'Invoice cancelled'
           : e.posted
           ? e.kind.title
@@ -402,17 +468,20 @@ PostedView postedView(
       amount: d.isForeign
           ? '${d.currency} ${_money.format(d.totalFx)}'
           : rs(d.totalPkr),
-      sentence:
-          '${d.isForeign ? '= ${rs(d.totalPkr)} at ${d.fxRate}, ' : ''}'
-          'on the account of ${d.customerName}',
+      sentence: deleted
+          ? _notInTheBooks
+          : '${d.isForeign ? '= ${rs(d.totalPkr)} at ${d.fxRate}, ' : ''}'
+                'on the account of ${d.customerName}',
       facts: [
         ('Number', d.number),
         ('Day', _day.format(d.createdAt ?? DateTime.now())),
         (d.isB2b ? 'Agent' : 'Customer', d.customerName),
         if (d.bookingNumber.isNotEmpty) ('Booking', d.bookingNumber),
         ('Service', serviceCategoryLabel(d.dept)),
-        if (d.paidPkr > 0) ('Received', rs(d.paidPkr)),
-        ('Still owed', rs(d.balancePkr)),
+        if (!deleted) ...[
+          if (d.paidPkr > 0) ('Received', rs(d.paidPkr)),
+          ('Still owed', rs(d.balancePkr)),
+        ],
       ],
       partsTitle: costs.isEmpty ? '' : 'What it costs us',
       parts: [
@@ -421,15 +490,16 @@ PostedView postedView(
             label: '${person(r.partyId)} · ${r.refNo}',
             amount: rs(r.amountPkr),
             voided: r.voided,
-            row: r,
+            row: gone(r) ? null : r,
             receipt: '',
           ),
       ],
-      waits: waits
+      waits: waits && !deleted
           ? 'It waits for approval. It counts in balances and statements '
                 'once an approver confirms it.'
           : '',
-      voided: d.status == 'cancelled',
+      voided: deleted || d.status == 'cancelled',
+      deleted: deleted,
       posted: e.posted,
     );
   }
@@ -470,7 +540,7 @@ PostedView postedView(
           label: d.moneyOnAccount ? onAccountOf : d.relatedNumber ?? d.number,
           amount: rs(i < rows.length ? rows[i].amountPkr : d.paidPkr),
           voided: i < rows.length && rows[i].voided,
-          row: rows.elementAtOrNull(i),
+          row: i < rows.length && !gone(rows[i]) ? rows[i] : null,
           receipt: d.number,
         )
     else if (e.kind == PostedKind.vendorPayment)
@@ -484,7 +554,7 @@ PostedView postedView(
                 ? '${t.currency} ${_money.format(t.amountFx)}'
                 : rs(t.amountPkr),
             voided: t.voided,
-            row: t,
+            row: gone(t) ? null : t,
             receipt: '',
           ),
   ];
@@ -600,9 +670,15 @@ PostedView postedView(
     ),
   };
   return PostedView(
-    title: voided ? 'Voided' : e.kind.title,
+    title: deleted
+        ? 'Deleted'
+        : voided
+        ? 'Voided'
+        : e.kind.title,
     amount: fx > 0 ? '${r.currency} ${_money.format(fx)}' : rs(paid),
-    sentence: voided
+    sentence: deleted
+        ? _notInTheBooks
+        : voided
         ? 'It counts in no balance, statement or report.'
         : '${fx > 0 ? '= ${rs(paid)} at ${first?.rateSource == 'invoice' ? 'the invoice rate ' : ''}'
                         '${fxRateText(r.fxRate)}, ' : ''}'
@@ -628,6 +704,7 @@ PostedView postedView(
                     'once an approver confirms it.'
         : '',
     voided: voided,
+    deleted: deleted,
     receipts: [
       for (final (i, d) in receipts.indexed)
         if (d.status != 'cancelled' && !(i < rows.length && rows[i].voided)) d,
@@ -699,7 +776,9 @@ class PostedCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final (color, sign) = view.voided
+    final (color, sign) = view.deleted
+        ? (cc.error, Icons.delete_outline)
+        : view.voided
         ? (cc.error, Icons.block)
         : !view.posted
         ? (cc.error, Icons.error_outline)
@@ -822,11 +901,11 @@ class PostedCard extends StatelessWidget {
             ),
             const SizedBox(width: 8),
             if (p.voided) ...[
-              const StatusChip.cancelled('VOID'),
+              StatusChip.cancelled(p.row == null ? 'DELETED' : 'VOID'),
               const SizedBox(width: 8),
             ],
             Text(p.amount, softWrap: false, style: tab),
-            if (onPart != null)
+            if (onPart != null && p.row != null)
               Icon(Icons.chevron_right, size: 18, color: cc.textTertiary),
           ],
         ),
@@ -1244,10 +1323,17 @@ class _SittingState extends ConsumerState<PostedSittingCard> {
     final found = mine.indexWhere((e) => e.number == _number);
     final at = found < 0 ? mine.length - 1 : found;
     final e = mine[at];
+    final ledger = reads
+        ? ref.watch(finTxnsProvider).value ?? const <FinTxn>[]
+        : const <FinTxn>[];
+    final papers = ref.watch(invoicesProvider).value ?? const <InvoiceDoc>[];
+    final seen = ref.read(postedSittingProvider.notifier).seen;
+    seen.addAll(seenInBooks(mine, seen, ledger: ledger, papers: papers));
     final v = postedView(
       e,
-      ledger: reads ? ref.watch(finTxnsProvider).value ?? const [] : const [],
-      papers: ref.watch(invoicesProvider).value ?? const [],
+      seen: seen,
+      ledger: ledger,
+      papers: papers,
       accounts: {
         if (reads)
           for (final a
@@ -1264,10 +1350,10 @@ class _SittingState extends ConsumerState<PostedSittingCard> {
 
     // The paper of a customer: his receipt for the whole payment, or his
     // invoice. A voucher is our own.
-    final paper = e.invoice != null
-        ? (ref.watch(invoicesProvider).value ?? const <InvoiceDoc>[])
-                  .where((d) => d.number == e.invoice!.number)
-                  .firstOrNull ??
+    final paper = v.deleted
+        ? null
+        : e.invoice != null
+        ? papers.where((d) => d.number == e.invoice!.number).firstOrNull ??
               e.invoice
         : v.receipts.isEmpty
         ? null
@@ -1308,15 +1394,17 @@ class _SittingState extends ConsumerState<PostedSittingCard> {
           ? ''
           : '${journal ? 'voucher ' : ''}${at + 1} of ${mine.length} '
                 'this sitting',
-      says: e.says,
-      warns: e.warns,
+      says: v.deleted ? const [] : e.says,
+      warns: v.deleted ? const [] : e.warns,
       saysKey: e.saysKey,
       onBack: at > 0 ? () => go(at - 1) : null,
       onForward: at < mine.length - 1 ? () => go(at + 1) : null,
       // It opens the entry window. A posted journal is voided or reversed as
       // a whole, never edited line by line, so the button promises no edit.
       viewLabel: journal ? 'Open this voucher' : 'View',
-      onView: e.rows.isEmpty && e.invoice == null ? null : () => _view(e, v),
+      onView: v.deleted || e.rows.isEmpty && e.invoice == null
+          ? null
+          : () => _view(e, v),
       onPart: (p) => _open(p.row!),
       onEdit: v.voided || whyNotEdit.isNotEmpty ? null : () => _edit(e, v),
       whyNotEdit: whyNotEdit,
@@ -1338,7 +1426,7 @@ class _SittingState extends ConsumerState<PostedSittingCard> {
             )
           // The voucher's paper carries one line, so a journal of several has
           // none of its own here.
-          : perms.can('export') && !(journal && e.rows.length > 1)
+          : !v.deleted && perms.can('export') && !(journal && e.rows.length > 1)
           ? () => _printVoucher(e, v)
           : null,
       onDownload: paper == null
