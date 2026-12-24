@@ -26,7 +26,7 @@ import '../../data/models/finance_models.dart';
 import '../../data/rate_table_repo.dart';
 import '../../data/service_entry_types.dart';
 import 'admin_finance.dart' show showPartyDialog;
-import 'admin_invoices.dart' show receivePaymentOn;
+import 'admin_invoices.dart' show receivePaymentOn, savedInvoiceId;
 import 'combined_receipt_dialog.dart' show showCombinedReceipt;
 import '../../data/document_vault.dart';
 import 'admin_providers.dart';
@@ -36,6 +36,7 @@ import 'invoice_costs_dialog.dart';
 import 'invoice_service_form.dart' show loadAirports;
 import 'posted_card.dart' show PostedEntry, PostedKind, PostedPlace;
 import 'widgets/unsaved_work.dart' show TypedWindow;
+import 'widgets/admin_ui.dart' show connectionFailed, failureText;
 
 /// `MF-SE-261212-093015`: service entry, the day and the second.
 String entryNumber(DateTime now) {
@@ -288,6 +289,12 @@ class _EntryState extends ConsumerState<ServiceEntryDialog> {
   List<Airport> _airports = const [];
   String _error = '';
   bool _saving = false;
+
+  /// The number of the invoice of this window, given at the first press. One
+  /// whose answer never came may have saved it: the next press finds it by
+  /// this number and finishes it.
+  String? _number;
+  bool _unanswered = false;
 
   // Vendor & cost: optional now, or later from Costs and vendors.
   String _vendorId = '';
@@ -591,8 +598,11 @@ class _EntryState extends ConsumerState<ServiceEntryDialog> {
       );
     }
 
-    final found = possibleDuplicateSales(
-        ref.read(invoicesProvider).value ?? const <InvoiceDoc>[],
+    final found = possibleDuplicateSales([
+          for (final d
+              in ref.read(invoicesProvider).value ?? const <InvoiceDoc>[])
+            if (d.number != _number) d,
+        ],
         name,
         [for (final l in lines) l.item]);
     if (found.isNotEmpty && !await _confirmDuplicates(found)) return;
@@ -604,13 +614,16 @@ class _EntryState extends ConsumerState<ServiceEntryDialog> {
     try {
       final repo = ref.read(adminRepoProvider);
       final perms = ref.read(finPermsProvider);
-      final number =
+      final books = ProviderScope.containerOf(context, listen: false);
+      final number = _number ??=
           await nextInvoiceNumber(b2b: _agent) ??
           docNumber('MF-INV${_agent ? '-B2B' : ''}');
       // ONE posting: the invoice, whose save puts the sale on the
       // customer's account. Nothing else records this sale.
       final doc = invoice(number);
-      final saved = await repo.saveInvoice(doc);
+      final saved = await repo.saveInvoice(doc,
+          existingId:
+              _unanswered ? await savedInvoiceId(books, number) : null);
       final bills = <FinTxn>[];
       final warns = [
         if (saved.reason.isNotEmpty) saved.reason,
@@ -648,10 +661,20 @@ class _EntryState extends ConsumerState<ServiceEntryDialog> {
               );
           bills.add(bill);
         } catch (e) {
-          warns.add(
-            'The cost for ${vendor.name} was NOT posted ($e): add it '
-            'from Costs and vendors on this invoice.',
-          );
+          if (connectionFailed(e)) {
+            // Costs and vendors says so when it is added again there.
+            books
+                .read(unansweredCostsProvider)
+                .putIfAbsent(number, () => [])
+                .add(bill);
+          }
+          warns.add(connectionFailed(e)
+              ? 'The connection failed, so it is not known whether the cost '
+                  'for ${vendor.name} was posted. Look in Costs and vendors '
+                  'on this invoice before you add it.'
+              : 'The cost for ${vendor.name} was NOT posted '
+                  '(${failureText(e)}): add it from Costs and vendors on '
+                  'this invoice.');
         }
       }
       if (!mounted) return;
@@ -694,13 +717,17 @@ class _EntryState extends ConsumerState<ServiceEntryDialog> {
           ),
         ),
       );
-    } catch (_) {
+    } catch (e) {
       if (!mounted) return;
       setState(() {
         _saving = false;
-        _error =
-            'The entry was not saved. Check the connection and try '
-            'again.';
+        _unanswered = _unanswered || connectionFailed(e);
+        _error = connectionFailed(e)
+            ? 'The connection failed, so it is not known whether the invoice '
+                'was saved. Press ${_locked ? 'Save invoice' : 'Save entry'} '
+                'again: it is not saved twice.'
+            : 'The entry was not saved. Check the connection and try '
+                'again.';
       });
     }
   }
@@ -1029,6 +1056,8 @@ class _EntryState extends ConsumerState<ServiceEntryDialog> {
       busy: _saving,
       what: 'invoice',
       saves: true,
+      unanswered: _unanswered,
+      look: 'in Invoices & Receipts',
       child: Dialog(
       insetPadding: EdgeInsets.symmetric(
         horizontal: wide ? 32 : 10,

@@ -2021,10 +2021,14 @@ class AdminRepo {
     final (dup, debitId, creditId) =
         await (dupAsked, debitAsked, creditAsked).wait;
     // The same press twice posts the same entry: anything else under a
-    // number that was free is somebody else's.
+    // number that was free is somebody else's. Filed under the sub-head of
+    // its party since (`ar` to `ar_agents`), it is the same one.
     void refuseAnother(Map<String, dynamic> there) {
+      final debit = '${there['debitAccountId'] ?? ''}';
+      final filed = debit.startsWith('${debitId}_') &&
+          (debitId == kAccountsReceivableId || debitId == kAccountsPayableId);
       if (there['amountPkr'] != amountPkr ||
-          there['debitAccountId'] != debitId ||
+          debit != debitId && !filed ||
           there['description'] != 'AUTO · $description' ||
           there['createdBy'] != (_me?.email ?? 'auto-post')) {
         throw _NumberTaken(refNo);

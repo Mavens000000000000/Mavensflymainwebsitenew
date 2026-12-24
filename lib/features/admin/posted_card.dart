@@ -220,6 +220,10 @@ class PostedSitting extends Notifier<List<PostedEntry>> {
   @override
   List<PostedEntry> build() => const [];
 
+  /// What the lists have shown of it, by [seenInBooks]: an entry that was
+  /// there and is not any more was deleted; one they never had is on its way.
+  final seen = <String>{};
+
   /// Adds [entry] as the newest. A number that is there already (a second try
   /// that found its entry in the ledger) keeps its place.
   void add(PostedEntry entry) {
@@ -236,7 +240,8 @@ List<PostedEntry> postedBy(Iterable<PostedEntry> sitting, String login) => [
     if (e.by == login) e,
 ];
 
-/// One part of an entry: an invoice a payment went on, a bill it settled.
+/// One part of an entry: an invoice a payment went on, a bill it settled. One
+/// that was deleted since is [voided] and has no row any more.
 typedef PostedPart = ({String label, String amount, bool voided, FinTxn? row});
 
 /// What the card shows of one entry, worked out from the books.
@@ -256,6 +261,7 @@ class PostedView {
     this.lines = const [],
     this.waits = '',
     this.voided = false,
+    this.deleted = false,
     this.posted = true,
     this.receipts = const [],
   });
@@ -293,6 +299,10 @@ class PostedView {
   /// Nothing of it counts any more.
   final bool voided;
 
+  /// It is [voided] because nothing of it is in the books any more: there is
+  /// nothing to open, to correct, to print or to send.
+  final bool deleted;
+
   /// See [PostedEntry.posted].
   final bool posted;
 
@@ -302,6 +312,7 @@ class PostedView {
 
 final _day = DateFormat('d MMM yyyy');
 final _money = MoneyFormat();
+const _notInTheBooks = 'It is not in the books any more.';
 
 /// A part of a voucher's words: `via Cash`, `Ref: LESCO-11`.
 String _partOf(String description, String mark) {
@@ -344,18 +355,61 @@ FinTxn _standing(FinTxn t, Iterable<FinTxn> ledger, List<FinTxn> replaced) {
   return _standing(copy, ledger, replaced..add(t));
 }
 
+String _rowKey(FinTxn row) => row.id.isNotEmpty
+    ? row.id
+    : '${row.voucher.name} ${row.refNo} ${row.billId}';
+String _paperKey(InvoiceDoc d) => '${d.kind} ${d.number}';
+
+/// The entries of [sitting] and its invoices that [ledger] and [papers] have,
+/// for [PostedSitting.seen]. What is [known] is not looked for again.
+Iterable<String> seenInBooks(
+  Iterable<PostedEntry> sitting,
+  Set<String> known, {
+  Iterable<FinTxn> ledger = const [],
+  Iterable<InvoiceDoc> papers = const [],
+}) => [
+  for (final e in sitting) ...[
+    for (final row in e.rows)
+      if (!known.contains(_rowKey(row)) && ledger.any((t) => _isRow(t, row)))
+        _rowKey(row),
+    if (e.invoice case final d?)
+      if (!known.contains(_paperKey(d)) &&
+          papers.any((p) => _paperKey(p) == _paperKey(d)))
+        _paperKey(d),
+  ],
+];
+
 /// What the card says of [e]. [ledger] and [papers] are the books as the
-/// screens have them; what they do not have yet is told as it was written.
+/// screens have them; what they do not have yet is told as it was written, and
+/// what they have had ([seen]) and do not have any more is deleted.
 PostedView postedView(
   PostedEntry e, {
   Iterable<FinTxn> ledger = const [],
   Iterable<InvoiceDoc> papers = const [],
   Map<String, FinAccount> accounts = const {},
   Map<String, Party> parties = const {},
+  Set<String> seen = const {},
 }) {
+  bool gone(FinTxn row) =>
+      seen.contains(_rowKey(row)) &&
+      ledger.isNotEmpty &&
+      !ledger.any((t) => _isRow(t, row));
+  // The list of papers holds the newest ones: one that is older than all of
+  // them left it for that alone.
+  bool paperGone(InvoiceDoc d) =>
+      seen.contains(_paperKey(d)) &&
+      !papers.any((p) => _paperKey(p) == _paperKey(d)) &&
+      papers.any(
+        (p) => !(p.createdAt ?? DateTime(2000)).isAfter(
+          d.createdAt ?? DateTime(2000),
+        ),
+      );
   final replaced = <FinTxn>[];
   FinTxn now(FinTxn row) => _standing(
-    ledger.where((t) => _isRow(t, row)).firstOrNull ?? row,
+    ledger.where((t) => _isRow(t, row)).firstOrNull ??
+        (gone(row)
+            ? FinTxn.fromMap(row.id, {...row.toMap(), 'voided': true})
+            : row),
     ledger,
     replaced,
   );
@@ -377,6 +431,7 @@ PostedView postedView(
       if (!r.voided) r,
   ];
   final voided = rows.isNotEmpty && live.isEmpty;
+  final deleted = voided && e.rows.every(gone);
   final waits = live.any((r) => !r.approved);
 
   if (e.kind == PostedKind.journal) {
@@ -411,10 +466,17 @@ PostedView postedView(
     }
 
     return PostedView(
-      title: 'Journal ${e.number} ${voided ? 'voided' : 'posted'}',
+      title:
+          'Journal ${e.number} ${deleted
+              ? 'deleted'
+              : voided
+              ? 'voided'
+              : 'posted'}',
       number: e.number,
       rows: rows,
-      sentence: '${rows.length} lines · $total balanced',
+      sentence: deleted
+          ? _notInTheBooks
+          : '${rows.length} lines · $total balanced',
       facts: [
         if (rows.isNotEmpty) ('Day', _day.format(rows.first.date)),
         if (e.narration.isNotEmpty &&
@@ -427,14 +489,18 @@ PostedView postedView(
                 'once an approver confirms it.'
           : '',
       voided: voided,
+      deleted: deleted,
     );
   }
 
   if (e.invoice case final posted?) {
     final d = paper(posted);
+    final deleted = paperGone(posted);
     final costs = rows.where((r) => r.voucher != VoucherType.sale);
     return PostedView(
-      title: d.status == 'cancelled'
+      title: deleted
+          ? 'Deleted'
+          : d.status == 'cancelled'
           ? 'Invoice cancelled'
           : e.posted
           ? e.kind.title
@@ -444,17 +510,20 @@ PostedView postedView(
       amount: d.isForeign
           ? '${d.currency} ${_money.format(d.totalFx)}'
           : rs(d.totalPkr),
-      sentence:
-          '${d.isForeign ? '= ${rs(d.totalPkr)} at ${d.fxRate}, ' : ''}'
-          'on the account of ${d.customerName}',
+      sentence: deleted
+          ? _notInTheBooks
+          : '${d.isForeign ? '= ${rs(d.totalPkr)} at ${d.fxRate}, ' : ''}'
+                'on the account of ${d.customerName}',
       facts: [
         ('Number', d.number),
         ('Day', _day.format(d.createdAt ?? DateTime.now())),
         (d.isB2b ? 'Agent' : 'Customer', d.customerName),
         if (d.bookingNumber.isNotEmpty) ('Booking', d.bookingNumber),
         ('Service', serviceCategoryLabel(d.dept)),
-        if (d.paidPkr > 0) ('Received', rs(d.paidPkr)),
-        ('Still owed', rs(d.balancePkr)),
+        if (!deleted) ...[
+          if (d.paidPkr > 0) ('Received', rs(d.paidPkr)),
+          ('Still owed', rs(d.balancePkr)),
+        ],
       ],
       partsTitle: costs.isEmpty ? '' : 'What it costs us',
       parts: [
@@ -463,14 +532,15 @@ PostedView postedView(
             label: '${person(r.partyId)} · ${r.refNo}',
             amount: rs(r.amountPkr),
             voided: r.voided,
-            row: r,
+            row: gone(r) ? null : r,
           ),
       ],
-      waits: waits
+      waits: waits && !deleted
           ? 'It waits for approval. It counts in balances and statements '
                 'once an approver confirms it.'
           : '',
-      voided: d.status == 'cancelled',
+      voided: deleted || d.status == 'cancelled',
+      deleted: deleted,
       posted: e.posted,
     );
   }
@@ -523,7 +593,7 @@ PostedView postedView(
           label: d.moneyOnAccount ? onAccountOf : d.relatedNumber ?? d.number,
           amount: rs(i < rows.length ? rows[i].amountPkr : d.paidPkr),
           voided: i < rows.length && rows[i].voided,
-          row: rows.elementAtOrNull(i),
+          row: i < rows.length && !gone(rows[i]) ? rows[i] : null,
         )
     else if (e.kind == PostedKind.vendorPayment)
       for (final t in rows)
@@ -536,7 +606,7 @@ PostedView postedView(
                 ? '${t.currency} ${_money.format(t.amountFx)}'
                 : rs(t.amountPkr),
             voided: t.voided,
-            row: t,
+            row: gone(t) ? null : t,
           ),
   ];
   final paid = e.kind == PostedKind.vendorPayment
@@ -651,7 +721,11 @@ PostedView postedView(
     ),
   };
   return PostedView(
-    title: voided ? 'Voided' : e.kind.title,
+    title: deleted
+        ? 'Deleted'
+        : voided
+        ? 'Voided'
+        : e.kind.title,
     number: number,
     rows: rows,
     replaces: replaced.isEmpty
@@ -664,7 +738,9 @@ PostedView postedView(
           !r.$2.voided && (r.$2.amountPkr - e.rows[r.$1].amountPkr).abs() < 1,
     ),
     amount: fx > 0 ? '${r.currency} ${_money.format(fx)}' : rs(paid),
-    sentence: voided
+    sentence: deleted
+        ? _notInTheBooks
+        : voided
         ? 'It counts in no balance, statement or report.'
         : '${fx > 0 ? '= ${rs(paid)} at ${first?.rateSource == 'invoice' ? 'the invoice rate ' : ''}'
                         '${fxRateText(r.fxRate)}, ' : ''}'
@@ -694,6 +770,7 @@ PostedView postedView(
                     'once an approver confirms it.'
         : '',
     voided: voided,
+    deleted: deleted,
     receipts: [
       for (final (i, d) in receipts.indexed)
         if (d.status != 'cancelled' && !(i < rows.length && rows[i].voided)) d,
@@ -773,7 +850,9 @@ class PostedCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final (color, sign) = view.voided
+    final (color, sign) = view.deleted
+        ? (cc.error, Icons.delete_outline)
+        : view.voided
         ? (cc.error, Icons.block)
         : !view.posted
         ? (cc.error, Icons.error_outline)
@@ -785,6 +864,13 @@ class PostedCard extends StatelessWidget {
       fontWeight: FontWeight.w600,
       fontFeatures: const [FontFeature.tabularFigures()],
     );
+    // A laptop of 768 lines and a phone whose browser keeps its bars leave the
+    // card some 650, larger letters less. What was posted comes first there:
+    // the sign beside its words, and where the money went beside the facts,
+    // or right under the number and the day.
+    final screen = MediaQuery.sizeOf(context);
+    final low = screen.height / MediaQuery.textScalerOf(context).scale(1) < 760;
+    final beside = low && screen.width >= 760 && view.partsTitle.isNotEmpty;
     Widget note(String words, Color c, {Key? key}) => Padding(
       padding: const EdgeInsets.only(top: 8),
       child: Text(
@@ -801,23 +887,31 @@ class PostedCard extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(20, 18, 20, 14),
       child: Column(
         children: [
-          Container(
-            width: 46,
-            height: 46,
-            decoration: BoxDecoration(
-              color: color.withValues(alpha: .12),
-              shape: BoxShape.circle,
-            ),
-            child: Icon(sign, size: 28, color: color),
-          ),
-          const SizedBox(height: 10),
-          Text(
-            view.title,
-            textAlign: TextAlign.center,
-            style: AppType.h2().copyWith(
-              fontSize: 19,
-              color: view.voided ? cc.error : null,
-            ),
+          Flex(
+            direction: low ? Axis.horizontal : Axis.vertical,
+            mainAxisSize: MainAxisSize.min,
+            spacing: 10,
+            children: [
+              Container(
+                width: low ? 30 : 46,
+                height: low ? 30 : 46,
+                decoration: BoxDecoration(
+                  color: color.withValues(alpha: .12),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(sign, size: low ? 20 : 28, color: color),
+              ),
+              Flexible(
+                child: Text(
+                  view.title,
+                  textAlign: TextAlign.center,
+                  style: AppType.h2().copyWith(
+                    fontSize: 19,
+                    color: view.voided ? cc.error : null,
+                  ),
+                ),
+              ),
+            ],
           ),
           if (view.amount.isNotEmpty) ...[
             const SizedBox(height: 2),
@@ -907,11 +1001,11 @@ class PostedCard extends StatelessWidget {
             ),
             const SizedBox(width: 8),
             if (p.voided) ...[
-              const StatusChip.cancelled('VOID'),
+              StatusChip.cancelled(p.row == null ? 'DELETED' : 'VOID'),
               const SizedBox(width: 8),
             ],
             Text(p.amount, softWrap: false, style: tab),
-            if (onRow != null) opens,
+            if (open(p.row) != null) opens,
           ],
         ),
       ),
@@ -931,60 +1025,114 @@ class PostedCard extends StatelessWidget {
       ),
     );
 
+    final where = [
+      const SizedBox(height: 8),
+      Text(
+        view.partsTitle.toUpperCase(),
+        style: AppType.eyebrow(color: cc.textTertiary).copyWith(fontSize: 10.5),
+      ),
+      for (final (i, p) in view.parts.indexed) ...[
+        part(i, p),
+        if (i < view.parts.length - 1) Divider(height: 1, color: cc.line),
+      ],
+    ];
+    // On a low phone they come right after its number and its day.
+    final first = low && !beside && view.partsTitle.isNotEmpty
+        ? view.facts.indexWhere((f) => f.$1 == 'Day') + 1
+        : view.facts.length;
+    final facts = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (final (label, value) in view.facts.take(first)) fact(label, value),
+        if (view.lines.isNotEmpty) const SizedBox(height: 6),
+        for (final (i, words) in view.lines.indexed)
+          lineOf(i, words, view.rows.elementAtOrNull(i)),
+        if (view.partsTitle.isNotEmpty && !beside) ...where,
+        for (final (label, value) in view.facts.skip(first)) fact(label, value),
+      ],
+    );
     final body = Padding(
       padding: const EdgeInsets.fromLTRB(20, 10, 16, 10),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          for (final (label, value) in view.facts) fact(label, value),
-          if (view.lines.isNotEmpty) const SizedBox(height: 6),
-          for (final (i, words) in view.lines.indexed)
-            lineOf(i, words, view.rows.elementAtOrNull(i)),
-          if (view.partsTitle.isNotEmpty) ...[
-            const SizedBox(height: 8),
-            Text(
-              view.partsTitle.toUpperCase(),
-              style: AppType.eyebrow(
-                color: cc.textTertiary,
-              ).copyWith(fontSize: 10.5),
-            ),
-            for (final (i, p) in view.parts.indexed) ...[
-              part(i, p),
-              if (i < view.parts.length - 1) Divider(height: 1, color: cc.line),
-            ],
-          ],
-        ],
-      ),
+      child: beside
+          ? Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 28,
+              children: [
+                Expanded(child: facts),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: where,
+                  ),
+                ),
+              ],
+            )
+          : facts,
     );
 
+    // Those of a customer's paper are five: on a low phone they stand in one
+    // row, the sign over the word, where they took three.
+    final small =
+        low && screen.width < 600 && onPrint != null && onDownload != null;
+    Widget tool(
+      Key key,
+      IconData icon,
+      String label,
+      VoidCallback? onPressed, {
+      String? brief,
+    }) => small
+        ? OutlinedButton(
+            key: key,
+            onPressed: onPressed,
+            style: OutlinedButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 7),
+              minimumSize: const Size(0, 48),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              spacing: 2,
+              children: [
+                Icon(icon, size: 18),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    brief ?? label,
+                    softWrap: false,
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                ),
+              ],
+            ),
+          )
+        : OutlinedButton.icon(
+            key: key,
+            onPressed: onPressed,
+            icon: Icon(icon, size: 17),
+            label: Text(label),
+          );
     final tools = <Widget>[
-      if (onView != null)
-        OutlinedButton.icon(
-          key: keys.view,
-          onPressed: onView,
-          icon: const Icon(Icons.open_in_new, size: 17),
-          label: Text(viewLabel),
-        ),
+      if (onView != null) tool(keys.view, Icons.open_in_new, viewLabel, onView),
       if (onEdit != null)
-        OutlinedButton.icon(
-          key: const ValueKey('posted-edit'),
-          onPressed: onEdit,
-          icon: const Icon(Icons.edit_outlined, size: 17),
-          label: const Text('Edit'),
+        tool(
+          const ValueKey('posted-edit'),
+          Icons.edit_outlined,
+          'Edit',
+          onEdit,
         ),
       if (onPrint != null)
-        OutlinedButton.icon(
-          key: const ValueKey('posted-print'),
-          onPressed: onPrint,
-          icon: const Icon(Icons.print_outlined, size: 17),
-          label: Text(printLabel),
+        tool(
+          const ValueKey('posted-print'),
+          Icons.print_outlined,
+          printLabel,
+          onPrint,
+          brief: 'Print',
         ),
       if (onDownload != null)
-        OutlinedButton.icon(
-          key: const ValueKey('posted-download'),
-          onPressed: onDownload,
-          icon: const Icon(Icons.download_outlined, size: 17),
-          label: const Text('Download'),
+        tool(
+          const ValueKey('posted-download'),
+          Icons.download_outlined,
+          'Download',
+          onDownload,
         ),
       if (onWhatsapp != null || onEmail != null)
         MenuAnchor(
@@ -1004,11 +1152,11 @@ class PostedCard extends StatelessWidget {
                 child: const Text('E-mail'),
               ),
           ],
-          builder: (context, menu, _) => OutlinedButton.icon(
-            key: const ValueKey('posted-send'),
-            onPressed: () => menu.isOpen ? menu.close() : menu.open(),
-            icon: const Icon(Icons.send_outlined, size: 17),
-            label: const Text('Send'),
+          builder: (context, menu, _) => tool(
+            const ValueKey('posted-send'),
+            Icons.send_outlined,
+            'Send',
+            () => menu.isOpen ? menu.close() : menu.open(),
           ),
         ),
     ];
@@ -1023,12 +1171,18 @@ class PostedCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            alignment: WrapAlignment.center,
-            children: tools,
-          ),
+          if (small)
+            Row(
+              spacing: 6,
+              children: [for (final t in tools) Expanded(child: t)],
+            )
+          else
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              alignment: WrapAlignment.center,
+              children: tools,
+            ),
           if (whyNotEdit.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(top: 8),
@@ -1110,7 +1264,7 @@ class PostedCard extends StatelessWidget {
     final line = Divider(height: 1, color: cc.line);
     final card = Container(
       key: keys.card,
-      constraints: const BoxConstraints(maxWidth: 560),
+      constraints: BoxConstraints(maxWidth: beside ? 740 : 560),
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         color: cc.surface,
@@ -1120,12 +1274,12 @@ class PostedCard extends StatelessWidget {
       ),
       // A payment over many invoices scrolls and the ways on stay in sight; on
       // a screen too low for both, all of it scrolls.
-      child: MediaQuery.sizeOf(context).height < 520
-          ? SingleChildScrollView(child: Column(children: [said, line, foot]))
+      child: screen.height < 520
+          ? _Scrolled(child: Column(children: [said, line, foot]))
           : Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Flexible(child: SingleChildScrollView(child: said)),
+                Flexible(child: _Scrolled(child: said)),
                 line,
                 foot,
               ],
@@ -1143,6 +1297,33 @@ class PostedCard extends StatelessWidget {
             child: card,
           );
   }
+}
+
+/// What does not fit is scrolled, and the bar beside it says that there is
+/// more.
+class _Scrolled extends StatefulWidget {
+  const _Scrolled({required this.child});
+  final Widget child;
+
+  @override
+  State<_Scrolled> createState() => _ScrolledState();
+}
+
+class _ScrolledState extends State<_Scrolled> {
+  final _at = ScrollController();
+
+  @override
+  void dispose() {
+    _at.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Scrollbar(
+    controller: _at,
+    thumbVisibility: true,
+    child: SingleChildScrollView(controller: _at, child: widget.child),
+  );
 }
 
 /// The card on the books: the sitting of this login, what its rights allow,
@@ -1316,10 +1497,17 @@ class _SittingState extends ConsumerState<PostedSittingCard> {
     final found = mine.indexWhere((e) => e.number == _number);
     final at = found < 0 ? mine.length - 1 : found;
     final e = mine[at];
+    final ledger = reads
+        ? ref.watch(finTxnsProvider).value ?? const <FinTxn>[]
+        : const <FinTxn>[];
+    final papers = ref.watch(invoicesProvider).value ?? const <InvoiceDoc>[];
+    final seen = ref.read(postedSittingProvider.notifier).seen;
+    seen.addAll(seenInBooks(mine, seen, ledger: ledger, papers: papers));
     final v = postedView(
       e,
-      ledger: reads ? ref.watch(finTxnsProvider).value ?? const [] : const [],
-      papers: ref.watch(invoicesProvider).value ?? const [],
+      seen: seen,
+      ledger: ledger,
+      papers: papers,
       accounts: {
         if (reads)
           for (final a
@@ -1336,10 +1524,10 @@ class _SittingState extends ConsumerState<PostedSittingCard> {
 
     // The paper of a customer: his receipt for the whole payment, or his
     // invoice. A voucher is our own.
-    final paper = e.invoice != null
-        ? (ref.watch(invoicesProvider).value ?? const <InvoiceDoc>[])
-                  .where((d) => d.number == e.invoice!.number)
-                  .firstOrNull ??
+    final paper = v.deleted
+        ? null
+        : e.invoice != null
+        ? papers.where((d) => d.number == e.invoice!.number).firstOrNull ??
               e.invoice
         : v.receipts.isEmpty
         ? null
@@ -1379,14 +1567,16 @@ class _SittingState extends ConsumerState<PostedSittingCard> {
           ? ''
           : '${journal ? 'voucher ' : ''}${at + 1} of ${mine.length} '
                 'this sitting',
-      says: v.asPosted ? e.says : const [],
+      says: v.deleted || !v.asPosted ? const [] : e.says,
       warns: v.voided ? const [] : e.warns,
       saysKey: e.saysKey,
       onBack: at > 0 ? () => go(at - 1) : null,
       onForward: at < mine.length - 1 ? () => go(at + 1) : null,
       viewLabel: journal ? 'Open this voucher' : 'View',
-      onView: e.rows.isEmpty && e.invoice == null ? null : () => _view(e, v),
-      onRow: _open,
+      onView: v.deleted || e.rows.isEmpty && e.invoice == null
+          ? null
+          : () => _view(e, v),
+      onRow: v.deleted ? null : _open,
       onEdit: v.voided || !mayEdit ? null : () => _edit(e, v),
       whyNotEdit: whyNotEdit,
       printLabel: paper == null
@@ -1405,7 +1595,7 @@ class _SittingState extends ConsumerState<PostedSittingCard> {
               ),
               label: 'PDF for ${paper.number}',
             )
-          : perms.can('export')
+          : !v.deleted && perms.can('export')
           ? () => _printVoucher(v)
           : null,
       onDownload: paper == null

@@ -4,10 +4,13 @@
 // Made-up names only.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mavensfly/data/models/cms_models.dart';
 import 'package:mavensfly/features/admin/admin_finance_saas.dart'
     show PostingCenterScreen;
 import 'package:mavensfly/features/admin/admin_invoices.dart'
     show AdminInvoicesSection;
+import 'package:mavensfly/features/admin/admin_providers.dart'
+    show staffListProvider;
 
 import 'support/accounts_desk.dart';
 
@@ -171,6 +174,77 @@ void main() {
       });
     });
   }
+
+  // The longest typing on that form is not in its boxes: hotel, transport and
+  // flight for the Umrah voucher, and who deals with the customer.
+  Future<void> openUmrah(WidgetTester t) async {
+    desk.docs['confirmedBookings/$kWaiting']!['dept'] = 'umrah';
+    await openDesk(
+      t,
+      const PostingCenterScreen(),
+      overrides: [
+        staffListProvider.overrideWith(
+          (ref) => Stream.value(const [
+            StaffMember(
+              email: 'sales@example.test',
+              name: 'Sara Test',
+              department: Department.sales,
+            ),
+          ]),
+        ),
+      ],
+    );
+    final post = key('waiting-post-$kWaiting');
+    await t.scrollUntilVisible(
+      post,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await press(t, post);
+  }
+
+  testWidgets('the hotel typed for an Umrah voucher is not lost unasked; a row '
+      'left empty is nothing', (t) async {
+    await FakeServer().run(() async {
+      await openUmrah(t);
+      await press(t, key('invoice-travel-details'));
+      await press(t, key('travel-add-hotels'));
+      await t.enterText(key('travel-hotels-0-hotel'), 'Hotel Dar Test');
+      await settle(t, 4);
+      await t.tap(find.text('Cancel').last);
+      await settle(t);
+      expect(question, findsOneWidget, reason: 'six boxes thrown away');
+      await t.tap(find.text('Stay here'));
+      await settle(t);
+      expect(find.text('Hotel Dar Test'), findsOneWidget);
+
+      await t.enterText(key('travel-hotels-0-hotel'), '');
+      await settle(t, 4);
+      await t.tap(find.text('Cancel').last);
+      await settle(t);
+      expect(question, findsNothing);
+      expect(windows, findsNothing);
+    });
+  });
+
+  testWidgets('who deals with the customer, chosen alone, is asked about too', (
+    t,
+  ) async {
+    await FakeServer().run(() async {
+      await openUmrah(t);
+      final who = find.byWidgetPredicate(
+        (w) =>
+            w.key is ValueKey<String> &&
+            (w.key as ValueKey<String>).value.startsWith('invoice-dealt-by-'),
+      );
+      await press(t, who);
+      await t.tap(find.text('Sara Test').last);
+      await settle(t);
+      await t.tap(find.text('Cancel').last);
+      await settle(t);
+      expect(question, findsOneWidget);
+    });
+  });
 
   testWidgets('a payment on an invoice asks too', (t) async {
     await FakeServer().run(() async {

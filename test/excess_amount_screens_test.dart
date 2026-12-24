@@ -982,9 +982,9 @@ void main() {
             message: 'The service is currently unavailable.');
         await confirm(t);
         expect(
-            find.text('Invoice not saved: The connection failed. Check the '
-                'connection, then look whether the change went through '
-                'before trying again.'),
+            find.text('The connection failed, so it is not known whether the '
+                'invoice was saved. Press Save invoice again: it is not saved '
+                'twice.'),
             findsOneWidget);
         expect(t.widget<TextField>(paid).controller!.text, '290,000');
       });

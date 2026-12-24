@@ -73,6 +73,7 @@ class AccountBox extends StatefulWidget {
     required this.detail,
     required this.onChosen,
     required this.onCleared,
+    this.next,
   });
 
   /// The name of the text box.
@@ -87,6 +88,9 @@ class AccountBox extends StatefulWidget {
 
   final ValueChanged<JournalAccountOption> onChosen;
   final VoidCallback onCleared;
+
+  /// The box of the line that comes after this one: its amount.
+  final FocusNode? next;
 
   @override
   State<AccountBox> createState() => _AccountBoxState();
@@ -158,7 +162,10 @@ class _AccountBoxState extends State<AccountBox> with WidgetsBindingObserver {
   }
 
   void _onFocus() {
-    if (!_focus.hasFocus) return setState(_list.hide);
+    if (!_focus.hasFocus) {
+      _takeWhole();
+      return setState(_list.hide);
+    }
     _text.selection = TextSelection(
       baseOffset: 0,
       extentOffset: _text.text.length,
@@ -196,6 +203,30 @@ class _AccountBoxState extends State<AccountBox> with WidgetsBindingObserver {
     }
   }
 
+  /// Left with the whole name of an account typed, it is that account, as if
+  /// it had been chosen. Two of one name are told apart in the list alone.
+  void _takeWhole() {
+    if (widget.chosen != null) return;
+    final name = _text.text.trim().toLowerCase();
+    final named = [
+      for (final o in widget.options)
+        if (o.off.isEmpty && !o.opens && o.name.toLowerCase() == name) o,
+    ];
+    if (named.length != 1) return;
+    _text.text = named.single.name;
+    widget.onChosen(named.single);
+  }
+
+  /// The account is there: on a phone the keyboard closes, and where there is
+  /// none typing goes on in the amount. With the focus on nothing, Tab began
+  /// again at the top of the window, fourteen presses away from it.
+  void _goOn() {
+    final next = widget.next;
+    next == null || MediaQuery.sizeOf(context).width < 600
+        ? _focus.unfocus()
+        : next.requestFocus();
+  }
+
   void _onTyped(String text) {
     if (widget.chosen != null && text != widget.chosen) widget.onCleared();
     setState(() => _at = text.trim().isEmpty ? -1 : 0);
@@ -216,14 +247,12 @@ class _AccountBoxState extends State<AccountBox> with WidgetsBindingObserver {
     }
     _text.text = o.name;
     widget.onChosen(o);
-    _focus.unfocus();
+    _goOn();
   }
 
   void _enter() {
     final choices = _choices(_rows);
-    if (!_list.isShowing || _at < 0 || _at >= choices.length) {
-      return _focus.unfocus();
-    }
+    if (!_list.isShowing || _at < 0 || _at >= choices.length) return _goOn();
     _take(choices[_at]);
   }
 

@@ -62,14 +62,28 @@ String? _nameOf(Element e) {
   return null;
 }
 
-/// Every row of the list from the first to the last, in order: headings as
-/// `account-heading-…`, accounts and people as `journal-option-…`.
-Future<List<String>> allRows(WidgetTester t) async {
-  final seen = <String>[];
-  final at = scrollOf(t);
-  at.jumpTo(0);
+/// Goes through the open list from its top to its end, and [look]s at what it
+/// shows on the way.
+Future<void> walk(
+  WidgetTester t,
+  void Function() look, {
+  num step = 400,
+}) async {
+  final at = scrollOf(t)..jumpTo(0);
   await t.pump();
   while (true) {
+    look();
+    if (at.pixels >= at.maxScrollExtent) return;
+    at.jumpTo((at.pixels + step).clamp(0, at.maxScrollExtent).toDouble());
+    await t.pump();
+  }
+}
+
+/// Every row of the list from the first to the last, in order: headings as
+/// `account-heading-…`, accounts and people as `journal-option-…`.
+Future<List<String>> allRows(WidgetTester t, {num step = 120}) async {
+  final seen = <String>{};
+  await walk(t, step: step, () {
     final here = <(double, String)>[
       for (final e
           in find
@@ -81,13 +95,9 @@ Future<List<String>> allRows(WidgetTester t) async {
         if (_nameOf(e) case final name?)
           ((e.renderObject! as RenderBox).localToGlobal(Offset.zero).dy, name),
     ]..sort((a, b) => a.$1.compareTo(b.$1));
-    for (final (_, name) in here) {
-      if (!seen.contains(name)) seen.add(name);
-    }
-    if (at.pixels >= at.maxScrollExtent) return seen;
-    at.jumpTo((at.pixels + 120).clamp(0, at.maxScrollExtent));
-    await t.pump();
-  }
+    seen.addAll([for (final (_, name) in here) name]);
+  });
+  return [...seen];
 }
 
 String headingWords(WidgetTester t, String id) => [
@@ -349,6 +359,132 @@ void main() {
     expect(t.widget<TextField>(box).controller!.text, 'Exchange Loss');
   });
 
+  // The amount of line 1, where typing goes on. With the focus on nothing it
+  // was fourteen presses of Tab away (review POST-6).
+  bool inAmount(WidgetTester t, int line) => find
+      .descendant(
+        of: key('journal-amount-$line'),
+        matching: find.byElementPredicate(
+          (e) => e == FocusManager.instance.primaryFocus?.context,
+        ),
+      )
+      .evaluate()
+      .isNotEmpty;
+
+  testWidgets('an account chosen, by Enter or by a click: typing goes on in '
+      'the amount of its line', (t) async {
+    await openJournal(t);
+    await openBox(t);
+    await t.enterText(box, 'loss on');
+    await settle(t, 4);
+    await t.testTextInput.receiveAction(TextInputAction.done);
+    await settle(t, 4);
+    expect(
+      t.widget<TextField>(box).controller!.text,
+      'Loss on Cancelled Tickets',
+    );
+    expect(list, findsNothing);
+    expect(inAmount(t, 0), isTrue);
+
+    final second = key('journal-account-field-1');
+    await t.ensureVisible(second);
+    await t.tap(second);
+    await settle(t);
+    await t.enterText(second, 'Al Noor');
+    await settle(t, 4);
+    await t.tap(key('journal-option-AG1'));
+    await settle(t, 4);
+    expect(t.widget<TextField>(second).controller!.text, 'Al Noor Travels');
+    expect(inAmount(t, 1), isTrue);
+  });
+
+  testWidgets('left with Tab: the whole name of one account is that account, '
+      'a name that two have is neither of them', (t) async {
+    desk.docs['parties/TWIN'] = const Party(
+      name: 'Al Noor Travels',
+      type: 'vendor',
+      code: 'VN-7777',
+      phone: '0333-7777777',
+    ).toMap();
+    await openJournal(t);
+    String helper(Finder box) =>
+        t.widget<TextField>(box).decoration!.helperText!;
+    final none = helper(box);
+    Future<void> leave(Finder box, String typed) async {
+      await t.ensureVisible(box);
+      await t.tap(box);
+      await settle(t, 4);
+      await t.enterText(box, typed);
+      await settle(t, 4);
+      await t.sendKeyEvent(LogicalKeyboardKey.tab);
+      await settle(t, 4);
+      expect(list, findsNothing);
+    }
+
+    await leave(box, 'office rent ');
+    expect(t.widget<TextField>(box).controller!.text, 'Office Rent');
+    expect(helper(box), isNot(none), reason: 'no account stood on the line');
+    await leave(key('journal-account-field-1'), 'Al Noor Travels');
+    expect(helper(key('journal-account-field-1')), none);
+    await leave(key('journal-account-field-1'), 'Office Re');
+    expect(helper(key('journal-account-field-1')), none);
+  });
+
+  // The live books have some 120 accounts and 900 people. A list that is cut
+  // without a word was the owner's complaint; it may not come back unseen.
+  testWidgets('at the size of the live books: scrolled to its end the box has '
+      'shown every one of them', (t) async {
+    const kinds = ['agent', 'customer', 'vendor'];
+    for (var i = desk.col('parties').length; i < 900; i++) {
+      final n = '$i'.padLeft(4, '0');
+      desk.docs['parties/P$n'] = Party(
+        name: 'Person Test $n',
+        type: kinds[i % 3],
+        code: 'PT-$n',
+        phone: '0321-100$n',
+      ).toMap();
+    }
+    const types = [
+      AccountType.expense,
+      AccountType.income,
+      AccountType.asset,
+      AccountType.liability,
+    ];
+    for (var i = desk.col('finAccounts').length; i < 120; i++) {
+      desk.docs['finAccounts/x$i'] = FinAccount(
+        name: 'Test Head No $i',
+        type: types[i % 4],
+        group: 'Group ${i % 7}',
+        order: 100 + i,
+      ).toMap();
+    }
+    await openJournal(t);
+    await openBox(t);
+    const option = 'journal-option-';
+    final seen = {
+      for (final row in await allRows(t, step: 400))
+        if (row.startsWith(option)) row.substring(option.length),
+    };
+    expect(seen, {
+      for (final a in deskAccounts()) a.id,
+      for (final p in deskPeople()) p.id,
+    });
+    expect(seen, hasLength(120 + 900));
+    // And typed, all that are meant.
+    await t.enterText(box, 'person test');
+    await settle(t, 4);
+    final people = deskPeople().where((p) => p.name.startsWith('Person'));
+    final counted = <String, int>{};
+    await walk(t, () {
+      for (final h in ['agents', 'customers', 'vendors']) {
+        if (key('account-heading-$h').evaluate().isNotEmpty) {
+          counted[h] = int.parse(headingWords(t, h).split(' ').last);
+        }
+      }
+    });
+    expect(counted.values.reduce((a, b) => a + b), people.length);
+  });
+
   for (final (line, least) in [(0, 240.0), (1, 150.0)]) {
     testWidgets('on a phone with the keyboard open, line ${line + 1}: the list '
         'stands above it, down to the last account', (t) async {
@@ -378,6 +514,7 @@ void main() {
       await t.tap(key('journal-option-VN2'));
       await settle(t);
       expect(t.widget<TextField>(box).controller!.text, 'Sky Consolidators');
+      expect(t.testTextInput.isVisible, isFalse, reason: 'the keyboard closes');
       expect(t.takeException(), isNull);
     });
   }

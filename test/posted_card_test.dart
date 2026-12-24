@@ -75,11 +75,11 @@ void main() {
             'Bank Transfer',
             '554821',
             'MF-INV-20261201-0003',
-            'Rs 15,250',
+            'Rs 15,252',
             'MF-INV-20261203-0007',
             'Rs 110,880',
             'MF-INV-20261210-0002',
-            'Rs 73,870',
+            'Rs 73,868',
           ],
         ),
         'Pay a vendor': (
@@ -268,9 +268,9 @@ void main() {
       receipt,
       'Payment received',
       'Rs 200,000',
-      'Rs 15,250',
+      'Rs 15,252',
       'Rs 110,880',
-      'Rs 73,870',
+      'Rs 73,868',
       '1 of 5 this sitting',
     ]) {
       expect(first, contains(w));

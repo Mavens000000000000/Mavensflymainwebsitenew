@@ -36,6 +36,7 @@ class TypedWindow extends StatelessWidget {
     this.what = 'entry',
     this.saves = false,
     this.unanswered = false,
+    this.look = 'on the account',
   });
 
   /// Whether something would be lost. Asked when the window is to close: not
@@ -55,14 +56,17 @@ class TypedWindow extends StatelessWidget {
   /// Its last press never got an answer: the entry may be in the books, and
   /// nobody is told that it is not.
   final bool unanswered;
+
+  /// Where one sees whether it is there: `on the account`, `in Vouchers`.
+  final String look;
   final Widget child;
 
   Future<bool> _sure(BuildContext context) => unanswered
       ? confirmDialog(context,
           title: 'Close this window?',
           message: 'The connection failed, so it is not known whether this '
-              '$what was posted. Look on the account before you enter it '
-              'again.',
+              '$what was ${saves ? 'saved' : 'posted'}. Look $look before you '
+              'enter it again.',
           cancelLabel: 'Stay here',
           confirmLabel: 'Close window')
       : confirmDialog(context,

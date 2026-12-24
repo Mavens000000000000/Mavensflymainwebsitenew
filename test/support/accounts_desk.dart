@@ -13,6 +13,7 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/intl.dart';
 import 'package:mavensfly/core/theme/app_theme.dart';
 import 'package:mavensfly/core/utils/app_messenger.dart';
 import 'package:mavensfly/data/document_email.dart';
@@ -54,6 +55,14 @@ const deskManagerPerms = FinanceUser(
   admin: true,
   role: 'financeManager',
 );
+
+/// The owner: the one login that sees what a line earns, and that deletes.
+const deskCeo = StaffMember(
+  email: 'accounts@example.test',
+  name: 'Owner Test',
+  department: Department.superAdmin,
+);
+const deskCeoPerms = FinanceUser(email: 'accounts@example.test', admin: true);
 
 /// A clerk of Accounts: posts, but what she posts waits for approval, and an
 /// entry is not hers to change.
@@ -237,12 +246,16 @@ List<Party> deskParties() => [
   ),
 ];
 
-/// The invoices of Al Noor Travels, oldest first: Rs 200,000 together.
+/// The invoices of Al Noor Travels, oldest first: Rs 200,000 together, in the
+/// owner's own figures of 23 December.
 const kAlNoorInvoices = [
-  ('MF-INV-20261201-0003', 15250),
+  ('MF-INV-20261201-0003', 15252),
   ('MF-INV-20261203-0007', 110880),
-  ('MF-INV-20261210-0002', 73870),
+  ('MF-INV-20261210-0002', 73868),
 ];
+
+/// [pkr] as the card writes it.
+String rsText(num pkr) => 'Rs ${NumberFormat('#,##0').format(pkr)}';
 
 /// What the vendor Makkah Rooms Co. has billed: Rs 180,500.
 const kRoomsBill = 'MF-INV-20261201-0003-CST1';
@@ -567,6 +580,36 @@ Future<void> payMakkahRooms(WidgetTester t) async {
   await press(t, key('vpay-confirm'));
 }
 
+/// Pay a vendor › New invoice: what Makkah Rooms Co. billed, Rs 80,000, and
+/// the sale it belongs to, Rs 95,000 to Al Noor Travels.
+Future<void> billFromMakkahRooms(WidgetTester t) async {
+  await openDoor(t, 'Pay a vendor');
+  await press(t, key('vpay-vendor-${makkahRooms.id}'));
+  await press(t, key('vpay-new-invoice'));
+  await press(t, key('entry-service-umrah'));
+  final customer = find.byWidgetPredicate(
+    (w) => switch (w.key) {
+      ValueKey<String>(:final value) => value.startsWith('entry-customer-'),
+      _ => false,
+    },
+  );
+  await press(
+    t,
+    find.descendant(of: customer, matching: find.byType(InkWell)).first,
+  );
+  await t.enterText(key('picker-search'), alNoor.name);
+  await settle(t, 4);
+  await t.tap(key('picker-option-${alNoor.name}'));
+  await settle(t);
+  await t.enterText(key('entry-name'), 'Aslam Test');
+  await t.enterText(key('entry-package'), 'Economy 14 nights');
+  await t.enterText(key('entry-amount'), '95000');
+  await t.enterText(key('entry-cost'), '80000');
+  await settle(t, 4);
+  await press(t, key('entry-save'));
+  await settle(t, 20);
+}
+
 Future<void> postNote(
   WidgetTester t, {
   required bool credit,
@@ -632,8 +675,8 @@ Future<void> postJournal(WidgetTester t, {num pkr = 3500}) async {
   await postTheJournal(t);
 }
 
-/// Raises the invoice of the booking that waits.
-Future<void> postWaitingBooking(WidgetTester t) async {
+/// Opens the invoice of the booking that waits.
+Future<void> openWaitingBooking(WidgetTester t) async {
   final post = key('waiting-post-$kWaiting');
   if (post.evaluate().isEmpty) {
     await t.scrollUntilVisible(
@@ -643,8 +686,17 @@ Future<void> postWaitingBooking(WidgetTester t) async {
     );
   }
   await press(t, post);
+}
+
+/// Save invoice, and yes.
+Future<void> saveInvoice(WidgetTester t) async {
   await t.tap(find.text('Save invoice').last);
   await settle(t);
   await t.tap(find.text('Save invoice').last);
   await settle(t, 30);
+}
+
+Future<void> postWaitingBooking(WidgetTester t) async {
+  await openWaitingBooking(t);
+  await saveInvoice(t);
 }

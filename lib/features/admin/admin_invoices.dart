@@ -19,7 +19,9 @@ import '../../data/airports.dart';
 import '../../data/document_vault.dart';
 import 'documents/document_widgets.dart';
 import 'dart:async';
+import 'dart:convert' show json;
 
+import 'package:cloud_firestore/cloud_firestore.dart' show FirebaseFirestore;
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -2372,6 +2374,29 @@ Future<void> receivePaymentOn(
   if (posted != null) await place.show(posted.entry);
 }
 
+/// The id of the invoice that has [number], null when there is none. A press
+/// whose answer never came may have saved it: pressed again, it is finished
+/// under that id and not saved a second time.
+Future<String?> savedInvoiceId(ProviderContainer books, String number) async {
+  String? among(Iterable<InvoiceDoc> docs) => docs
+      .where((d) => d.kind == 'invoice' && d.number == number)
+      .firstOrNull
+      ?.id;
+  final known = among(books.read(invoicesProvider).value ?? const []);
+  if (known != null) return known;
+  try {
+    final got = await FirebaseFirestore.instance
+        .collection('invoices')
+        .where('number', isEqualTo: number)
+        .get();
+    return among([for (final d in got.docs) InvoiceDoc.fromMap(d.id, d.data())]);
+  } on FirebaseException catch (e) {
+    // A selling desk may not ask for a number: its own list knew it, or not.
+    if (e.code == 'permission-denied') return null;
+    rethrow;
+  }
+}
+
 /// What to post after an invoice: what the button for it says, and its window.
 typedef NextToPost = ({String label, void Function(BuildContext context) open});
 
@@ -2625,6 +2650,8 @@ Future<void> showInvoiceEditor(
   // one impatient finger, observed live on 13 Aug. One flag, set
   // before the first await, ends the class.
   var saving = false;
+  // A press never got its answer: the invoice may be saved.
+  var unanswered = false;
   // An invoice issued in SAR or USD: prices are typed in that currency
   // and kept in rupees at the day's rate, fixed when it is saved. One
   // made from a quotation keeps its rupee lines and its own rate.
@@ -3241,6 +3268,9 @@ Future<void> showInvoiceEditor(
         dept,
         currency,
         '$invoiceDate',
+        dealtBy,
+        // Typed in boxes of its own; a row left empty is nothing.
+        json.encode(cleanTravel(travel)),
       ].join('\n');
   final asOpened = written();
 
@@ -3259,6 +3289,8 @@ Future<void> showInvoiceEditor(
         busy: saving,
         what: 'invoice',
         saves: true,
+        unanswered: unanswered,
+        look: 'in Invoices & Receipts',
         child: CallbackShortcuts(
         bindings: {
           const SingleActivator(LogicalKeyboardKey.enter, control: true):
@@ -4750,6 +4782,9 @@ Future<void> showInvoiceEditor(
               var stored = false;
               try {
                 final repo = container.read(adminRepoProvider);
+                if (unanswered && existing == null) {
+                  savedId = await savedInvoiceId(container, docNumber);
+                }
                 final saved = received == null
                     ? await repo.saveInvoice(doc,
                         existingId: savedId,
@@ -4828,8 +4863,15 @@ Future<void> showInvoiceEditor(
                           'vendor ledger.');
                     }
                   } catch (e) {
-                    tell('Invoice saved, but the vendor cost did not post: '
-                        '$e Post it from Costs and vendors.', failed: true);
+                    tell(
+                        connectionFailed(e)
+                            ? 'Invoice saved. The connection failed, so it is '
+                                'not known whether its vendor cost was posted. '
+                                'Look in Costs and vendors before you add it.'
+                            : 'Invoice saved, but the vendor cost did not '
+                                'post: ${failureText(e)} Post it from Costs '
+                                'and vendors.',
+                        failed: true);
                   }
                 }
                 // The voucher's hotel, transport and flights go on the
@@ -4908,15 +4950,24 @@ Future<void> showInvoiceEditor(
                 // from a button that quietly became pressable again.
                 // A refusal in words is told in its words; a denial and
                 // a lost connection in plain words, not the database's.
+                // Without an answer it may be saved all the same.
                 final why = failureText(e);
+                final noAnswer = connectionFailed(e);
                 setLocal(() {
                   saving = false;
-                  showFormError(why.startsWith('Nothing was saved')
-                      ? why
-                      : 'Invoice not saved: $why');
+                  unanswered = unanswered || noAnswer;
+                  showFormError(noAnswer
+                      ? 'The connection failed, so it is not known whether '
+                          'the invoice was saved. Press Save invoice again: '
+                          'it is not saved twice.'
+                      : why.startsWith('Nothing was saved')
+                          ? why
+                          : 'Invoice not saved: $why');
                 });
-                if (existing == null && rowIds.isNotEmpty) {
-                  // Nothing was saved: the travellers go back.
+                if (existing == null && !noAnswer && rowIds.isNotEmpty) {
+                  // Nothing was saved: the travellers go back. Without an
+                  // answer they stay on what may be saved; the server frees
+                  // those of an invoice that never was.
                   unawaited(linkInvoiceTravellers(
                           number: docNumber,
                           ids: const [],
