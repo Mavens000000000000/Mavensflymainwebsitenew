@@ -21,12 +21,14 @@ import '../../core/utils/export/invoice_pdf.dart';
 import '../../core/utils/export/pdf_deliver.dart' show runPdfGuarded;
 import '../../core/utils/export/voucher_pdf.dart' show printVoucherPdf;
 import '../../core/utils/format.dart';
+import '../../data/cost_steps.dart' show takenBackWords;
 import '../../data/document_vault.dart' show DocLink;
 import '../../data/finance_providers.dart';
+import '../../data/invoice_costs.dart' show statementServiceOf;
 import '../../data/ledger_entry.dart'
     show EntryKind, EntryWords, LedgerEntry, ledgerEntryOf;
 import '../../data/models/cms_models.dart'
-    show Department, InvoiceDoc, StaffMember;
+    show Department, InvoiceDoc, StaffMember, serviceCategoryLabel;
 import '../../data/models/finance_models.dart';
 import '../../data/payment_rows.dart';
 import '../../data/repositories.dart' show paymentSettingsProvider;
@@ -83,6 +85,13 @@ bool _tellsWhere(LedgerRow row, Map<String, InvoiceDoc> byNumber) {
       t.invoiceAllocations.isNotEmpty ||
       paidNumberOf(t, byNumber).isNotEmpty;
 }
+
+/// The services that the money of [row] was for, each once: `Umrah / Hajj ·
+/// Ticketing`.
+String servicesOfPayment(LedgerRow row) => {
+  for (final t in row.txns)
+    statementServiceOf(t, t.dept == null ? '' : serviceCategoryLabel(t.dept)),
+}.where((s) => s.isNotEmpty).join(' · ');
 
 /// Opens one line of a list, whole: a payment of several parts in its own
 /// window, any other entry in the window it always had ([showLedgerEntry]).
@@ -494,6 +503,7 @@ class _PaymentEntryDialog extends ConsumerWidget {
                   t,
                   tagsOfPayment(LedgerRow([t]), byNumber),
                   canEdit: canEdit,
+                  ledger: ledger,
                   account: parties[t.partyId]?.name ?? '',
                   several: several,
                 ),
@@ -505,6 +515,7 @@ class _PaymentEntryDialog extends ConsumerWidget {
                   there[t.id] ?? t,
                   tagsOfPayment(LedgerRow([there[t.id] ?? t]), byNumber),
                   canEdit: canEdit,
+                  ledger: ledger,
                   account: parties[t.partyId]?.name ?? '',
                   out: _whyNotHere(there[t.id], first, parties),
                 ),
@@ -524,6 +535,9 @@ class _PaymentEntryDialog extends ConsumerWidget {
               DetailRow('Method', said.method),
               DetailRow('Reference', said.reference),
               DetailRow('Paid by', said.payer),
+              // Every service the payment was for: the line has not always the
+              // room for all of them.
+              DetailRow('Service', servicesOfPayment(row)),
               DetailRow(
                 vendor ? 'Paid from' : 'Received into',
                 accounts[into] ?? into,
@@ -533,7 +547,7 @@ class _PaymentEntryDialog extends ConsumerWidget {
                 DetailRow(
                   'In ${first.currency}',
                   '${first.currency} ${money(row.amountFx)} '
-                      'at ${row.fxRate} = ${rs(row.amountPkr)}',
+                      'at ${rateText(row.fxRate)} = ${rs(row.amountPkr)}',
                 ),
               if (after != null) DetailRow('Balance after', rs(after)),
               DetailRow(
@@ -732,6 +746,7 @@ class _PaymentEntryDialog extends ConsumerWidget {
     FinTxn t,
     List<PaymentTag> tags, {
     required bool canEdit,
+    required List<FinTxn> ledger,
     String account = '',
     bool several = false,
     String out = '',
@@ -745,13 +760,28 @@ class _PaymentEntryDialog extends ConsumerWidget {
     final style = AppType.bodySmall(
       color: faded ? cc.textTertiary : cc.textPrimary,
     ).copyWith(fontWeight: FontWeight.w700);
-    final amount = Text(
-      rs(t.amountPkr),
-      softWrap: false,
-      style: style.copyWith(
-        fontFeatures: const [FontFeature.tabularFigures()],
-        decoration: faded ? TextDecoration.lineThrough : null,
-      ),
+    final amount = Column(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          rs(t.amountPkr),
+          softWrap: false,
+          style: style.copyWith(
+            fontFeatures: const [FontFeature.tabularFigures()],
+            decoration: faded ? TextDecoration.lineThrough : null,
+          ),
+        ),
+        // What the invoice was settled with: its rupees stand at another rate.
+        if (t.isForeign)
+          Text(
+            '${t.currency} ${money(t.amountFx)}',
+            softWrap: false,
+            style: AppType.bodySmall(
+              color: cc.textSecondary,
+            ).copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
+          ),
+      ],
     );
     final name = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -774,6 +804,9 @@ class _PaymentEntryDialog extends ConsumerWidget {
           if (numbers.isEmpty && !faded && !vendor)
             'On no invoice yet. Excess Amount puts it on one.',
           if (out.isNotEmpty) out,
+          if (vendor)
+            for (final n in numbers)
+              if (takenBackWords(n, ledger) case final s when s.isNotEmpty) s,
         ])
           Text(s, style: AppType.bodySmall(color: cc.textSecondary)),
         if (tags.length > 1)

@@ -83,6 +83,9 @@ class _NoEmails implements DocumentEmailApi {
 /// [recent] says which papers the screens hold, as the console holds the
 /// newest only; without it they hold all.
 ///
+/// [ledger] gives the entries in place of the database: a test that changes
+/// them, and nothing else, sends them itself.
+///
 /// [lookInside] lays the console's look as the app does, inside the page only
 /// (main.dart, admin_dashboard.dart): a window that is opened from outside it
 /// shows, at night, the letters of the night on the paper of the day.
@@ -94,6 +97,7 @@ Widget consoleWindows(
   List<Party>? parties,
   Books books = const Books(),
   bool Function(InvoiceDoc d)? recent,
+  Stream<List<FinTxn>>? ledger,
   bool lookInside = false,
   List overrides = const [],
 }) => ProviderScope(
@@ -109,7 +113,7 @@ Widget consoleWindows(
         ],
       ),
     ),
-    finTxnsProvider.overrideWith((ref) => store.live(txns)),
+    finTxnsProvider.overrideWith((ref) => ledger ?? store.live(txns)),
     finAccountsProvider.overrideWith(
       (ref) => Stream.value([
         for (final a in _accounts) FinAccount.fromMap(a['id'] as String, a),

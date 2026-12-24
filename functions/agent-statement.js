@@ -244,8 +244,8 @@ function buildStatement(party, txns, { from = "", to = "", today,
       Date.parse(`${c.date}T00:00:00Z`)) / 864e5);
     aging[age <= 30 ? 0 : age <= 60 ? 1 : age <= 90 ? 2 : 3] += left;
   }
-  return { opening, invoiced, received, balance, lines, aging, services,
-    service };
+  return { opening, invoiced, received, balance, lines,
+    aging: aging.map(money2), services, service };
 }
 
 /**

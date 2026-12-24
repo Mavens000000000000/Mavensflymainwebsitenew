@@ -398,7 +398,7 @@ String billPaidBy(FinTxn t) => _toVendor.firstMatch(t.narration)?[2] ?? '';
 final _toVendor = RegExp(r'^(.*?) against (\S*\d\S*)(?= · |$)');
 
 String _inCurrency(LedgerRow row) =>
-    '${row.first.currency} ${money(row.amountFx)} at ${_plain(row.fxRate)}';
+    '${row.first.currency} ${money(row.amountFx)} at ${rateText(row.fxRate)}';
 
 /// Money in its own currency: `SAR 2,000 at 76`, `SAR 40 at ROE 76.5`, and
 /// `SAR 2,000` on a paper that shows no rupees.
@@ -422,5 +422,5 @@ final _ofOneBill = RegExp(
   r'^(?:[A-Z]{3} [\d.,]+ at ROE [\d.]+|settled|.* still outstanding)$',
 );
 
-/// 2000 and not 2000.0; 26.5 stays.
-String _plain(num v) => v == v.roundToDouble() ? '${v.round()}' : '$v';
+/// A rate as a person writes it: 76 and not 76.0; 26.5 stays.
+String rateText(num v) => v == v.roundToDouble() ? '${v.round()}' : '$v';
