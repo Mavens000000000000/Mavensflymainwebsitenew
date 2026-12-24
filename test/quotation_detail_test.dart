@@ -14,6 +14,9 @@ import 'package:mavensfly/features/admin/quotation/quotation_detail.dart';
 import 'package:mavensfly/features/admin/quotation/quotation_draft_store.dart';
 import 'package:mavensfly/features/admin/quotation/quotation_profit.dart';
 
+import 'support/quotation_cases.dart';
+import 'support/summary_bars.dart';
+
 const _sana = StaffMember(
     email: 'sana@example.test', name: 'Sana Khalid', department: Department.sales);
 
@@ -290,15 +293,20 @@ class _Api implements QuotationLinkApi {
       );
 }
 
-Widget _host(Widget child, _Api api) => ProviderScope(
+Widget _host(Widget child, _Api api,
+        {QuotationAdapter saved = const OneQuotation(null)}) =>
+    ProviderScope(
       overrides: [
         quotationLinkApiProvider.overrideWithValue(api),
+        quotationAdapterProvider.overrideWithValue(saved),
         invoicesProvider.overrideWith((ref) => Stream.value(const <InvoiceDoc>[])),
       ],
       child: MaterialApp(home: Scaffold(body: child)),
     );
 
-Future<void> _openDetail(WidgetTester t, _Api api, {Size size = const Size(1500, 1100)}) async {
+Future<void> _openDetail(WidgetTester t, _Api api,
+    {Size size = const Size(1500, 1100),
+    QuotationAdapter saved = const OneQuotation(null)}) async {
   t.view.physicalSize = size;
   t.view.devicePixelRatio = 1;
   addTearDown(t.view.reset);
@@ -307,7 +315,8 @@ Future<void> _openDetail(WidgetTester t, _Api api, {Size size = const Size(1500,
           builder: (ctx) => FilledButton(
               onPressed: () => showQuotationDetail(ctx, 'Q-1'),
               child: const Text('open'))),
-      api));
+      api,
+      saved: saved));
   await t.tap(find.text('open'));
   await t.pumpAndSettle();
 }
@@ -357,11 +366,50 @@ void main() {
     expect(find.text('2026-12-04 10:00'), findsOneWidget);
   });
 
+  // The figures of the paper the customer has, worked out from the total
+  // the server stored and the saved lines: 500,000 for five at 76.
+  for (final (what, size) in const [
+    ('a desk', Size(1500, 1100)),
+    ('a phone', Size(390, 844)),
+  ]) {
+    testWidgets('the Summary of the record on $what: four bars, each once',
+        (t) async {
+      await _openDetail(t, _Api(),
+          size: size, saved: OneQuotation(quotationOf(agreedCase)));
+      await t.ensureVisible(find.text('SAR 1,316'));
+      await t.pumpAndSettle();
+      expect(find.text('SUMMARY'), findsOneWidget);
+      expectBars(
+          t,
+          const [
+            ('Total amount', 'PKR 500,000'),
+            ('Total per person (5 travellers)', 'PKR 100,000'),
+            ('Total in SAR', 'SAR 6,579'),
+            ('Per person in SAR', 'SAR 1,316'),
+          ],
+          rate: '1 SAR = PKR 76');
+    });
+  }
+
+  testWidgets('a record whose lines cannot be read keeps its total',
+      (t) async {
+    for (final saved in const [
+      OneQuotation(null),
+      UnconnectedQuotationAdapter(),
+    ]) {
+      await _openDetail(t, _Api(), saved: saved);
+      expectBars(t, const [('Total amount', 'PKR 500,000')], only: true);
+      await t.pumpWidget(const SizedBox());
+    }
+  });
+
   testWidgets('Operations enters a vendor cost against a line', (t) async {
     final api = _Api(ops: true);
-    await _openDetail(t, api);
+    await _openDetail(t, api, saved: OneQuotation(quotationOf(agreedCase)));
     // What the customer pays is not shown to Operations.
-    expect(find.text('Quoted'), findsNothing);
+    expect(find.text('SUMMARY'), findsNothing);
+    expect(find.textContaining('Total'), findsNothing);
+    expect(find.textContaining('500,000'), findsNothing);
     await t.tap(find.text('Invoice').last);
     await t.pumpAndSettle();
     expect(find.text('INVOICE MF-INV-1'), findsOneWidget);

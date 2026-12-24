@@ -169,7 +169,10 @@ function defaultMessage(kind, { customerName = "", amountText = "",
   const k = DOC_KINDS[kind] || { line: "Please find your document attached." };
   const lines = [`Dear ${customerName || "Customer"},`, "", k.line];
   if (periodText) lines.push(`Period: ${periodText}.`);
-  if (amountText) {
+  if (amountText && kind === "quotation") {
+    // Its Summary, a figure a line, in a paragraph of its own.
+    lines.push("", amountText);
+  } else if (amountText) {
     lines.push(kind === "receipt" ? `Amount received: ${amountText}.`
       : kind === "invoice" || kind === "paymentReminder"
         ? `Invoice total: ${amountText}.`

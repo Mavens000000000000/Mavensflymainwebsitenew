@@ -9,7 +9,8 @@
 //     no rates/contact/cost fields anywhere in the model; totals
 //     absent -> netTotalPkr null (never a fake Rs 0).
 //  5. renderShareHtml: escapes stored strings (no markup injection),
-//     shows NET TOTAL + validity, expired/cancelled banners.
+//     shows the total + validity, expired/cancelled banners. (The bars
+//     of the Summary are pinned in quotationsummary.test.mjs.)
 //
 // No network, no token anywhere. All figures are TEST values.
 
@@ -122,8 +123,8 @@ check('totals absent -> netTotalPkr null (never fake Rs 0)',
 
 // 5. HTML rendering
 const html = renderShareHtml(m);
-check('html shows NET TOTAL', html.includes('NET TOTAL') &&
-  html.includes('Rs 450,000'));
+check('html shows the total', html.includes('Total amount') &&
+  html.includes('PKR 450,000'));
 check('html shows validity', html.includes('2026-12-10'));
 check('html shows hotel line', html.includes('TEST Hotel'));
 check('html leaks no phone/email',

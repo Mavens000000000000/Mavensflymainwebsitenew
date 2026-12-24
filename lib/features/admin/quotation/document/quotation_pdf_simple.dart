@@ -2,13 +2,12 @@
 /// sample (MFLY-UMR-2026-0287): top meta row (logo text, navy title bar,
 /// 2×2 meta grid, contact strip), CUSTOMER & TRIP DETAILS grid, dense
 /// HOTEL/VISA/TRANSPORT/FLIGHTS tables with subtotal rows + basis
-/// footnotes, PRICE SUMMARY + PAYMENTS side-by-side, NET TOTAL navy band,
-/// IMPORTANT NOTES & TERMS navy bar + bullets, footer.
+/// footnotes, PRICE SUMMARY + PAYMENTS side-by-side, the Summary's navy
+/// bars (one to every figure, the rate once), IMPORTANT NOTES & TERMS navy bar + bullets, footer.
 ///
 /// Bilingual: every string goes through [DocStrings]; Urdu renders with
 /// Noto Naskh Arabic (shaped) and mirrored RTL layout. Client-understanding
-/// fixes: jargon relabelled (ROE -> Exchange rate, PAX -> travellers),
-/// plain-language pay summary under the NET band.
+/// fixes: jargon relabelled (ROE -> Exchange rate, PAX -> travellers).
 ///
 /// Readable type throughout (owner 20 Dec) - flows over pages
 /// rather than squeezing important information tiny.
@@ -23,12 +22,12 @@ import 'package:pdf/widgets.dart' as pw;
 import 'document_models.dart';
 import 'document_pdf_theme.dart';
 import 'document_strings.dart';
+import 'quotation_summary.dart';
+import 'quotation_summary_pdf.dart';
 
 /// Builds the simple [pw.Document] (sync - lets tests count pages).
 ///
-/// English fits the dense 1-page design. Urdu uses 2 pages (taller Naskh
-/// metrics overflow a single A4 — the pdf package silently blanks on
-/// overflow): page 1 = customer + tables, page 2 = price + payments + terms.
+/// The pages flow, so whatever a quotation holds is printed.
 pw.Document buildSimpleQuotationDocument(QuotationDocument doc) {
   final L = DocStrings(doc.language);
   final pdf = pw.Document(
@@ -37,128 +36,120 @@ pw.Document buildSimpleQuotationDocument(QuotationDocument doc) {
   );
   final cross = L.rtl ? pw.CrossAxisAlignment.end : pw.CrossAxisAlignment.start;
 
-  pw.Widget page1Body() => pw.Column(
-    crossAxisAlignment: cross,
-    children: [
-      sampleBanner(L, show: doc.isSample),
-      pw.SizedBox(height: 4),
-      _topMetaRow(doc, L),
-      pw.SizedBox(height: 3),
-      _contactStrip(doc.company, L),
-      pw.SizedBox(height: 5),
-      // Keep a section bar with its table: a bar orphaned at a page
-      // foot reads as broken alignment (owner, 20 Dec). Tall sections
-      // still flow row by row so nothing can overflow a page.
-      pw.Inseparable(
-        child: pw.Column(crossAxisAlignment: cross, children: [
-          navyBar(L.customerTripDetails, L),
-          _customerGrid(doc, L),
-        ]),
+  const format = PdfPageFormat.a4;
+  final margin = L.rtl ? 14.0 : 20.0;
+
+  // Flowing pages (owner 20 Dec: important information readable size, never
+  // squeezed tiny to force one page). In both languages: Urdu had two fixed
+  // pages, and a service that found no room on the first was not printed at
+  // all, although its price was in the total.
+  pdf.addPage(
+    pw.MultiPage(
+      maxPages: 10000,
+      pageFormat: format,
+      margin: pw.EdgeInsets.all(margin),
+      crossAxisAlignment: cross,
+      // The second Urdu page of a sample says that it is one, as before.
+      header: (page) => sampleBanner(
+        L,
+        show: doc.isSample && L.rtl && page.pageNumber > 1,
       ),
-      pw.SizedBox(height: 5),
-      for (final s in doc.sections) ...[
-        if (s.lines.length <= 6)
-          pw.Inseparable(
-            child: pw.Column(crossAxisAlignment: cross, children: [
-              navyBar(L.rsAuto(s.title), L),
-              serviceTable(
-                s,
-                L,
-                dense: true,
-                amountHeader: L.pick('TOTAL (SAR)', 'رقم (ریال)'),
-              ),
-            ]),
-          )
-        else ...[
-          navyBar(L.rsAuto(s.title), L),
-          serviceTable(
-            s,
-            L,
-            dense: true,
-            amountHeader: L.pick('TOTAL (SAR)', 'رقم (ریال)'),
+      footer: (_) => _footer(doc, L),
+      build: (page) {
+        double height(pw.Widget w) => pw.Widget.measure(
+          w,
+          context: page,
+          constraints: pw.BoxConstraints(maxWidth: format.width - 2 * margin),
+        ).y;
+        // What a page holds beside its footer, a point to spare.
+        final room =
+            format.height -
+            2 * margin -
+            height(sampleBanner(L, show: doc.isSample)) -
+            height(_footer(doc, L)) -
+            1;
+        pw.Widget column(List<pw.Widget> pieces) =>
+            pw.Column(crossAxisAlignment: cross, children: pieces);
+
+        // What belongs together stands on one page: a bar orphaned at a page
+        // foot reads as broken alignment (owner, 20 Dec). What no page can
+        // hold is given to the pages piece by piece: a block that may not be
+        // broken, or a table inside a column, would never be finished.
+        List<pw.Widget> together(
+          List<pw.Widget> Function() pieces, {
+          bool short = true,
+          List<pw.Widget> Function()? long,
+        }) => short && height(column(pieces())) <= room
+            ? [pw.Inseparable(child: column(pieces()))]
+            : (long ?? pieces)();
+
+        List<pw.Widget> section(DocumentSection s) {
+          List<pw.Widget> pieces() => [
+            navyBar(L.rsAuto(s.title), L),
+            ...serviceTableParts(
+              s,
+              L,
+              dense: true,
+              amountHeader: L.pick('TOTAL (SAR)', 'رقم (ریال)'),
+            ),
+          ];
+          return together(
+            pieces,
+            // Urdu letters are taller: fewer lines make a section long.
+            short: s.lines.length <= (L.rtl ? 3 : 6),
+            // Row by row, and begun only where its first rows find room.
+            long: () => [pw.NewPage(freeSpace: L.rtl ? 200 : 120), ...pieces()],
+          );
+        }
+
+        return [
+          sampleBanner(L, show: doc.isSample),
+          pw.SizedBox(height: 4),
+          _topMetaRow(doc, L),
+          pw.SizedBox(height: 3),
+          _contactStrip(doc.company, L),
+          pw.SizedBox(height: 5),
+          ...together(
+            () => [navyBar(L.customerTripDetails, L), _customerGrid(doc, L)],
           ),
-        ],
-        pw.SizedBox(height: 4),
-      ],
-    ],
-  );
-
-  pw.Widget page2Body() => pw.Column(
-    crossAxisAlignment: cross,
-    children: [
-      sampleBanner(L, show: doc.isSample),
-      pw.SizedBox(height: 4),
-      pw.Row(
-        crossAxisAlignment: pw.CrossAxisAlignment.start,
-        children: rtl([
-          pw.Expanded(child: _priceSummary(doc, L)),
-          // A proposal has no payments: the panel is for a
-          // quotation that already carries some.
-          if (doc.pricing.payments.isNotEmpty) ...[
-            pw.SizedBox(width: 8),
-            pw.Expanded(child: _payments(doc, L)),
+          pw.SizedBox(height: 5),
+          for (final s in doc.sections) ...[
+            ...section(s),
+            pw.SizedBox(height: 4),
           ],
-        ], L),
-      ),
-      pw.SizedBox(height: 5),
-      _netTotalBand(doc, L),
-      pw.SizedBox(height: 5),
-      navyBar(L.importantNotes, L),
-      _termsBullets(doc.terms, L),
-      pw.Spacer(),
-      _footer(doc, L),
-    ],
-  );
-
-  if (!L.rtl) {
-    // English: flowing pages (owner 20 Dec: important information
-    // readable size, never squeezed tiny to force one page).
-    pdf.addPage(
-      pw.MultiPage(
-        maxPages: 10000,
-        pageFormat: PdfPageFormat.a4,
-        margin: const pw.EdgeInsets.all(20),
-        crossAxisAlignment: cross,
-        footer: (_) => _footer(doc, L),
-        build: (_) => [
-          page1Body(),
-          pw.Row(
-            crossAxisAlignment: pw.CrossAxisAlignment.start,
-            children: [
-              pw.Expanded(child: _priceSummary(doc, L)),
-              // A proposal has no payments: the panel is for a
-              // quotation that already carries some.
-              if (doc.pricing.payments.isNotEmpty) ...[
-                pw.SizedBox(width: 8),
-                pw.Expanded(child: _payments(doc, L)),
-              ],
+          // The whole calculation, never cut in two; only a long list of
+          // payments goes over the pages, under the prices.
+          ...together(
+            () => [
+              _calculationHead(doc, L),
+              pw.SizedBox(height: 5),
+              summaryBars(QuotationSummary.ofDocument(doc), L),
+            ],
+            long: () => [
+              _priceSummary(doc, L),
+              pw.SizedBox(height: 5),
+              ..._payments(doc, L),
+              pw.SizedBox(height: 5),
+              pw.Inseparable(
+                child: summaryBars(QuotationSummary.ofDocument(doc), L),
+              ),
             ],
           ),
           pw.SizedBox(height: 5),
-          _netTotalBand(doc, L),
-          pw.SizedBox(height: 5),
-          navyBar(L.importantNotes, L),
-          _termsBullets(doc.terms, L),
-        ],
-      ),
-    );
-  } else {
-    // Urdu: two pages for readability (taller script metrics).
-    pdf.addPage(
-      pw.Page(
-        pageFormat: PdfPageFormat.a4,
-        margin: const pw.EdgeInsets.all(14),
-        build: (_) => page1Body(),
-      ),
-    );
-    pdf.addPage(
-      pw.Page(
-        pageFormat: PdfPageFormat.a4,
-        margin: const pw.EdgeInsets.all(14),
-        build: (_) => page2Body(),
-      ),
-    );
-  }
+          ...together(
+            () => [
+              navyBar(L.importantNotes, L),
+              _termsBullets(doc.terms, L),
+            ],
+            long: () => [
+              navyBar(L.importantNotes, L),
+              for (final term in doc.terms) _termBullet(term, L),
+            ],
+          ),
+        ];
+      },
+    ),
+  );
 
   return pdf;
 }
@@ -333,10 +324,34 @@ pw.Widget _customerGrid(QuotationDocument doc, DocStrings l) {
   );
 }
 
-/// PRICE SUMMARY column: section subtotals -> gross SAR -> ROE -> PKR.
+/// What every service comes to, and beside it the payments. The bars of the
+/// Summary stand under it.
+pw.Widget _calculationHead(QuotationDocument doc, DocStrings l) => pw.Row(
+  crossAxisAlignment: pw.CrossAxisAlignment.start,
+  children: rtl([
+    pw.Expanded(child: _priceSummary(doc, l)),
+    // A proposal has no payments: the panel is for a
+    // quotation that already carries some.
+    if (doc.pricing.payments.isNotEmpty) ...[
+      pw.SizedBox(width: 8),
+      pw.Expanded(
+        child: pw.Column(
+          crossAxisAlignment: l.rtl
+              ? pw.CrossAxisAlignment.end
+              : pw.CrossAxisAlignment.start,
+          children: _payments(doc, l),
+        ),
+      ),
+    ],
+  ], l),
+);
+
+/// PRICE SUMMARY column: what every service comes to in riyals, then only
+/// what the bars below do not say: the riyal and the rupee part of a
+/// quotation that has both, and the price before a discount.
 pw.Widget _priceSummary(QuotationDocument doc, DocStrings l) {
   final p = doc.pricing;
-  // Same sample-faithful SAR/PKR split as the premium investment card.
+  // Same sample-faithful SAR/PKR split as the premium Summary.
   final pkrFaceSar = pkrPricedSar(doc);
   final sarInPkr = (p.grossTotalSar - pkrFaceSar) * p.roe;
   final pkrPriced = pkrFaceSar * p.roe + p.pkrItems;
@@ -369,21 +384,18 @@ pw.Widget _priceSummary(QuotationDocument doc, DocStrings l) {
     }
   }
   rows.addAll([
-    line(l.grossTotalSar, l.moneySar(p.grossTotalSar), strong: true),
-    line(
-      l.roe,
-      l.pick(
-        '1 SAR = PKR ${pdfMoney(p.roe)}',
-        '1 ریال = ${pdfMoney(p.roe)} روپے',
+    if (sarInPkr > 0.5 && pkrPriced > 0.5) ...[
+      line(l.sarServicesInPkr, l.moneyPkr(sarInPkr)),
+      line(l.pkrPricedItems, l.moneyPkr(pkrPriced)),
+    ],
+    if (p.discountPkr > 0) ...[
+      line(l.grossTotalSar, l.moneySar(p.grossTotalSar), strong: true),
+      line(l.grossTotalPkr, l.moneyPkr(p.grossTotalPkr), strong: true),
+      line(
+        l.discountLine(l.discountTypeLabel(p.discountType)),
+        l.seq(['-', l.moneyPkr(p.discountPkr)]),
       ),
-    ),
-    line(l.sarServicesInPkr, l.moneyPkr(sarInPkr)),
-    line(l.pkrPricedItems, l.moneyPkr(pkrPriced)),
-    line(l.grossTotalPkr, l.moneyPkr(p.grossTotalPkr), strong: true),
-    line(
-      l.discountLine(l.discountTypeLabel(p.discountType)),
-      l.seq(['-', l.moneyPkr(p.discountPkr)]),
-    ),
+    ],
     if (p.adultRatePkr != null)
       line(
         l.adultPackageRate,
@@ -411,7 +423,7 @@ pw.Widget _priceSummary(QuotationDocument doc, DocStrings l) {
 }
 
 /// PAYMENTS column: Date/Method/Reference/Amount rows + totals + note.
-pw.Widget _payments(QuotationDocument doc, DocStrings l) {
+List<pw.Widget> _payments(QuotationDocument doc, DocStrings l) {
   final p = doc.pricing;
   const fs = 8.5;
 
@@ -473,28 +485,23 @@ pw.Widget _payments(QuotationDocument doc, DocStrings l) {
         ),
       );
 
-  return pw.Column(
-    crossAxisAlignment: l.rtl
-        ? pw.CrossAxisAlignment.end
-        : pw.CrossAxisAlignment.start,
-    children: [
-      navyBar(l.payments, l),
-      pw.Table(
-        border: pw.TableBorder.all(color: DocPdfColors.hairline, width: 0.5),
-        columnWidths: effWidths,
-        children: bodyRows,
-      ),
-      pw.SizedBox(height: 3),
-      totalLine(l.totalReceived, l.moneyPkr(p.totalReceivedPkr)),
-      totalLine(l.remainingBalance, l.moneyPkr(p.remainingPkr), strong: true),
-      pw.SizedBox(height: 3),
-      l.para(
-        doc.company.paymentNote,
-        textAlign: blockAlign(l),
-        style: l.s(7, DocPdfColors.muted, height: 1.3),
-      ),
-    ],
-  );
+  return [
+    navyBar(l.payments, l),
+    pw.Table(
+      border: pw.TableBorder.all(color: DocPdfColors.hairline, width: 0.5),
+      columnWidths: effWidths,
+      children: bodyRows,
+    ),
+    pw.SizedBox(height: 3),
+    totalLine(l.totalReceived, l.moneyPkr(p.totalReceivedPkr)),
+    totalLine(l.remainingBalance, l.moneyPkr(p.remainingPkr), strong: true),
+    pw.SizedBox(height: 3),
+    l.para(
+      doc.company.paymentNote,
+      textAlign: blockAlign(l),
+      style: l.s(7, DocPdfColors.muted, height: 1.3),
+    ),
+  ];
 }
 
 pw.Widget _payCell(
@@ -513,56 +520,23 @@ pw.Widget _payCell(
   ),
 );
 
-/// Full-width navy NET TOTAL band + plain-language pay summary.
-pw.Widget _netTotalBand(QuotationDocument doc, DocStrings l) {
-  final p = doc.pricing;
-  return pw.Column(
-    crossAxisAlignment: l.rtl
-        ? pw.CrossAxisAlignment.end
-        : pw.CrossAxisAlignment.start,
-    children: [
-      pw.Container(
-        width: double.infinity,
-        decoration: pw.BoxDecoration(
-          gradient: DocPdfColors.navyGradientSimple(),
-        ),
-        padding: const pw.EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-        child: pw.Row(
-          mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-          children: rtl([
-            pw.Text(
-              l.netTotalPkr,
-              textAlign: blockAlign(l),
-              style: l.barT(9, PdfColors.white),
-            ),
-            pw.Text(
-              l.moneyPkr(p.netTotalPkr),
-              style: l.s(11, DocPdfColors.gold, bold: true),
-            ),
-            pw.Text(
-              l.sarEquivalent(pdfMoney(netSarDisplay(p))),
-              style: l.s(8.5, PdfColors.white),
-            ),
-          ], l),
+/// One line of the terms.
+pw.Widget _termBullet(String term, DocStrings l) => pw.Padding(
+  padding: const pw.EdgeInsets.only(bottom: 2),
+  child: pw.Row(
+    crossAxisAlignment: pw.CrossAxisAlignment.start,
+    children: rtl([
+      dotBullet(DocPdfColors.navy, size: 3.5),
+      pw.Expanded(
+        child: l.para(
+          term,
+          textAlign: blockAlign(l),
+          style: l.s(8, DocPdfColors.ink, height: 1.3),
         ),
       ),
-      // Plain-language one-liner, once money has been received.
-      if (p.payments.isNotEmpty)
-        pw.Padding(
-          padding: const pw.EdgeInsets.only(top: 3),
-          child: pw.Text(
-            l.simplePaySummary(
-              l.moneyPkr(p.netTotalPkr),
-              l.moneyPkr(p.totalReceivedPkr),
-              l.moneyPkr(p.remainingPkr),
-            ),
-            textAlign: blockAlign(l),
-            style: l.s(8.5, DocPdfColors.navy, bold: true, height: 1.35),
-          ),
-        ),
-    ],
-  );
-}
+    ], l),
+  ),
+);
 
 /// Two-column bullet terms.
 pw.Widget _termsBullets(List<String> terms, DocStrings l) {
@@ -574,23 +548,7 @@ pw.Widget _termsBullets(List<String> terms, DocStrings l) {
           ? pw.CrossAxisAlignment.end
           : pw.CrossAxisAlignment.start,
       children: [
-        for (final term in slice)
-          pw.Padding(
-            padding: const pw.EdgeInsets.only(bottom: 2),
-            child: pw.Row(
-              crossAxisAlignment: pw.CrossAxisAlignment.start,
-              children: rtl([
-                dotBullet(DocPdfColors.navy, size: 3.5),
-                pw.Expanded(
-                  child: l.para(
-                    term,
-                    textAlign: blockAlign(l),
-                    style: l.s(8, DocPdfColors.ink, height: 1.3),
-                  ),
-                ),
-              ], l),
-            ),
-          ),
+        for (final term in slice) _termBullet(term, l),
       ],
     ),
   );

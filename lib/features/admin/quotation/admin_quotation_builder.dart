@@ -17,8 +17,10 @@
 /// Category).
 /// Price summary: subtotals (SAR) → GROSS TOTAL (SAR) → ROE (1 SAR = PKR,
 /// default 77, per quotation) → SAR-in-PKR + PKR items → GROSS TOTAL (PKR)
-/// → Discount (None/Percentage/SAR Amount/PKR Amount/Round To Total) →
-/// NET TOTAL (PKR) + NET (SAR) + Adult package rate + per-person rate.
+/// → Discount (None/Percentage/SAR Amount/PKR Amount/Round To Total).
+/// The Summary (quotation_summary_bars.dart): total, per person, both in
+/// riyals and the rate, each once, always in sight: beside the step on a
+/// wide window, at the foot of a narrow one.
 /// Payments: Date/Method/Reference/Amount (PKR), Total Received vs
 /// Remaining Balance. Terms 1–6 + payment note (from company settings).
 /// Actions: New / Save / Open / Duplicate / Update Status / Prepare for
@@ -35,6 +37,7 @@ import '../../../data/fx_api.dart';
 import 'package:intl/intl.dart' show DateFormat;
 import '../../../core/utils/export/umrah_voucher_pdf.dart';
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -65,12 +68,14 @@ import 'document/document_models.dart';
 import 'document/document_pdf.dart';
 import 'document/document_pdf_fonts.dart';
 import 'document/document_wiring.dart';
+import 'document/quotation_summary.dart';
 import '../../../data/quotation_agents.dart';
 import 'quotation_adapter.dart';
 import 'quotation_agent_picker.dart';
 import 'quotation_draft_store.dart';
 import 'quotation_pdf_actions.dart';
 import 'quotation_step_validity.dart';
+import 'quotation_summary_bars.dart';
 import 'quotation_to_invoice.dart';
 
 /// One row of the workspace recent-quotations strip — the fields
@@ -206,6 +211,21 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
 
   // Save state (Phase 1): never claim a save that did not happen.
   bool _saving = false;
+
+  /// The figures at the foot of a narrow window: every one, or the total
+  /// alone; null until the person has chosen ([_summaryFoot]).
+  bool? _footOpen;
+
+  /// The height the Summary beside the step needs to show every figure,
+  /// the rate and its two buttons, and to show all it says.
+  static const _summaryLeast = 340.0, _summaryWhole = 530.0;
+
+  /// What the recent strip may take of [room], the height the two share:
+  /// what the whole Summary leaves; on a short window a row or two, but
+  /// never the place of a figure.
+  static double _recentRoom(double room) => math
+      .max(room - _summaryWhole, math.min(150.0, room - _summaryLeast))
+      .clamp(96.0, 260.0);
   String? _saveError;
   QuotationSaveResult? _saved;
 
@@ -953,6 +973,19 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     return isB2b ? m.rateB2BInfant : m.rateB2CInfant;
   }
 
+  /// What the quotation comes to, as it stands now: the figures of the
+  /// customer's paper, from the same lines.
+  QuotationSummary get _summary => QuotationSummary.ofLines(
+    header: _header,
+    hotels: _hotels,
+    visas: _visas,
+    transport: _transport,
+    services: _services,
+    netPkr: _pricing.netTotalPkr,
+    roe: _roe,
+    theme: _theme,
+  );
+
   /// Live pricing: the on-screen summary uses the same line-total
   /// functions as the PDF path (Phase 1 — was an all-zero pricing object).
   QuotationPricing get _pricing => liveQuotationPricing(
@@ -1491,7 +1524,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
         number: no,
         to: _header.email.trim(),
         customerName: _header.customer,
-        amountText: rs(_pricing.netTotalPkr.round()),
+        amountText: _summary.words,
         buildPdf: () async =>
             (await renderSavedQuotationPdf(widget.adapter, no)).$1,
       );
@@ -2225,83 +2258,75 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     );
   }
 
-  /// B5 sticky summary (spec §4.3): the quotation at a glance —
-  /// service, customer, pax, validity, NET TOTAL, autosave state —
-  /// beside the step content on wide screens, after it on narrow
-  /// ones. Display + navigation only: Continue mirrors the action
-  /// bar's Next, Save draft forces the autosave tick now. Nothing
-  /// is priced, numbered or saved from here.
+  /// The quotation at a glance (B5, spec §4.3): beside the step on a wide
+  /// window ([pinned]), after it on the last two steps of a narrow one.
+  /// Display + navigation only: Continue mirrors the action bar's Next,
+  /// Save draft forces the autosave tick now. Nothing is priced, numbered
+  /// or saved from here.
   ///
-  /// Layout restructure (slice-09 §2.3 change 1): the panel is a
-  /// raised (e2) sticky surface. In [pinned] mode (wide layout)
-  /// only the title/KV block may scroll, and only when the panel
-  /// is too short for it — the NET TOTAL block and actions below
-  /// the divider never scroll away. In flow mode (narrow layout,
-  /// inside the page scroll) the same two blocks stack plainly.
+  /// The figures stand in it only when it is [pinned]: first, so they are
+  /// in sight on a short window too. On a narrow window they stand in the
+  /// bar at the foot, and nowhere a second time.
   Widget _summaryPanel({required bool isLast, bool pinned = false}) {
-    // Premium v2: the summary is the screen's signature surface —
-    // a dark receipt in the logo's own navy→blue gradient
-    // (AppColors, so it stays navy in both brightnesses, exactly
-    // like the NET band it replaces). White on its lightest stop
-    // (ink500) measures 9.92:1; the gold300 eyebrow 5.05:1.
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        gradient: AppColors.inkGradient,
-        borderRadius: BorderRadius.circular(AppRadius.xl),
-        border: Border.all(color: AppColors.lineOnDark),
-        boxShadow: AppShadows.e3,
-      ),
-      child: pinned
-          ? Column(
-              // Actions pin at the foot; only the facts + money
-              // scroll when the rail is short — Continue / Save
-              // draft can never hide below a fold (2026-12-06).
-              children: [
-                Expanded(
-                  child: SingleChildScrollView(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [_summaryTop(), _summaryMoney()],
-                    ),
-                  ),
-                ),
-                _summaryActions(isLast: isLast),
-              ],
-            )
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _summaryTop(),
-                _summaryBottom(isLast: isLast),
-              ],
-            ),
-    );
-  }
-
-  /// Summary title + label/value rows (the only part allowed to
-  /// scroll inside a pinned panel, and only on overflow).
-  Widget _summaryTop() {
-    return Column(
+    final facts = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
           children: [
-            const Icon(
-              Icons.receipt_long_outlined,
-              size: 18,
-              color: AppColors.gold300,
-            ),
-            const SizedBox(width: 8),
+            Icon(Icons.receipt_long_outlined, size: 18, color: cc.gold600),
+            const SizedBox(width: AppSpace.sm),
             Text(
-              'Summary',
+              pinned ? 'Summary' : 'This quotation',
               style: AppType.h3(
-                color: Colors.white,
+                color: cc.textPrimary,
               ).copyWith(fontSize: 17, fontWeight: FontWeight.w800),
             ),
           ],
         ),
-        const SizedBox(height: AppSpace.smd),
+        const SizedBox(height: AppSpace.sm2),
+        if (pinned) ...[
+          QuotationSummaryBars(_summary),
+          const SizedBox(height: AppSpace.smd),
+        ],
+        _summaryFacts(),
+      ],
+    );
+    return Container(
+      padding: const EdgeInsets.all(AppSpace.md),
+      decoration: BoxDecoration(
+        color: cc.surface,
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+        border: Border.all(color: cc.line),
+        boxShadow: AppShadows.e2,
+      ),
+      child: pinned
+          ? Column(
+              // Continue and Save draft stay at the foot of the panel;
+              // only what is above them scrolls on a short window
+              // (2026-12-06).
+              children: [
+                Expanded(child: SingleChildScrollView(child: facts)),
+                if (_autosaveEnabled || !isLast) ...[
+                  Divider(height: 1, color: cc.line),
+                  _summaryActions(isLast: isLast),
+                ],
+              ],
+            )
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [facts, _summaryActions(isLast: isLast)],
+            ),
+    );
+  }
+
+  /// Who and what the quotation is for, whether the draft is kept, and
+  /// that its rates freeze.
+  Widget _summaryFacts() {
+    final at = _autosavedAt;
+    final kept = _autosaveUnavailable ? cc.warning : cc.success;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
         _summaryKv('Service', _type.label),
         _summaryKv(
           'Customer',
@@ -2318,72 +2343,11 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
               ? '3 days from the save date'
               : dayOf(_header.validUntil),
         ),
-      ],
-    );
-  }
-
-  /// Summary NET TOTAL block + autosave state — the money staff
-  /// watch while pricing. Actions live in [_summaryActions].
-  Widget _summaryMoney() {
-    final p = _pricing;
-    final at = _autosavedAt;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const SizedBox(height: AppSpace.md),
-        // Receipt divider: a dashed-feel rule between the facts
-        // and the money, the way a printed receipt separates them.
-        Row(
-          children: [
-            for (var i = 0; i < 24; i++) ...[
-              if (i > 0) const SizedBox(width: 4),
-              Expanded(
-                child: Container(
-                  height: 1.5,
-                  color: Colors.white.withValues(alpha: .28),
-                ),
-              ),
-            ],
-          ],
-        ),
-        const SizedBox(height: AppSpace.md),
-        // The one bold moment of the screen: the money staff watch
-        // while pricing, set huge in white tabular type on the
-        // receipt's navy gradient (the card IS the band now —
-        // premium v2). Eyebrow gold300: 5.05:1 at the gradient's
-        // lightest stop (ink500), 7.6:1 on ink800.
-        Text(
-          'NET TOTAL',
-          style: AppType.eyebrow(
-            color: AppColors.gold300,
-          ).copyWith(fontSize: 11, letterSpacing: 1.6),
-        ),
-        const SizedBox(height: 4),
-        FittedBox(
-          fit: BoxFit.scaleDown,
-          alignment: Alignment.centerLeft,
-          child: Text(
-            rs(p.netTotalPkr.round()),
-            softWrap: false,
-            style: AppType.price(color: Colors.white).copyWith(fontSize: 36),
-          ),
-        ),
-        const SizedBox(height: 2),
-        Text(
-          'NET (SAR) ${_grouped(p.netTotalSar)} · ROE $_roe',
-          style: AppType.bodySmall(color: Colors.white.withValues(alpha: .78)),
-        ),
         if (_autosaveEnabled) ...[
-          const SizedBox(height: AppSpace.smd),
+          const SizedBox(height: AppSpace.sm),
           Row(
             children: [
-              Icon(
-                Icons.cloud_done_outlined,
-                size: 14,
-                color: _autosaveUnavailable
-                    ? ConsoleDark.warning
-                    : ConsoleDark.success,
-              ),
+              Icon(Icons.cloud_done_outlined, size: 14, color: kept),
               const SizedBox(width: 5),
               Expanded(
                 child: Text(
@@ -2395,107 +2359,86 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                             '${at.hour.toString().padLeft(2, '0')}:'
                             '${at.minute.toString().padLeft(2, '0')}',
                   style: AppType.bodySmall(
-                    color: _autosaveUnavailable
-                        ? ConsoleDark.warning
-                        : ConsoleDark.success,
+                    color: kept,
                   ).copyWith(fontWeight: FontWeight.w600, fontSize: 11.5),
                 ),
               ),
             ],
           ),
         ],
-        const SizedBox(height: AppSpace.sm),
+        const SizedBox(height: AppSpace.xs2),
         Text(
           'Rates + ROE freeze on save — later master changes never '
           're-price this quotation.',
-          style: AppType.bodySmall(color: Colors.white.withValues(alpha: .62)),
+          style: AppType.bodySmall(color: cc.textTertiary),
         ),
       ],
     );
   }
 
-  /// Continue + Save draft — pinned at the panel foot in the rail so
-  /// the actions are always reachable however short the rail is
-  /// (2026-12-06: whole-panel scroll hid them below the fold).
-  Widget _summaryActions({required bool isLast}) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+  /// Save draft and Continue, side by side at the foot of the panel: in
+  /// reach however short the window is (2026-12-06: whole-panel scroll hid
+  /// them below the fold).
+  Widget _summaryActions({required bool isLast}) => Padding(
+    padding: const EdgeInsets.only(top: AppSpace.smd),
+    child: Row(
       children: [
-        const SizedBox(height: AppSpace.md),
+        if (_autosaveEnabled)
+          Expanded(
+            child: SizedBox(
+              height: 48,
+              child: OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: AppSpace.sm),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(AppRadius.sm),
+                  ),
+                ),
+                // S1-15: an explicit press always answers — saved,
+                // nothing new, blocked by the restore offer, or
+                // storage refused.
+                onPressed: _saving
+                    ? null
+                    : () {
+                        final wrote = _autosaveTick();
+                        if (wrote) {
+                          showRootSnack('Draft saved.');
+                        } else if (_autosaveUnavailable) {
+                          showRootSnack(
+                            'Draft could not be stored on this '
+                            'device — browser storage is unavailable.',
+                            error: true,
+                          );
+                        } else {
+                          showRootSnack(
+                            'Nothing new to save — the draft is '
+                            'unchanged.',
+                          );
+                        }
+                      },
+                icon: const Icon(Icons.save_outlined, size: 16),
+                label: const Text('Save draft'),
+              ),
+            ),
+          ),
+        if (_autosaveEnabled && !isLast) const SizedBox(width: AppSpace.sm),
         if (!isLast)
-          SizedBox(
-            width: double.infinity,
+          Expanded(
             child: GradientPrimaryButton(
               label: 'Continue',
               icon: Icons.arrow_forward,
+              height: 48,
               expand: true,
               onPressed: () => setState(() => _step++),
             ),
           ),
-        if (_autosaveEnabled) ...[
-          const SizedBox(height: 10),
-          SizedBox(
-            width: double.infinity,
-            height: 48,
-            child: OutlinedButton.icon(
-              style: OutlinedButton.styleFrom(
-                foregroundColor: Colors.white,
-                side: BorderSide(
-                  color: Colors.white.withValues(alpha: .55),
-                  width: 1.5,
-                ),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(AppRadius.sm),
-                ),
-              ),
-              // S1-15: an explicit press always answers — saved,
-              // nothing new, blocked by the restore offer, or
-              // storage refused.
-              onPressed: _saving
-                  ? null
-                  : () {
-                      final wrote = _autosaveTick();
-                      if (wrote) {
-                        showRootSnack('Draft saved.');
-                      } else if (_autosaveUnavailable) {
-                        showRootSnack(
-                          'Draft could not be stored on this '
-                          'device — browser storage is unavailable.',
-                          error: true,
-                        );
-                      } else {
-                        showRootSnack(
-                          'Nothing new to save — the draft is '
-                          'unchanged.',
-                        );
-                      }
-                    },
-              icon: const Icon(Icons.save_outlined, size: 16),
-              label: const Text('Save draft'),
-            ),
-          ),
-        ],
       ],
-    );
-  }
-
-  /// Money block + actions as one column (stacked layout, where the
-  /// page itself scrolls).
-  Widget _summaryBottom({required bool isLast}) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _summaryMoney(),
-        _summaryActions(isLast: isLast),
-      ],
-    );
-  }
+    ),
+  );
 
   /// Label/value row sized for the 320px summary panel (the step
   /// forms' _kv reserves 170px for its label, which would starve
-  /// the value here). Painted for the dark receipt card: label in
-  /// white at 62% (5.9:1 on the gradient's lightest stop), value
-  /// full white.
+  /// the value here).
   Widget _summaryKv(String label, String value) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 3),
@@ -2506,20 +2449,66 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
             width: 92,
             child: Text(
               label,
-              style: AppType.bodySmall(
-                color: Colors.white.withValues(alpha: .62),
-              ),
+              style: AppType.bodySmall(color: cc.textSecondary),
             ),
           ),
           Expanded(
             child: Text(
               value,
               style: AppType.bodySmall(
-                color: Colors.white,
+                color: cc.textPrimary,
               ).copyWith(fontWeight: FontWeight.w700),
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  /// The Summary at the foot of a narrow window, pinned above the action
+  /// bar so the figures are in sight while the lines are priced. Two by
+  /// two on a tablet. A small phone starts with the total alone, to leave
+  /// the form its room; the last two steps, and any window tall enough,
+  /// start with every figure, unless large letters need the room. A tap
+  /// changes it, and it stays as it was left. While the keyboard is open
+  /// the total stands alone.
+  Widget _summaryFoot({required Size window, required int steps}) {
+    final wide = window.width >= 600;
+    final typing = MediaQuery.viewInsetsOf(context).bottom > 0;
+    // The height in lines of text: large letters make a window shorter.
+    final tall = window.height / MediaQuery.textScalerOf(context).scale(1);
+    final open =
+        _footOpen ??
+        (tall >= (wide ? 560 : 700) || (tall >= 600 && _step >= steps - 2));
+    return Container(
+      width: double.infinity,
+      // Large letters on a small window: the figures scroll in their
+      // place, the form keeps its own.
+      constraints: BoxConstraints(maxHeight: window.height * .45),
+      decoration: BoxDecoration(
+        color: cc.surface,
+        border: Border(top: BorderSide(color: cc.line)),
+        // Lifted upward like the action bar below it: the two pinned bars
+        // read as one raised stack above the page.
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x1A004577),
+            blurRadius: 24,
+            offset: Offset(0, -8),
+          ),
+        ],
+      ),
+      child: SingleChildScrollView(
+        padding: EdgeInsets.symmetric(
+          horizontal: wide ? AppSpace.lg : AppSpace.smd,
+          vertical: AppSpace.xs2,
+        ),
+        child: QuotationSummaryBars(
+          _summary,
+          columns: wide ? 2 : 1,
+          totalOnly: typing || !open,
+          toggle: typing ? null : () => setState(() => _footOpen = !open),
+        ),
       ),
     );
   }
@@ -2655,7 +2644,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
           // The colours are set here and not left to the theme because
           // this screen is pushed on the root navigator, whose
           // AppBarTheme is a fixed white: at night that would be a
-          // white bar on a dark page. The NET TOTAL receipt keeps the
+          // white bar on a dark page. The bars of the Summary keep the
           // navy, as this screen's one navy band.
           backgroundColor: cc.surface,
           foregroundColor: cc.ink800,
@@ -2875,8 +2864,8 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                                     ],
                                   ),
                                 ),
-                                // On a phone the pinned bar already
-                                // shows the total and Next, so the full
+                                // On a phone the foot already shows the
+                                // figures and Next, so the rest of the
                                 // summary waits for the last two steps.
                                 if (!wide && _step >= steps.length - 2) ...[
                                   const SizedBox(height: AppSpace.md),
@@ -2937,35 +2926,36 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                               AppSpace.lg,
                             ),
                             // Slice-09 §2.3 change 1: no independent
-                            // scroll around the summary — the panel
-                            // pins its NET TOTAL block itself and
-                            // only its KV block may scroll on
-                            // overflow (see _summaryPanel pinned).
-                            // Quotation Workspace: the recent strip
-                            // shares this column under the summary;
-                            // the summary keeps its pinned NET block
-                            // because it still gets bounded height.
+                            // scroll around the summary: its figures
+                            // stand first and its buttons are pinned
+                            // (see _summaryPanel). Quotation Workspace:
+                            // the recent strip shares this column, and
+                            // gives way on a short window: every figure
+                            // is in sight before it gets its room.
                             child: SizedBox(
                               width: 320,
-                              child: Column(
-                                children: [
-                                  Expanded(
-                                    child: _summaryPanel(
-                                      isLast: isLast,
-                                      pinned: true,
+                              child: LayoutBuilder(
+                                builder: (_, column) => Column(
+                                  children: [
+                                    Expanded(
+                                      child: _summaryPanel(
+                                        isLast: isLast,
+                                        pinned: true,
+                                      ),
                                     ),
-                                  ),
-                                  const SizedBox(height: AppSpace.md),
-                                  // Capped so the strip can never
-                                  // squeeze the Summary panel to zero
-                                  // on short rails (2026-12-06).
-                                  ConstrainedBox(
-                                    constraints: const BoxConstraints(
-                                      maxHeight: 260,
+                                    const SizedBox(height: AppSpace.md),
+                                    ConstrainedBox(
+                                      constraints: BoxConstraints(
+                                        maxHeight: _recentRoom(
+                                          column.maxHeight - AppSpace.md,
+                                        ),
+                                      ),
+                                      child: _recentQuotationsStrip(
+                                        capped: true,
+                                      ),
                                     ),
-                                    child: _recentQuotationsStrip(capped: true),
-                                  ),
-                                ],
+                                  ],
+                                ),
                               ),
                             ),
                           ),
@@ -2974,17 +2964,14 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                     },
                   ),
                 ),
-                // Slice-09 §2.3 change 2: below the wide breakpoint the
-                // summary card sits after the form, so on long steps the
-                // NET TOTAL scrolls out of sight exactly while pricing
-                // lines are edited. This compact bar keeps the same
-                // _pricing values pinned above the action bar instead.
-                // Display-only — it computes nothing of its own.
+                // Slice-09 §2.3 change 2: a narrow window has no panel
+                // beside the step, so the figures stand here, above the
+                // action bar, never scrolled out of sight while lines
+                // are priced.
                 if (MediaQuery.sizeOf(context).width < 1150)
-                  _NetTotalBar(
-                    netTotalPkr: _pricing.netTotalPkr.round(),
-                    netTotalSar: _pricing.netTotalSar,
-                    roe: _roe,
+                  _summaryFoot(
+                    window: MediaQuery.sizeOf(context),
+                    steps: steps.length,
                   ),
                 // Sticky action bar (E2): the quotation's actions are always
                 // one tap away, never scrolled out of reach.
@@ -5411,6 +5398,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
           child: Padding(
             padding: const EdgeInsets.all(20),
             child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 _moneyRow('Subtotal — Hotels (SAR)', p.hotelSubtotalSar, 'SAR'),
                 _moneyRow('Subtotal — Visas (SAR)', p.visaSubtotalSar, 'SAR'),
@@ -5578,57 +5566,6 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                   ),
                 _helperText(_discountValueHelp()),
                 _moneyRow('Discount (PKR)', p.discountPkr, 'PKR'),
-                const SizedBox(height: 12),
-                // NET TOTAL hero band — the single most important number
-                // on the step gets its own signature moment: deep-navy
-                // gradient, white tabular price type, ROE context line.
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpace.lg,
-                    vertical: AppSpace.lg,
-                  ),
-                  decoration: BoxDecoration(
-                    // AppColors, not cc: cc.ink800 inverts to
-                    // near-white in dark mode and swallowed the
-                    // white total. The receipt gradient stays
-                    // navy in both brightnesses.
-                    gradient: AppColors.inkGradient,
-                    borderRadius: BorderRadius.circular(AppRadius.md),
-                    boxShadow: AppShadows.e2,
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'NET TOTAL (PKR)',
-                        style: AppType.eyebrow(
-                          color: AppColors.gold300,
-                        ).copyWith(fontSize: 11, letterSpacing: 1.6),
-                      ),
-                      const SizedBox(height: 6),
-                      FittedBox(
-                        fit: BoxFit.scaleDown,
-                        alignment: Alignment.centerLeft,
-                        child: Text(
-                          rs(p.netTotalPkr.round()),
-                          softWrap: false,
-                          style: AppType.price(
-                            color: Colors.white,
-                          ).copyWith(fontSize: 38),
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'NET (SAR) ${_grouped(p.netTotalSar)} · '
-                        'ROE $_roe',
-                        style: AppType.bodySmall(
-                          color: Colors.white.withValues(alpha: .78),
-                        ).copyWith(fontSize: 12.5),
-                      ),
-                    ],
-                  ),
-                ),
               ],
             ),
           ),
@@ -5706,7 +5643,6 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   // ── Payments & review ────────────────────────────────────────────────
 
   Widget _paymentsAndReview() {
-    final p = _pricing;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -5735,7 +5671,6 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                   '${_header.adults}A / ${_header.children}C / ${_header.infants}I',
                 ),
                 _kv('Status', _status.label),
-                _kv('NET TOTAL', rs(p.netTotalPkr.round())),
                 _kv(
                   'Readiness',
                   _ready ? 'All checks pass' : 'Some checks incomplete',
@@ -5874,6 +5809,14 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                   onCopyShareLink: () => quotationShareLink(
                     _saved?.quotationNo ?? _header.quotationNo,
                   ),
+                  // The words of the e-mail: what the SAVED paper says.
+                  summaryWords: () async {
+                    final saved = await widget.adapter.getQuotation(
+                      _saved?.quotationNo ?? _header.quotationNo,
+                    );
+                    final d = saved?.draft;
+                    return d == null ? '' : summaryOfDraft(d).words;
+                  },
                 ),
                 const SizedBox(height: AppSpace.sm),
                 Text(
@@ -8178,8 +8121,8 @@ class _ActionBar extends StatelessWidget {
                       // Document, before Save. Only present for a
                       // saved quotation the viewer may invoice.
                       if (onCreateInvoice != null)
-                        SizedBox(
-                          height: 52,
+                        ConstrainedBox(
+                          constraints: const BoxConstraints(minHeight: 52),
                           child: OutlinedButton.icon(
                             style: OutlinedButton.styleFrom(
                               shape: RoundedRectangleBorder(
@@ -8409,87 +8352,6 @@ class _ActionBar extends StatelessWidget {
                 ),
               ),
             ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Compact sticky NET TOTAL bar for narrow layouts (slice-09 §2.3
-/// change 2), pinned directly above [_ActionBar] below the 1150px
-/// breakpoint where the summary card sits after the form and its
-/// total scrolls away. Display-only: it renders the exact values
-/// the summary panel renders (same [_pricing] fields, same
-/// formatting) and computes nothing of its own.
-class _NetTotalBar extends StatelessWidget {
-  const _NetTotalBar({
-    required this.netTotalPkr,
-    required this.netTotalSar,
-    required this.roe,
-  });
-
-  /// NET TOTAL in PKR, already rounded exactly as the summary
-  /// panel rounds it.
-  final num netTotalPkr;
-
-  /// NET (SAR), formatted to whole SAR like the summary panel.
-  final double netTotalSar;
-
-  /// The quotation's ROE, echoed as the summary panel echoes it.
-  final double roe;
-
-  @override
-  Widget build(BuildContext context) {
-    // Premium v2: the narrow money bar is the receipt's strip —
-    // navy gradient, ice eyebrow, white tabular total.
-    return Container(
-      padding: EdgeInsets.symmetric(
-        horizontal: AppSpace.lg,
-        vertical: MediaQuery.sizeOf(context).width < 600 ? 7 : AppSpace.smd,
-      ),
-      decoration: BoxDecoration(
-        gradient: AppColors.inkGradient,
-        border: Border(top: BorderSide(color: AppColors.lineOnDark)),
-        // E2, lifted upward like the action bar below it: the two
-        // pinned bars read as one raised stack above the page.
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x1A004577),
-            blurRadius: 24,
-            offset: Offset(0, -8),
-          ),
-        ],
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  'NET TOTAL',
-                  style: AppType.eyebrow(
-                    color: AppColors.gold300,
-                  ).copyWith(fontSize: 10, letterSpacing: 1.4),
-                ),
-                if (MediaQuery.sizeOf(context).width >= 600)
-                  Text(
-                    'NET (SAR) ${_grouped(netTotalSar)} · ROE $roe',
-                    style: AppType.bodySmall(
-                      color: Colors.white.withValues(alpha: .78),
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-              ],
-            ),
-          ),
-          const SizedBox(width: AppSpace.smd),
-          Text(
-            rs(netTotalPkr),
-            style: AppType.price(color: Colors.white).copyWith(fontSize: 22),
-          ),
         ],
       ),
     );

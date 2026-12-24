@@ -282,10 +282,16 @@ Future<void> _addPricedVisaLine(WidgetTester tester) async {
 
   await tester.tap(find.text('Save line'));
   await tester.pumpAndSettle();
-  // The popup is gone and the line is on the step, priced.
+  // The popup is gone and the line is on the step, priced; the Summary
+  // has the same riyals as the total of the quotation.
   expect(find.text('Add Adult visa line'), findsNothing);
   expect(find.text('1. Umrah Visa — Adult'), findsOneWidget);
-  expect(find.text('SAR 200'), findsOneWidget);
+  expect(find.text('SAR 200'), findsNWidgets(2));
+  expect(
+      find.descendant(
+          of: find.byKey(const ValueKey('summary-totalSar')),
+          matching: find.text('SAR 200')),
+      findsOneWidget);
 }
 
 // ── Pure tests ───────────────────────────────────────────────────────────
@@ -733,17 +739,16 @@ void main() {
       expect(find.textContaining('Could not load'), findsNothing);
 
       // The price summary carries the real total (200 SAR × 77),
-      // not the Rs 0 the blank reopen used to show. Money is grouped
-      // since 5 December (f6545463): "PKR 15,400", and the NET TOTAL
-      // reads in the console's one money shape, "Rs 15,400".
+      // not the 0 the blank reopen used to show: the hotels' subtotal
+      // and the gross in riyals, the riyals in rupees and the gross in
+      // rupees, and once more each as a figure of the Summary.
       await tester.ensureVisible(find.text('Price summary'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Price summary'));
       await tester.pumpAndSettle();
-      expect(find.text('SAR 200'), findsNWidgets(2));
-      expect(find.text('PKR 15,400'), findsNWidgets(2));
-      expect(find.text('Rs 15,400'), findsWidgets);
-      expect(find.text('Rs 0'), findsNothing);
+      expect(find.text('SAR 200'), findsNWidgets(3));
+      expect(find.text('PKR 15,400'), findsNWidgets(3));
+      expect(find.text('Total amount'), findsOneWidget);
     });
 
     testWidgets(

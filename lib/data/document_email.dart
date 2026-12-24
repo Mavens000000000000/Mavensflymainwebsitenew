@@ -80,7 +80,12 @@ String defaultDocEmailMessage(
     '',
     kind.line,
     if (periodText.isNotEmpty) 'Period: $periodText.',
-    if (amountText.isNotEmpty)
+    // A quotation says its Summary, a figure a line
+    // (QuotationSummary.words), in a paragraph of its own.
+    if (amountText.isNotEmpty && kind == DocEmailKind.quotation) ...[
+      '',
+      amountText,
+    ] else if (amountText.isNotEmpty)
       switch (kind) {
         DocEmailKind.receipt => 'Amount received: $amountText.',
         DocEmailKind.invoice ||
