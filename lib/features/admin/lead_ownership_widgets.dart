@@ -13,6 +13,7 @@ import '../../core/design/typography.dart';
 import '../../data/firebase/firebase_bootstrap.dart';
 import '../../data/lead_ownership.dart';
 import '../../data/models/cms_models.dart';
+import '../../data/models/permissions.dart';
 import 'admin_providers.dart';
 import 'widgets/admin_ui.dart';
 
@@ -199,6 +200,74 @@ Future<String?> _askReason(BuildContext context,
   );
 }
 
+/// Why [s] could not work [leads] once they were theirs, or null: what the
+/// database asks of a login that holds one. A lead given to anybody else
+/// would stand in nobody's list but the managers'.
+String? cannotHandle(StaffMember s, Iterable<Lead> leads) {
+  final inquiries = staffCan(s, 'crm.view') && staffCan(s, 'crm.edit');
+  final bookings =
+      staffCan(s, 'bookings.view') && staffCan(s, 'bookings.update');
+  if (leads.every((l) => l.kind == LeadKind.booking ? bookings : inquiries)) {
+    return null;
+  }
+  return inquiries
+      ? 'Cannot handle website bookings'
+      : bookings
+          ? 'Cannot handle inquiries'
+          : 'Cannot handle leads';
+}
+
+/// The logins that are switched on, by name, for a window that gives leads
+/// to one of them. The list is watched here, by the window itself: one that
+/// nobody watches is never loaded, and the window would offer nobody
+/// (24 Dec 2026).
+class LeadPeople extends ConsumerWidget {
+  const LeadPeople({super.key, required this.builder});
+
+  /// Builds the choice from the names. [note] says why there are none yet.
+  final Widget Function(
+      BuildContext context, List<StaffMember> people, Widget? note) builder;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final staff = ref.watch(staffListProvider);
+    final people = [
+      for (final s in staff.value ?? const <StaffMember>[])
+        if (s.enabled) s,
+    ]..sort((a, b) =>
+        staffShown(a).toLowerCase().compareTo(staffShown(b).toLowerCase()));
+    final note = staff.hasValue
+        ? null
+        : staff.hasError
+            ? 'The names could not be read. ${failureText(staff.error!)}'
+            : 'Loading the names…';
+    return builder(
+        context,
+        people,
+        note == null
+            ? null
+            : Text(note, style: AppType.bodySmall(color: cc.textTertiary)));
+  }
+}
+
+/// One person in a list of names: name and department, and in grey why a
+/// lead cannot go to them.
+class _PersonLine extends StatelessWidget {
+  const _PersonLine(this.person, this.why);
+  final StaffMember person;
+  final String? why;
+
+  @override
+  Widget build(BuildContext context) => Text(
+      '${staffShown(person)} · ${person.department.label}'
+      '${why == null ? '' : ' · $why'}',
+      overflow: TextOverflow.ellipsis,
+      style: why == null ? null : TextStyle(color: cc.textTertiary));
+}
+
+/// How a colleague reads in a list of names.
+String staffShown(StaffMember s) => s.name.isEmpty ? s.email : s.name;
+
 /// Who holds the lead, and the ownership actions this login has on it.
 /// [onChanged] runs after one of them succeeded (the dialog closes: the
 /// lead may no longer be this login's to read).
@@ -210,10 +279,6 @@ class LeadOwnershipBar extends ConsumerWidget {
   final VoidCallback onChanged;
 
   Future<void> _reassign(BuildContext context, WidgetRef ref) async {
-    final staff = (ref.read(staffListProvider).value ?? const <StaffMember>[])
-        .where((s) => s.enabled && s.email.toLowerCase() != lead.owner)
-        .toList()
-      ..sort((a, b) => a.name.compareTo(b.name));
     String? to;
     final reason = TextEditingController();
     String? error;
@@ -236,18 +301,31 @@ class LeadOwnershipBar extends ConsumerWidget {
                         style: AppType.bodySmall(color: cc.textTertiary)),
                   ),
                 ),
-              DropdownButtonFormField<String>(
-                key: const ValueKey('lead-reassign-to'),
-                isExpanded: true,
-                decoration: const InputDecoration(labelText: 'Give it to'),
-                items: [
-                  for (final s in staff)
-                    DropdownMenuItem(
-                        value: s.email,
-                        child: Text('${s.name} · ${s.department.label}',
-                            overflow: TextOverflow.ellipsis)),
-                ],
-                onChanged: (v) => to = v,
+              LeadPeople(
+                builder: (context, people, note) => Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      DropdownButtonFormField<String>(
+                        key: const ValueKey('lead-reassign-to'),
+                        isExpanded: true,
+                        decoration:
+                            const InputDecoration(labelText: 'Give it to'),
+                        items: [
+                          for (final s in people)
+                            if (s.email.toLowerCase() != lead.owner)
+                              DropdownMenuItem(
+                                  value: s.email,
+                                  enabled: cannotHandle(s, [lead]) == null,
+                                  child: _PersonLine(
+                                      s, cannotHandle(s, [lead]))),
+                        ],
+                        onChanged: (v) => to = v,
+                      ),
+                      if (note != null)
+                        Padding(
+                            padding: const EdgeInsets.only(top: AppSpace.xs),
+                            child: note),
+                    ]),
               ),
               const SizedBox(height: AppSpace.md),
               TextField(

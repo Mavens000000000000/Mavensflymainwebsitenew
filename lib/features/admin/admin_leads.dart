@@ -772,21 +772,18 @@ class _AdminLeadsSectionState extends ConsumerState<AdminLeadsSection> {
         label: 'Assign staff',
         icon: Icons.person_pin_outlined,
         onRun: (leads) async {
-          final staff = ref.read(staffListProvider).value ?? const [];
-          final email = await _pickStaff(context, staff);
-          if (email == null || !context.mounted) return;
-          final name = staff
-              .where((s) => s.email == email && s.name.isNotEmpty)
-              .firstOrNull
-              ?.name;
+          final to = await _pickStaff(context, leads);
+          if (to == null || !context.mounted) return;
           final n = '${leads.length} lead${leads.length == 1 ? '' : 's'}';
           await runGuarded(
               context,
               () => repo.bulkAssignLeads(leads,
-                  staffEmail: email, staffName: name),
-              success: email.isEmpty
+                  staffEmail: to.email,
+                  staffName: to.name.isEmpty ? null : to.name),
+              success: to.email.isEmpty
                   ? '$n ${leads.length == 1 ? 'is' : 'are'} available again.'
-                  : '$n assigned to ${name ?? email}.');
+                  : '$n assigned to '
+                      '${to.name.isEmpty ? to.email : to.name}.');
         },
       ),
       AppBulkAction(
@@ -2300,40 +2297,59 @@ Future<String?> _pickDept(BuildContext context) {
 }
 
 /// Ask which staff member.
-Future<String?> _pickStaff(
-    BuildContext context, List<StaffMember> staff) {
-  return showDialog<String>(
+Future<({String email, String name})?> _pickStaff(
+    BuildContext context, List<Lead> leads) {
+  return showDialog<({String email, String name})>(
     context: context,
-    builder: (context) => SimpleDialog(
-      title: const Text('Assign selection to staff member'),
-      children: [
-        SimpleDialogOption(
-          onPressed: () => Navigator.pop(context, ''),
-          child: Row(children: [
-            Icon(Icons.person_off_outlined, size: 18, color: cc.textTertiary),
-            const SizedBox(width: AppSpace.sm),
-            Text('— Unassign —',
-                style: AppType.body(color: cc.textPrimary)),
-          ]),
-        ),
-        for (final s in staff.where((s) => s.enabled))
+    builder: (context) => LeadPeople(
+      builder: (context, people, note) => SimpleDialog(
+        title: const Text('Assign selection to staff member'),
+        children: [
           SimpleDialogOption(
-            onPressed: () => Navigator.pop(context, s.email),
+            onPressed: () => Navigator.pop(context, (email: '', name: '')),
             child: Row(children: [
-              Icon(Icons.person_outline, size: 18, color: cc.ink500),
+              Icon(Icons.person_off_outlined, size: 18, color: cc.textTertiary),
               const SizedBox(width: AppSpace.sm),
-              Expanded(
-                child: Text(
-                    '${s.name.isEmpty ? s.email : s.name} · '
-                    '${s.department.label}',
-                    style: AppType.body(color: cc.textPrimary)),
-              ),
+              Text('— Unassign —', style: AppType.body(color: cc.textPrimary)),
             ]),
           ),
-      ],
+          if (note != null)
+            Padding(
+                padding: const EdgeInsets.fromLTRB(
+                    AppSpace.lg, AppSpace.sm, AppSpace.lg, AppSpace.sm),
+                child: note),
+          for (final s in people)
+            _staffOption(context, s, cannotHandle(s, leads)),
+        ],
+      ),
     ),
   );
 }
+
+/// One name to press; one a lead cannot go to stands in grey and says why.
+Widget _staffOption(BuildContext context, StaffMember s, String? why) =>
+    SimpleDialogOption(
+      onPressed: why == null
+          ? () => Navigator.pop(context, (email: s.email, name: s.name))
+          : null,
+      child: Row(children: [
+        Icon(Icons.person_outline,
+            size: 18, color: why == null ? cc.ink500 : cc.textTertiary),
+        const SizedBox(width: AppSpace.sm),
+        Expanded(
+          child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('${staffShown(s)} · ${s.department.label}',
+                    style: AppType.body(
+                        color:
+                            why == null ? cc.textPrimary : cc.textTertiary)),
+                if (why != null)
+                  Text(why, style: AppType.bodySmall(color: cc.textTertiary)),
+              ]),
+        ),
+      ]),
+    );
 
 /// Whether [me] may change [lead]'s status — the permission the rules
 /// read for the collection the lead actually lives in. The CRM merges
