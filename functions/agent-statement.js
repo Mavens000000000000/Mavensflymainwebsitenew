@@ -8,8 +8,8 @@
  * ledger account or narration ever leaves here.
  */
 
-const { paymentRows, paymentParts, paymentNumberOf, onAccount, money2 } =
-  require("./payment-rows.js");
+const { paymentRows, wholePayments, paymentParts, paymentNumberOf, onAccount,
+  money2 } = require("./payment-rows.js");
 
 const AR = "ar";
 
@@ -115,8 +115,9 @@ function invoiceOf(t, docs) {
 /**
  * What a line of money received says of where it went. `parts` for a console
  * that draws them as tags; `details` in words, for one that does not know
- * `parts` yet. [whole] is all the entries of the payment, of which [row] may
- * be only those of one service.
+ * `parts` yet. [whole] is all of the payment that counts on this account, of
+ * which [row] may be only the entries of one service, of one day or in one
+ * bank account.
  */
 function paymentSays(row, whole, docs) {
   if (row[0].voucher !== "receipt") return {};
@@ -187,22 +188,25 @@ function buildStatement(party, txns, { from = "", to = "", today,
     if (t.amount > 0) invoiced += t.amount; else received += -t.amount;
     shown.set(t.entry, t);
   }
-  // Of one service only a part of a payment may be on show.
-  const wholeOf = new Map();
+  // Of one service only a part of a payment may be on show: it still has the
+  // payment's number.
+  const lineOf = new Map();
   if (service) {
-    for (const row of paymentRows(every.map((t) => t.entry))) {
-      for (const t of row) wholeOf.set(t, row);
+    for (const row of paymentRows(every.map((t) => t.entry), docs)) {
+      for (const t of row) lineOf.set(t, row);
     }
   }
-  for (const row of paymentRows([...shown.keys()])) {
+  const wholeOf = wholePayments(every.map((t) => t.entry), docs);
+  for (const row of paymentRows([...shown.keys()], docs)) {
     const first = shown.get(row[0]);
+    const line = lineOf.get(row[0]) || row;
     const whole = wholeOf.get(row[0]) || row;
     const amount = row.length === 1 ? first.amount
       : money2(row.reduce((a, t) => a + shown.get(t).amount, 0));
     const ofServices = new Set(row.map((t) => shown.get(t).service));
     balance += amount;
     lines.push({ date: first.date, type: first.type,
-      ref: whole.length > 1 ? paymentNumberOf(row[0]) : first.ref,
+      ref: line.length > 1 ? paymentNumberOf(row[0], docs) : first.ref,
       service: ofServices.size === 1 ? first.service : "",
       // A payment for several services names each of them.
       ...(ofServices.size > 1

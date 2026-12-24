@@ -229,15 +229,19 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
   /// kept until the ledger changes: the account list is built again at every
   /// letter typed into its search.
   List<FinTxn>? _countedOf;
+  List<InvoiceDoc>? _countedWith;
   final _counted = <String, int>{};
-  Map<String, int> _linesOf(List<FinTxn> ledger) {
-    if (identical(ledger, _countedOf)) return _counted;
+  Map<String, int> _linesOf(List<FinTxn> ledger, List<InvoiceDoc> papers) {
+    if (identical(ledger, _countedOf) && identical(papers, _countedWith)) {
+      return _counted;
+    }
     _countedOf = ledger;
+    _countedWith = papers;
     _counted.clear();
     for (final row in ledgerRows([
       for (final t in ledger)
         if (!t.voided && t.approved && t.partyId != null) t,
-    ])) {
+    ], onPaper: paymentNumbersOnPaper(papers))) {
       _counted.update(row.first.partyId!, (n) => n + 1, ifAbsent: () => 1);
     }
     return _counted;
@@ -504,7 +508,10 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
             (listBalances[owner.id] ?? 0) + partySignedAmount(owner, t);
       }
     }
-    final listEntries = party == null ? _linesOf(txns) : const <String, int>{};
+    final invoicesList =
+        ref.watch(invoicesProvider).value ?? const <InvoiceDoc>[];
+    final listEntries =
+        party == null ? _linesOf(txns, invoicesList) : const <String, int>{};
     // Every approved entry of the account, whatever its balance is.
     final history = party == null
         ? const <FinTxn>[]
@@ -548,8 +555,8 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
     // of figures.
     var lineRows = <LedgerRow>[];
     List<num> aging = const [0, 0, 0, 0];
-    final invoicesList =
-        ref.watch(invoicesProvider).value ?? const <InvoiceDoc>[];
+    // The payment of a receipt whose words do not say it any more.
+    final onPaper = paymentNumbersOnPaper(invoicesList);
     final stmtKey = party == null
         ? null
         : '${party.id}|${range.start}|${range.end}|$_service|'
@@ -668,19 +675,23 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
       // Dec): the bank and the agent's own books have it once. The sums and
       // the exchange working above went through the entries one by one, and
       // are what they were.
-      final whole = {
-        for (final r in ledgerRows(history))
+      final lineOf = {
+        for (final r in ledgerRows(history, onPaper: onPaper))
           if (r.isShared)
             for (final t in r.txns) t: r,
       };
+      final payments = wholePayments(txns, onPaper: onPaper);
       final what = party.isReceivable ? 'invoice' : 'bill';
       var bal = opening;
       num fxBal = fxOpening;
-      for (final row in ledgerRows(shown.keys)) {
+      for (final row in ledgerRows(shown.keys, onPaper: onPaper)) {
         final t = row.first;
         // Of one service only a part of the payment may be on show.
-        final all = whole[t] ?? row;
-        final isPart = all.txns.length > row.txns.length;
+        final all = lineOf[t] ?? row;
+        // The bank's paper has the whole payment. This line may have a part of
+        // it: of one service, or because an invoice went to another account
+        // with its money, or the day or the bank of one part was corrected.
+        final whole = wholeOf(row, payments);
         num signed = 0;
         num? fx, fxDiff;
         for (final x in row.txns) {
@@ -742,6 +753,7 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
           fxPosting: shown[t]!.fxPosting,
           payment: _isPayment(party, t) &&
               (all.isShared ||
+                  whole != null ||
                   tags.isNotEmpty &&
                       party.isReceivable &&
                       _ownWords.hasMatch(t.narration)),
@@ -749,8 +761,11 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
           tagsFx: tags.isEmpty || fx == null
               ? const []
               : tagsFxOfPayment(row, invoiceByNumber),
-          wholePkr: isPart ? all.amountPkr : 0,
-          wholeFx: isPart ? all.amountFx : 0,
+          wholePkr: whole?.amountPkr ?? 0,
+          wholeFx: whole != null &&
+                  whole.txns.every((x) => x.currency == t.currency)
+              ? whole.amountFx
+              : 0,
         ));
         lineRows.add(all);
       }
@@ -765,7 +780,7 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
               !(t.currency == stmtCur && t.amountFx > 0) &&
               !isReversedCostPair(t, leftOut))
             t,
-      ])) {
+      ], onPaper: onPaper)) {
         otherEntries++;
         otherPkr += row.amountPkr;
       }
@@ -796,7 +811,8 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
       _stmtCacheAging = aging;
     }
     // Said only where the period has no line of them.
-    final posted = lines.isEmpty ? ledgerRows(history).length : 0;
+    final posted =
+        lines.isEmpty ? ledgerRows(history, onPaper: onPaper).length : 0;
     final closing = lines.isEmpty ? opening : lines.last.balance;
     final totalDebit = lines.fold<num>(0, (a, l) => a + l.debit);
     final totalCredit = lines.fold<num>(0, (a, l) => a + l.credit);
@@ -1601,7 +1617,7 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                           overflow: TextOverflow.ellipsis,
                           style: AppType.bodyDense(color: cc.textPrimary)),
                     );
-                    if (l.tags.isEmpty) return words;
+                    if (l.tags.isEmpty && l.wholePkr == 0) return words;
                     return Padding(
                       padding: EdgeInsets.symmetric(vertical: phone ? 0 : 6),
                       child: Column(
@@ -1609,7 +1625,7 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           words,
-                          if (!phone) ...[
+                          if (!phone && l.tags.isNotEmpty) ...[
                             const SizedBox(height: AppSpace.xs),
                             tagsOf(l),
                           ],
@@ -2245,8 +2261,10 @@ void showStatementEntry(
 /// such a correction seemed to leave the old bill open.
 ///
 /// An entry of such a pair is on no line there; it says what the books came to
-/// after it. Null when [t] does not count on this account.
-num? statementBalanceAfter(Party party, Iterable<FinTxn> ledger, FinTxn t) {
+/// after it. Null when [t] does not count on this account. [papers] are the
+/// receipts the screen holds ([paymentNumbersOnPaper]).
+num? statementBalanceAfter(Party party, Iterable<FinTxn> ledger, FinTxn t,
+    {Iterable<InvoiceDoc> papers = const []}) {
   final mine = [
     for (final x in ledger)
       if (isLiveTxn(x) && x.partyId == party.id) x,
@@ -2260,7 +2278,7 @@ num? statementBalanceAfter(Party party, Iterable<FinTxn> ledger, FinTxn t) {
   for (final row in ledgerRows([
     for (final x in mine)
       if (all || !isReversedCostPair(x, leftOut)) x,
-  ])) {
+  ], onPaper: paymentNumbersOnPaper(papers))) {
     for (final x in row.txns) {
       balance += partySignedAmount(party, x);
     }
@@ -2326,7 +2344,7 @@ bool showLedgerEntry(BuildContext context, WidgetRef ref, FinTxn txn,
       debit: signed > 0 ? signed : 0,
       credit: signed < 0 ? -signed : 0,
       balance: balance ??
-          statementBalanceAfter(party, ledger, txn) ??
+          statementBalanceAfter(party, ledger, txn, papers: docs) ??
           partyBalance(party, ledger),
     ),
   );

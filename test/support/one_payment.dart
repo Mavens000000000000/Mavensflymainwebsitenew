@@ -19,6 +19,7 @@ library;
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:mavensfly/data/finance_providers.dart';
 import 'package:mavensfly/data/invoice_costs.dart';
+import 'package:mavensfly/data/invoice_money_move.dart';
 import 'package:mavensfly/data/models/cms_models.dart';
 import 'package:mavensfly/data/models/finance_models.dart';
 import 'package:mavensfly/data/vendor_payables.dart';
@@ -119,6 +120,43 @@ List<FinTxn> noorReceipts() => [
   for (final t in txns())
     if (t.voucher == VoucherType.receipt && !t.voided) t,
 ];
+
+/// The invoice [number] goes to the account of [to], and its money with it: the
+/// invoice window as the CEO has it, answered "Move the money too".
+Future<void> moveNoorInvoice(String number, Party to) async {
+  final ceo = AdminRepo(
+    const StaffMember(
+      email: 'ceo@example.test',
+      name: 'CEO',
+      department: Department.superAdmin,
+    ),
+  );
+  final d = noorInvoice(number);
+  final goes = InvoiceDoc.fromMap(d.id, {
+    ...d.toMap(),
+    'agentId': to.id,
+    'customerName': to.name,
+    'agencyName': to.name,
+    'phone': to.phone,
+  });
+  final money = (await ceo.moneyOnMovedInvoice(d, goes))!;
+  await ceo.saveInvoiceWithMoney(
+    money.invoiceAfter(goes, InvoiceMoneyAnswer.move),
+    money: money,
+    answer: InvoiceMoneyAnswer.move,
+  );
+}
+
+/// The part of [amountPkr] as "Edit receipt" left it until 23 December 2026:
+/// its words were written afresh, without the number of the payment. Its paper
+/// kept the number.
+void loseTheNumber(num amountPkr) {
+  final t = noorReceipts().singleWhere((t) => t.amountPkr == amountPkr);
+  store.docs['finTxns/${t.id}']!['description'] = t.description.replaceFirst(
+    RegExp(r' · Receipt MF-CRV-[0-9-]+'),
+    '',
+  );
+}
 
 const haramRooms = Party(
   id: 'VE9',
