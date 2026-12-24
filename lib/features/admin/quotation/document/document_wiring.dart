@@ -594,41 +594,107 @@ DocumentPriceSummary buildQuotationPricing({
   );
 }
 
-/// Price-free sections for vouchers: same lines, amounts stripped.
-/// [VoucherDocument.issue] re-verifies the strip and throws on any
-/// amount that slips through.
+/// The services of a voucher, in the order of the quotation, each line built
+/// from what was typed for it. Not from the priced line of the quotation: its
+/// words hold the sum ("SAR 300 × 2 rooms × 5 nights = SAR 3000"), and that
+/// stood on the paper the traveller shows at the hotel. No price is read here,
+/// and [VoucherDocument.issue] still refuses a line with an amount.
 List<DocumentSection> buildVoucherSections({
   required List<HotelLine> hotels,
   required List<VisaLine> visas,
   required List<TransportLine> transport,
   required List<ServiceLine> services,
-  required double roe,
 }) {
-  final priced = buildQuotationSections(
-    hotels: hotels,
-    visas: visas,
-    transport: transport,
-    services: services,
-    roe: roe,
+  var number = 0;
+  DocumentSection section(
+    String title,
+    List<String> columns,
+    List<DocumentLine> lines,
+  ) => DocumentSection(
+    number: '${++number}'.padLeft(2, '0'),
+    kicker: title.toUpperCase(),
+    title: title,
+    columns: columns,
+    lines: lines,
   );
+  String said(List<String> parts) =>
+      parts.where((part) => part.trim().isNotEmpty).join(' · ');
+  String count(int n, String one) => n > 0 ? '$n $one${n == 1 ? '' : 's'}' : '';
+
   return [
-    for (final s in priced)
-      DocumentSection(
-        number: s.number,
-        kicker: s.kicker,
-        title: s.title,
-        columns: s.columns,
-        lines: [
-          for (final l in s.lines)
+    if (hotels.isNotEmpty)
+      section(
+        'Accommodation',
+        const ['HOTEL & LOCATION', 'ROOM', 'NIGHTS', 'ROOMS'],
+        [
+          for (final h in hotels)
             DocumentLine(
-              title: l.title,
-              subtitle: l.subtitle,
-              detail: l.detail,
-              columns: l.columns,
-              rateLabel: '',
+              title: h.hotel.isEmpty ? 'Hotel' : h.hotel,
+              subtitle: said([
+                h.city,
+                h.stars,
+                [
+                  _date(h.checkIn),
+                  _date(h.checkOut),
+                ].where((day) => day.isNotEmpty).join(' - '),
+              ]),
+              detail: said([
+                if (h.metersFromHaram.isNotEmpty)
+                  '${h.metersFromHaram} from Haram',
+                if (h.confirmationNo.trim().isNotEmpty)
+                  'HCN ${h.confirmationNo.trim()}',
+                h.mealPlan.trim(),
+                count(h.pax, 'guest'),
+                count(h.extraBeds, 'extra bed'),
+              ]),
+              columns: [h.roomType, '${h.nights ?? 0}', '${h.rooms}'],
             ),
         ],
-        footnotes: s.footnotes,
+      ),
+    if (visas.isNotEmpty)
+      section(
+        'Visa',
+        const ['VISA', 'TRAVELLER TYPE', 'TRAVELLERS'],
+        [
+          for (final v in visas)
+            DocumentLine(
+              title: v.visaType.isEmpty ? 'Visa' : v.visaType,
+              subtitle: v.duration,
+              columns: [v.category, '${v.pax}'],
+            ),
+        ],
+      ),
+    if (transport.isNotEmpty)
+      section(
+        'Ground Transport',
+        const ['SERVICE', 'BASIS', 'QTY'],
+        [
+          for (final t in transport)
+            DocumentLine(
+              title: t.service.isEmpty ? 'Transport' : t.service,
+              subtitle: t.route,
+              detail: t.vehicle,
+              columns: [t.basis.label, '${t.qty}'],
+            ),
+        ],
+      ),
+    if (services.isNotEmpty)
+      section(
+        'Services',
+        const ['SERVICE', 'TYPE', 'BASIS', 'QTY'],
+        [
+          for (final s in services)
+            DocumentLine(
+              title: s.service.isEmpty ? 'Service' : s.service,
+              subtitle: s.route,
+              detail: said([_date(s.date), s.details, s.travelClass]),
+              columns: [
+                s.type.isEmpty ? 'Services' : s.type,
+                s.basis.label,
+                '${s.qty}',
+              ],
+            ),
+        ],
       ),
   ];
 }

@@ -10,7 +10,7 @@ void main() {
         rateSar: 600, confirmationNo: 'HCN-778899');
     final v = buildVoucherSections(
         hotels: [h], visas: const [], transport: const [],
-        services: const [], roe: 75);
+        services: const []);
     expect(v.first.lines.first.detail, contains('HCN HCN-778899'));
     final q = buildQuotationSections(
         hotels: [h], visas: const [], transport: const [],

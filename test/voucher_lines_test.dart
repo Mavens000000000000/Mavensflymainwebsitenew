@@ -7,11 +7,14 @@
 // Read back from what the paper draws (support/paper_words.dart), in both
 // looks and both languages. Made-up people, hotels and flights only.
 import 'dart:io';
+import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mavensfly/features/admin/quotation/admin_quotation_models.dart';
 import 'package:mavensfly/features/admin/quotation/document/document_models.dart';
 import 'package:mavensfly/features/admin/quotation/document/document_pdf_fonts.dart';
+import 'package:mavensfly/features/admin/quotation/document/document_pdf_theme.dart'
+    show pdfMoney;
 import 'package:mavensfly/features/admin/quotation/document/document_strings.dart';
 import 'package:mavensfly/features/admin/quotation/document/document_wiring.dart';
 import 'package:mavensfly/features/admin/quotation/document/voucher_pdf.dart';
@@ -67,7 +70,6 @@ VoucherDocument _voucher(
     visas: visas,
     transport: transport,
     services: services,
-    roe: 76,
   ),
 );
 
@@ -84,6 +86,9 @@ List<HotelLine> _hotels(_Look look, int n) => [
       pax: 4,
       checkIn: DateTime(2027, 2, 10 + i),
       checkOut: DateTime(2027, 2, 15 + i),
+      rateSar: 3101.0 + i,
+      extraBeds: i % 2,
+      extraBedRatePerNightSar: 3201,
       confirmationNo: 'HC-${1001 + i}',
     ),
 ];
@@ -96,7 +101,9 @@ List<TransportLine> _rides(_Look look, int n) => [
           '${look.pick('Jeddah airport, 14:30, to', 'جدہ ایئرپورٹ سے 14:30')} '
           'Stop-${i + 1}',
       vehicle: '${look.pick('Van', 'گاڑی')} LES-${2001 + i}',
+      date: DateTime(2027, 2, 10 + i),
       qty: 1 + i % 2,
+      rate: 3301.0 + i,
     ),
 ];
 
@@ -111,6 +118,8 @@ List<ServiceLine> _flights(_Look look, int n) => [
       date: DateTime(2027, 2, 10 + i),
       basis: RateBasis.perTicket,
       qty: 5,
+      rate: 31500.0 + i,
+      currency: 'PKR',
     ),
 ];
 
@@ -120,6 +129,7 @@ List<VisaLine> _visas(_Look look, int n) => [
       visaType: '${look.pick('Umrah visa', 'عمرہ ویزا')} ${_key('V', i)}',
       duration: look.pick('30 days', '30 دن'),
       pax: 1 + i % 4,
+      rateSar: 3401.0 + i,
     ),
 ];
 
@@ -131,6 +141,7 @@ List<ServiceLine> _others(_Look look, int n) => [
       type: 'Tour',
       date: DateTime(2027, 2, 10 + i),
       qty: 8,
+      rate: 3501.0 + i,
     ),
 ];
 
@@ -371,14 +382,164 @@ List<String> _wrongInTheList(
   return wrong;
 }
 
-/// How many lines stood on one page, whole and with their footer, before
-/// the pages flowed: hotels, rides, flights, visas, other services,
+const _months = [
+  'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', //
+  'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+];
+
+/// A day as a voucher writes it: 10 Feb 2027.
+String _day(DateTime d) =>
+    '${d.day.toString().padLeft(2, '0')} ${_months[d.month - 1]} ${d.year}';
+
+/// A made-up quotation with prices on every line, in riyals or in rupees,
+/// priced by the room, the head, the car: its voucher, the prices of the
+/// quotation, and every fact of its services that is no price.
+({VoucherDocument voucher, Set<double> prices, List<String> facts})
+_randomQuotation(int seed, _Look look) {
+  final r = Random(seed);
+  // From 4,000 up no price can be a year, a day or a count.
+  double price() => 4000 + r.nextInt(5900) + (r.nextInt(3) == 0 ? .5 : 0);
+  String currency() => r.nextBool() ? 'SAR' : 'PKR';
+  RateBasis basis() => RateBasis.values[r.nextInt(RateBasis.values.length)];
+  DateTime day() => DateTime(2027, 1 + r.nextInt(12), 1 + r.nextInt(28));
+  final facts = <String>[];
+  final hotels = <HotelLine>[
+    for (var i = r.nextInt(5); i > 0; i--)
+      () {
+        final from = day(), nights = 1 + r.nextInt(9);
+        final h = HotelLine(
+          city: look.pick('Makkah', 'مکہ'),
+          hotel: '${look.pick('Imaginary Palace', 'فرضی ہوٹل')} H-$i',
+          stars: '${3 + r.nextInt(3)} Star',
+          metersFromHaram: '${100 * (1 + r.nextInt(9))}m',
+          mealPlan: const ['Breakfast', 'Half board', ''][r.nextInt(3)],
+          roomType: const ['Quad', 'Triple', 'Double'][r.nextInt(3)],
+          rooms: 1 + r.nextInt(6),
+          pax: 1 + r.nextInt(20),
+          checkIn: from,
+          checkOut: from.add(Duration(days: nights)),
+          rateSar: price(),
+          basis: r.nextBool() ? RateBasis.perRoom : RateBasis.perPerson,
+          extraBeds: r.nextInt(3),
+          extraBedRatePerNightSar: price(),
+          confirmationNo: r.nextBool() ? 'HC-${1000 + r.nextInt(999)}' : '',
+          currency: currency(),
+        );
+        facts.addAll([
+          h.hotel, h.city, h.stars, _day(h.checkIn!), _day(h.checkOut!), //
+          '${h.metersFromHaram} from Haram', h.mealPlan, h.roomType,
+          '${h.pax} ${h.pax == 1 ? 'guest' : 'guests'}',
+          if (h.extraBeds > 0)
+            '${h.extraBeds} extra ${h.extraBeds == 1 ? 'bed' : 'beds'}',
+          if (h.confirmationNo.isNotEmpty) 'HCN ${h.confirmationNo}',
+          '${h.nights}', '${h.rooms}',
+        ]);
+        return h;
+      }(),
+  ];
+  final visas = <VisaLine>[
+    for (var i = r.nextInt(4); i > 0; i--)
+      () {
+        final v = VisaLine(
+          visaType: '${look.pick('Umrah visa', 'عمرہ ویزا')} V-$i',
+          duration: '${30 * (1 + r.nextInt(3))} days',
+          category: const ['Adult', 'Child', 'Infant'][r.nextInt(3)],
+          pax: 1 + r.nextInt(9),
+          rateSar: price(),
+        );
+        facts.addAll([v.visaType, v.duration, v.category, '${v.pax}']);
+        return v;
+      }(),
+  ];
+  final transport = <TransportLine>[
+    for (var i = r.nextInt(6); i > 0; i--)
+      () {
+        final t = TransportLine(
+          service: '${look.pick('Private car', 'نجی گاڑی')} R-$i',
+          route: 'JED - Makkah',
+          vehicle: const ['GMC', 'Coaster', 'Staria'][r.nextInt(3)],
+          basis: basis(),
+          qty: 1 + r.nextInt(4),
+          rate: price(),
+          currency: currency(),
+        );
+        facts.addAll([
+          t.service,
+          t.route,
+          t.vehicle,
+          t.basis.label,
+          '${t.qty}',
+        ]);
+        return t;
+      }(),
+  ];
+  final services = <ServiceLine>[
+    for (var i = 1 + r.nextInt(5); i > 0; i--)
+      () {
+        final s = ServiceLine(
+          service: '${look.pick('Imaginary Air', 'فرضی ایئر')} S-$i',
+          route: 'LHE - JED',
+          details: 'IM-${100 + r.nextInt(800)}',
+          travelClass: 'Economy',
+          type: const ['Flight', 'Tour', 'Guide'][r.nextInt(3)],
+          date: day(),
+          basis: basis(),
+          qty: 1 + r.nextInt(30),
+          rate: price(),
+          currency: currency(),
+        );
+        facts.addAll([
+          s.service, s.route, s.details, s.travelClass, s.type, //
+          _day(s.date!), s.basis.label, '${s.qty}',
+        ]);
+        return s;
+      }(),
+  ];
+  final roe = 74 + r.nextInt(9) / 2;
+  final prices = <double>{};
+  for (final section in buildQuotationSections(
+    hotels: hotels,
+    visas: visas,
+    transport: transport,
+    services: services,
+    roe: roe,
+  )) {
+    for (final said in [
+      pdfMoney(section.subtotalSar!),
+      for (final line in section.lines) ...[
+        line.detail, line.rateLabel, line.amountNote, //
+        pdfMoney(line.amountSar!),
+      ],
+    ]) {
+      prices.addAll(_figures(said).where((f) => f >= 4000));
+    }
+  }
+  return (
+    voucher: _voucher(
+      look,
+      hotels: hotels,
+      visas: visas,
+      transport: transport,
+      services: services,
+    ),
+    prices: prices,
+    facts: facts,
+  );
+}
+
+/// The numbers in [text]: 12,400.50 is 12400.5.
+Iterable<double> _figures(String text) => RegExp(
+  r'\d[\d,]*(\.\d+)?',
+).allMatches(text).map((m) => double.parse(m[0]!.replaceAll(',', '')));
+
+/// How many of these lines stood on one page, whole and with their footer,
+/// before the pages flowed: hotels, rides, flights, visas, other services,
 /// travellers. As many stand on one page now.
 const _onOnePage = {
-  'Premium, English': [9, 9, 9, 13, 13, 20],
+  'Premium, English': [7, 9, 9, 13, 13, 20],
   'Premium, Urdu': [4, 5, 5, 8, 8, 13],
-  'Simple, English': [13, 13, 13, 18, 19, 29],
-  'Simple, Urdu': [8, 8, 8, 12, 12, 21],
+  'Simple, English': [10, 13, 13, 18, 19, 29],
+  'Simple, Urdu': [6, 8, 8, 12, 12, 21],
 };
 
 void main() {
@@ -532,6 +693,45 @@ void main() {
           expect(said, isNot(contains(l.previewBandText)));
         }
       }
+    });
+
+    // Under every hotel stood "SAR 300 × 2 rooms × 5 nights = SAR 3000", over
+    // a footer that says no amounts are shown.
+    test('${look.name}: fifty random quotations, no amount on their vouchers '
+        'and no other word of a service lost', () async {
+      final l = DocStrings(look.language);
+      final money = RegExp(
+        [
+          r'\b(SAR|PKR|SR|Rs|USD|AED)(\b|\d)',
+          '\u20A8',
+          '\uFDFC',
+          l.rs('ریال'),
+          l.rs('روپے'),
+        ].join('|'),
+      );
+      // A figure that stands alone, or in a sum. Not one inside a name or a
+      // confirmation number.
+      final figure = RegExp(r'^[\d,.=+×()/-]+$');
+      final wrong = <String>[];
+      for (var seed = 0; seed < 50; seed++) {
+        final q = _randomQuotation(seed * 4 + _looks.indexOf(look), look);
+        expect(q.prices, isNotEmpty);
+        final p = await readPaper(buildVoucherDocument(q.voucher));
+        final words = <String, int>{};
+        for (final w in p.words) {
+          words[w.text] = (words[w.text] ?? 0) + 1;
+          if (money.hasMatch(w.text) ||
+              figure.hasMatch(w.text) &&
+                  _figures(w.text).any(q.prices.contains)) {
+            wrong.add('$seed: an amount on the voucher: $w');
+          }
+        }
+        for (final fact in _latinWords(q.facts)) {
+          words[fact] = (words[fact] ?? 0) - 1;
+          if (words[fact] == -1) wrong.add('$seed: "$fact" is not on it');
+        }
+      }
+      expect(wrong, isEmpty);
     });
 
     test('${look.name}: a preview says that it is one on every page', () async {

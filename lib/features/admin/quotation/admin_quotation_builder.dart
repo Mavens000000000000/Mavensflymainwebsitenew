@@ -1826,7 +1826,6 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
       visas: _visas,
       transport: _transport,
       services: _services,
-      roe: _roe,
     );
     final doc = VoucherDocument.issue(
       theme: _theme,
