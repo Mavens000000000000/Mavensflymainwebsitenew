@@ -27,15 +27,18 @@
  *     `ensurePdfKey` in quote-view.js). The number alone opens
  *     nothing; wrong number and wrong key are the same 404 page.
  *   * The page shows only what the customer PDF shows: customer name,
- *     trip facts, descriptive service lines, validity, and the STORED
- *     net total. It never shows contact details, rates, ROE, costs,
- *     vendors or margins — there is no parameter through which they
- *     could enter `buildShareModel`.
+ *     trip facts, descriptive service lines, validity, and the Summary
+ *     (total, per person, both in riyals, the exchange rate). It never
+ *     shows contact details, line rates, costs, vendors or margins —
+ *     there is no parameter through which they could enter
+ *     `buildShareModel`.
  *   * Money is never recomputed here. The server stores the client's
  *     totals verbatim (`totalsSource: "client"`, quotation-native.js)
  *     because the sheet's pricing grammar is unverified (V-19); this
- *     page prints the stored total or says it is not set yet. Per-line
- *     amounts are deliberately absent for the same reason.
+ *     page prints the stored total or says it is not set yet, and
+ *     quotation-summary.js shares that total out and turns it into
+ *     riyals by the rule of the PDF. Per-line amounts are deliberately
+ *     absent for the same reason.
  *   * Every stored string is HTML-escaped before it reaches the page
  *     (staff-typed text must not become markup in a customer's tab).
  *   * Nothing is stored anywhere new: no Drive file, no PDF blob —
@@ -46,6 +49,7 @@
  */
 
 const crypto = require("node:crypto");
+const { quotationSummary } = require("./quotation-summary.js");
 
 /** 128 bits, hex — the same strength as pdfKey / view tokens. */
 function mintShareKey() {
@@ -107,7 +111,7 @@ const num = (v) => {
   const n = Number(v);
   return Number.isFinite(n) ? n : 0;
 };
-const money = (n) => `Rs ${Number(n || 0).toLocaleString("en-PK")}`;
+const money = (n) => `PKR ${Number(n || 0).toLocaleString("en-PK")}`;
 
 /**
  * Customer-safe projection of one `quotations/{number}` document.
@@ -183,6 +187,7 @@ function buildShareModel(doc, id) {
     validUntil: str(q.validUntil),
     sections,
     netTotalPkr: hasTotals ? netTotalPkr : null,
+    summary: hasTotals ? quotationSummary(d) : null,
     paymentReceivedPkr: hasTotals ? num(d.paymentReceivedPkr) : null,
     remainingPkr: hasTotals && d.remainingPkr !== null &&
       d.remainingPkr !== undefined ? num(d.remainingPkr) : null,
@@ -222,11 +227,18 @@ function renderShareHtml(m) {
       `<div class="line"><strong>${esc(l.title)}</strong>` +
       (l.detail ? `<div class="muted">${esc(l.detail)}</div>` : "") +
       "</div>").join("")).join("");
-  const total = m.netTotalPkr === null || m.netTotalPkr === undefined
-    ? '<div class="total"><span>Total</span>' +
-      "<strong>To be confirmed</strong></div>"
-    : `<div class="total"><span>NET TOTAL</span>` +
-      `<strong>${esc(money(m.netTotalPkr))}</strong></div>` +
+  // Every figure in a bar of its own, all of one size, each said once;
+  // the rate they were turned at once under them. On a phone the label
+  // breaks before "(5 travellers)", never inside it.
+  const bar = ([label, amount]) => '<div class="bar"><span>' +
+    esc(label).replace(/\((\d+) /, "($1&nbsp;") +
+    `</span><strong>${esc(amount)}</strong></div>`;
+  const total = "<h2>Summary</h2>" + (!m.summary
+    ? bar(["Total amount", "To be confirmed"])
+    : m.summary.bars.map(bar).join("") +
+      (m.summary.rate
+        ? `<p class="muted rate">Exchange rate: ${esc(m.summary.rate)}</p>`
+        : "") +
       (m.paymentReceivedPkr
         ? `<div class="row"><span>Received</span>` +
           `<strong>${esc(money(m.paymentReceivedPkr))}</strong></div>` +
@@ -234,7 +246,7 @@ function renderShareHtml(m) {
             ? `<div class="row"><span>Remaining</span>` +
               `<strong>${esc(money(m.remainingPkr))}</strong></div>`
             : "")
-        : "");
+        : ""));
   return "<!doctype html><html lang=\"en\"><head><meta charset=utf-8>" +
     "<meta name=viewport content='width=device-width,initial-scale=1'>" +
     `<title>MavensFly Quotation ${esc(m.number)}</title><style>` +
@@ -251,9 +263,13 @@ function renderShareHtml(m) {
     "space-between;gap:1rem;padding:.35rem 0;border-bottom:1px solid #eef1f5}" +
     ".row span{color:#5d6570}.line{padding:.5rem 0;border-bottom:1px " +
     "solid #eef1f5}.muted{color:#5d6570;font-size:.9rem;margin-top:.15rem}" +
-    ".total{display:flex;justify-content:space-between;align-items:" +
-    "baseline;background:#e9eef4;border-radius:8px;padding:1rem;" +
-    "margin-top:1rem}.total strong{font-size:1.4rem;color:#102748}" +
+    ".bar{display:flex;justify-content:space-between;align-items:center;" +
+    "gap:1rem;background:#102748;color:#fff;border-radius:6px;" +
+    "padding:.7rem .9rem;margin-top:.3rem;font-weight:700;" +
+    "font-size:1.05rem;line-height:1.3;-webkit-print-color-adjust:exact;" +
+    "print-color-adjust:exact}.bar strong{font:inherit;white-space:nowrap;" +
+    "text-align:right;font-variant-numeric:tabular-nums}" +
+    ".rate{margin:.5rem 0 .25rem}" +
     ".banner{background:#eef4fb;border:1px solid #bcd2e8;border-radius:8px;" +
     "padding:.75rem 1rem}.banner.warn{background:#fdf3e7;border-color:#e8cfa8}" +
     "footer{color:#5d6570;font-size:.85rem;text-align:center;padding:1.25rem}" +

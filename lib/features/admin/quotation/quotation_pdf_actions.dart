@@ -128,6 +128,7 @@ class QuotationPdfActions extends StatefulWidget {
     this.onDemandPdfBytes,
     this.onDemandTitle,
     this.onCopyShareLink,
+    this.summaryWords,
     super.key,
   });
 
@@ -170,6 +171,11 @@ class QuotationPdfActions extends StatefulWidget {
   /// never a silent dead button. Stored-link callers never come here.
   final Future<String?> Function()? onCopyShareLink;
 
+  /// What the document comes to, in words, for the e-mail it is sent
+  /// with ([QuotationSummary.words]). Null or unread: the e-mail goes
+  /// without figures, the PDF has them.
+  final Future<String> Function()? summaryWords;
+
   @override
   State<QuotationPdfActions> createState() => _QuotationPdfActionsState();
 }
@@ -207,6 +213,27 @@ class _QuotationPdfActionsState extends State<QuotationPdfActions> {
         number: widget.number,
         customer: widget.customer,
       );
+
+  /// Sends the PDF by e-mail from the console, with its figures in words.
+  Future<void> _sendEmail() async {
+    final render = widget.onDemandPdfBytes;
+    if (render == null) return;
+    var words = '';
+    try {
+      words = await widget.summaryWords?.call() ?? '';
+    } catch (_) {}
+    if (!mounted) return;
+    await showSendDocumentEmail(
+      context,
+      kind: DocEmailKind.quotation,
+      number: widget.number,
+      to: widget.email ?? '',
+      customerName: widget.customer,
+      amountText: words,
+      fileTitle: widget.onDemandTitle,
+      buildPdf: render,
+    );
+  }
 
   /// H-7: open [url] and SAY SO when the browser refuses. The old
   /// fire-and-forget `openExternal` discarded the launch result, so
@@ -565,17 +592,7 @@ class _QuotationPdfActionsState extends State<QuotationPdfActions> {
                 _shareViaBytes('email');
               }
             case 'send':
-              final render = widget.onDemandPdfBytes;
-              if (render == null) return;
-              showSendDocumentEmail(
-                context,
-                kind: DocEmailKind.quotation,
-                number: widget.number,
-                to: widget.email ?? '',
-                customerName: widget.customer,
-                fileTitle: widget.onDemandTitle,
-                buildPdf: render,
-              );
+              _sendEmail();
           }
         },
         itemBuilder: (_) => [
