@@ -62,7 +62,7 @@ import 'invoice_posting_queue.dart' show canPostLedger;
 import 'admin_journal.dart' show JournalEntryScreen;
 import 'finance_statement.dart';
 import 'payment_entry.dart'
-    show openPaidNumber, showPaymentEntry, tagsOfPayment;
+    show openPaidNumber, showPaymentEntry, tagsOfPayment, voucherOfPayment;
 import 'service_entry_dialog.dart' show showReceivePayment;
 import '../../data/service_posting.dart' show kVendorLocations;
 import 'widgets/admin_responsive.dart';
@@ -132,7 +132,9 @@ Map<String, InvoiceDoc> _invoicesByNumber(Iterable<InvoiceDoc> docs) => {
 /// to a row and the rest in rows below it: a row of the printed sheet has to
 /// fit a page.
 List<List<String>> _bookRows(pay.LedgerRow row, List<String> cells,
-    {required int words, required Map<String, InvoiceDoc> byNumber}) {
+    {required int words,
+    required Map<String, InvoiceDoc> byNumber,
+    bool numbered = true}) {
   const most = 12;
   final tags = tagsOfPayment(row, byNumber);
   // The words of a receipt on one invoice name it.
@@ -146,7 +148,7 @@ List<List<String>> _bookRows(pay.LedgerRow row, List<String> cells,
         for (final (c, cell) in cells.indexed)
           c == words
               ? [
-                  if (i == 0 && row.isShared) row.number,
+                  if (i == 0 && row.isShared && numbered) row.number,
                   if (i == 0) cell,
                   ...said.skip(i).take(most),
                 ].join('\n')
@@ -1096,6 +1098,8 @@ class _VouchersTabState extends ConsumerState<_VouchersTab> {
   @override
   Widget build(BuildContext context) {
     final perms = ref.watch(finPermsProvider);
+    // Kept in hand for Void and Un-void, which ask what this login may do.
+    ref.watch(staffSelfProvider);
     final creatable = _creatable(perms);
     final txnsAsync = ref.watch(finTxnsProvider);
     if (!txnsAsync.hasValue) {
@@ -1120,17 +1124,26 @@ class _VouchersTabState extends ConsumerState<_VouchersTab> {
               !t.date.isBefore(_range!.start) && t.date.isBefore(end))
           .toList();
     }
+    // One payment is one voucher however many invoices it went on (owner,
+    // 23 Dec 2026): one line, and its buttons are for all of it (Release 3).
+    // It is found by any of its invoices and by the whole amount.
+    var rows = pay.ledgerRows(shown,
+        byParty: false,
+        side: (t) => '${t.debitAccountId}|${t.creditAccountId}');
     if (_search.trim().isNotEmpty) {
       final q = _search.trim().toLowerCase();
-      shown = shown
-          .where((t) =>
-              t.refNo.toLowerCase().contains(q) ||
-              t.description.toLowerCase().contains(q) ||
-              (partyById[t.partyId]?.name.toLowerCase().contains(q) ??
-                  false) ||
-              amountMatches(t.amountPkr, q))
+      bool found(FinTxn t) =>
+          t.refNo.toLowerCase().contains(q) ||
+          t.description.toLowerCase().contains(q) ||
+          (partyById[t.partyId]?.name.toLowerCase().contains(q) ?? false) ||
+          amountMatches(t.amountPkr, q);
+      rows = rows
+          .where((r) => r.txns.any(found) || amountMatches(r.amountPkr, q))
           .toList();
+      shown = [for (final r in rows) ...r.txns];
     }
+    final byNumber = _invoicesByNumber(
+        ref.watch(invoicesProvider).value ?? const <InvoiceDoc>[]);
 
     return Padding(
       padding: const EdgeInsets.all(AppSpace.md),
@@ -1147,7 +1160,7 @@ class _VouchersTabState extends ConsumerState<_VouchersTab> {
                 : '${widget.only!.label} Vouchers',
             subtitle: 'Every sale, receipt, bill, payment, expense, '
                 'transfer and journal, newest first.',
-            count: shown.length,
+            count: rows.length,
             actions: [
             // A sale is entered as an invoice (Invoices & Receipts,
             // Posting Center), which posts its own sale voucher: a
@@ -1254,14 +1267,14 @@ class _VouchersTabState extends ConsumerState<_VouchersTab> {
             if (perms.can('export')) ...[
               IconButton(
                 tooltip: 'Export to Excel (.xlsx)',
-                onPressed: () =>
-                    _export(shown, byId, partyById, csv: true),
+                onPressed: () => _export(rows, byId, partyById, byNumber,
+                    csv: true),
                 icon: const Icon(Icons.grid_on_outlined, size: 20),
               ),
               IconButton(
                 tooltip: 'Export / print PDF',
-                onPressed: () =>
-                    _export(shown, byId, partyById, csv: false),
+                onPressed: () => _export(rows, byId, partyById, byNumber,
+                    csv: false),
                 icon:
                     const Icon(Icons.picture_as_pdf_outlined, size: 20),
               ),
@@ -1269,7 +1282,7 @@ class _VouchersTabState extends ConsumerState<_VouchersTab> {
           ]),
           const SizedBox(height: AppSpace.md),
           Expanded(
-            child: shown.isEmpty
+            child: rows.isEmpty
                 ? (txns.isEmpty
                     ? const EmptyState.noneExist(
                         icon: Icons.receipt_long_outlined,
@@ -1284,14 +1297,15 @@ class _VouchersTabState extends ConsumerState<_VouchersTab> {
                     num sum(bool Function(FinTxn) test) => shown
                         .where((t) => !t.voided && test(t))
                         .fold<num>(0, (a, t) => a + t.amountPkr);
-                    final waitingApproval =
-                        shown.where((t) => !t.approved && !t.voided).length;
+                    final waitingApproval = rows
+                        .where((r) => !r.first.approved && !r.first.voided)
+                        .length;
                     // What the vouchers on screen add up to; voided
                     // ones count for nothing.
                     final totals = TotalsBar(
                       key: const ValueKey('voucher-totals'),
-                      lead: '${shown.length} '
-                          '${shown.length == 1 ? 'voucher' : 'vouchers'}',
+                      lead: '${rows.length} '
+                          '${rows.length == 1 ? 'voucher' : 'vouchers'}',
                       items: [
                         (
                           'RECEIVED',
@@ -1316,11 +1330,14 @@ class _VouchersTabState extends ConsumerState<_VouchersTab> {
                       ],
                     );
                     Widget row(int i) {
-                      final t = shown[i];
+                      final t = rows[i].first;
                       final party =
                           t.partyId == null ? null : partyById[t.partyId];
                       return _VoucherTile(
-                          txn: t,
+                          row: rows[i],
+                          tags: rows[i].isShared
+                              ? tagsOfPayment(rows[i], byNumber)
+                              : const [],
                           table: table,
                           compact: compact,
                           debit: byId[t.debitAccountId]?.name ?? '?',
@@ -1332,7 +1349,7 @@ class _VouchersTabState extends ConsumerState<_VouchersTab> {
                       return Column(children: [
                         Expanded(
                           child: ListView.separated(
-                            itemCount: shown.length,
+                            itemCount: rows.length,
                             separatorBuilder: (_, _) =>
                                 const SizedBox(height: 6),
                             itemBuilder: (context, i) => row(i),
@@ -1355,7 +1372,7 @@ class _VouchersTabState extends ConsumerState<_VouchersTab> {
                             compact ? kVoucherColsCompact : kVoucherCols),
                         Expanded(
                           child: ListView.builder(
-                            itemCount: shown.length,
+                            itemCount: rows.length,
                             itemBuilder: (context, i) => row(i),
                           ),
                         ),
@@ -1369,31 +1386,45 @@ class _VouchersTabState extends ConsumerState<_VouchersTab> {
     );
   }
 
-  Future<void> _export(List<FinTxn> txns, Map<String, FinAccount> byId,
+  Future<void> _export(
+      List<pay.LedgerRow> vouchers,
+      Map<String, FinAccount> byId,
       Map<String, Party> partyById,
+      Map<String, InvoiceDoc> byNumber,
       {required bool csv}) {
     final headers = [
       'Date', 'Ref', 'Type', 'Party', 'Debit', 'Credit', 'Amount PKR',
       'Dept', 'Description', 'Status' //
     ];
+    String all(Iterable<String?> of) => {
+          for (final s in of)
+            if (s != null && s.isNotEmpty) s,
+        }.join(', ');
     final rows = [
-      for (final t in txns)
-        [
-          _d(t.date),
-          t.refNo,
-          t.voucher.label,
-          t.partyId == null ? '' : (partyById[t.partyId]?.name ?? ''),
-          byId[t.debitAccountId]?.name ?? '',
-          byId[t.creditAccountId]?.name ?? '',
-          _n.format(t.amountPkr),
-          t.dept ?? '',
-          t.description,
-          t.voided
-              ? 'VOID'
-              : t.approved
-                  ? ''
-                  : 'AWAITING APPROVAL',
-        ]
+      for (final v in vouchers)
+        if (v.first case final t)
+          ..._bookRows(
+              v,
+              [
+                _d(t.date),
+                v.number,
+                t.voucher.label,
+                all(v.txns.map((t) => partyById[t.partyId]?.name)),
+                byId[t.debitAccountId]?.name ?? '',
+                byId[t.creditAccountId]?.name ?? '',
+                _n.format(v.amountPkr),
+                all(v.txns.map((t) => t.dept)),
+                v.isShared ? pay.paymentWords(v) : t.description,
+                t.voided
+                    ? 'VOID'
+                    : t.approved
+                        ? ''
+                        : 'AWAITING APPROVAL',
+              ],
+              words: 8,
+              byNumber: byNumber,
+              // It has a column of its own here.
+              numbered: false),
     ];
     return csv
         ? exportSheet('mavensfly-vouchers.csv', headers, rows)
@@ -1582,14 +1613,20 @@ const kVoucherColsCompact = [
 
 class _VoucherTile extends ConsumerWidget {
   const _VoucherTile(
-      {required this.txn,
+      {required this.row,
       required this.debit,
       required this.credit,
+      this.tags = const [],
       this.partyName,
       this.table = false,
       this.compact = false});
 
-  final FinTxn txn;
+  /// The entry, or every part of a payment that went on several invoices.
+  final pay.LedgerRow row;
+  FinTxn get txn => row.first;
+
+  /// The invoices such a payment went on, and what stays on the account.
+  final List<pay.PaymentTag> tags;
   final String debit;
   final String credit;
   final String? partyName;
@@ -1606,6 +1643,14 @@ class _VoucherTile extends ConsumerWidget {
     final phone = !kMobileBefore &&
         !table &&
         MediaQuery.sizeOf(context).width < 600;
+    final said = row.isShared ? pay.paymentWords(row) : txn.description;
+    void open() => row.isShared
+        ? showPaymentEntry(context, ref, row)
+        : showVoucherDetail(context, txn);
+    final below = tags.isEmpty
+        ? null
+        : PaymentTags(tags,
+            most: 3, onOpen: (number) => openPaidNumber(context, ref, number));
     final actions = <Widget>[
           // Owner, 21 Dec: every voucher opens — the (i) button and a
           // click anywhere on the row/card open the full entry popup
@@ -1615,7 +1660,7 @@ class _VoucherTile extends ConsumerWidget {
             key: ValueKey('voucher-info-${txn.id}'),
             iconSize: 17,
             tooltip: 'View voucher details',
-            onPressed: () => showVoucherDetail(context, txn),
+            onPressed: open,
             icon: Icon(Icons.info_outline, color: cc.ink600),
           ),
           if (!table && !txn.approved && !txn.voided)
@@ -1635,17 +1680,16 @@ class _VoucherTile extends ConsumerWidget {
                         .copyWith(fontSize: 10, letterSpacing: 0.6)),
               ),
             ),
-          if (txn.attachmentData != null ||
-              txn.attachmentName.isNotEmpty)
-            IconButton(
-              iconSize: 16,
-              tooltip: 'View attachment (${txn.attachmentName})',
-              onPressed: () => _viewAttachment(context, txn),
-              icon: Icon(Icons.attach_file,
-                  color: cc.ink500),
-            ),
+          for (final part in row.txns)
+            if (part.attachmentData != null || part.attachmentName.isNotEmpty)
+              IconButton(
+                iconSize: 16,
+                tooltip: 'View attachment (${part.attachmentName})',
+                onPressed: () => _viewAttachment(context, part),
+                icon: Icon(Icons.attach_file, color: cc.ink500),
+              ),
           if (!table && !phone)
-            Text(_rs(txn.amountPkr),
+            Text(_rs(row.amountPkr),
               softWrap: false,
               style: AppType.h3().copyWith(
                   fontSize: 15,
@@ -1665,13 +1709,15 @@ class _VoucherTile extends ConsumerWidget {
           // still downloads, stamped VOID in the PDF.
           if (ref.watch(finPermsProvider).can('export'))
             VoucherPdfDownloadButton(
-                txn: txn,
+                txn: row.isShared ? voucherOfPayment(row) : txn,
                 debit: debit,
                 credit: credit,
                 partyName: partyName,
-                details: voucherDetailLines(
-                    txn, ref.watch(invoicesProvider).value ?? const [],
-                    txns: ref.watch(finTxnsProvider).value ?? const []),
+                details: row.isShared
+                    ? [for (final t in tags) pay.paymentTagText(t)]
+                    : voucherDetailLines(
+                        txn, ref.watch(invoicesProvider).value ?? const [],
+                        txns: ref.watch(finTxnsProvider).value ?? const []),
                 // Release 3 (P13; SCR-1): the row's download prints every
                 // line of an entry of several lines, as the window's does.
                 linesOf: () {
@@ -1702,15 +1748,15 @@ class _VoucherTile extends ConsumerWidget {
                     VoucherType.payment => 'payment',
                     _ => 'journal',
                   },
-                  txn.refNo,
-                  '${txn.refNo} · $partyName'),
+                  row.number,
+                  '${row.number} · $partyName'),
               category: switch (txn.voucher) {
                 VoucherType.receipt => 'receipt',
                 VoucherType.bill => 'supplierInvoice',
                 VoucherType.payment => 'paymentProof',
                 _ => 'other',
               },
-              title: 'Files · ${txn.refNo}',
+              title: 'Files · ${row.number}',
               partyId: txn.partyId ?? '',
               partyName: partyName ?? ''),
           if (!txn.approved &&
@@ -1734,7 +1780,9 @@ class _VoucherTile extends ConsumerWidget {
             IconButton(
               key: ValueKey('voucher-void-${txn.id}'),
               iconSize: 16,
-              tooltip: 'Void voucher (kept for audit)',
+              tooltip: row.isShared
+                  ? 'Void the whole payment (kept for audit)'
+                  : 'Void voucher (kept for audit)',
               // The same whole-entry void as the entry window's (22 Dec,
               // Release 3): the row's own dialog wrote this row alone,
               // half-voiding a journal of two lines.
@@ -1752,13 +1800,14 @@ class _VoucherTile extends ConsumerWidget {
       return LedgerRow(
         cols: compact ? kVoucherColsCompact : kVoucherCols,
         faded: txn.voided,
-        onTap: () => showVoucherDetail(context, txn),
+        onTap: open,
+        below: below,
         cells: [
           cell(_d(txn.date), c: cc.textPrimary),
           // A cost reference (`…-0001-COST-1`) is longer than the
           // column: it folds onto a second line, and with large text a
           // third, instead of ending in an ellipsis.
-          Text(txn.refNo,
+          Text(row.number,
               maxLines: 3,
               overflow: TextOverflow.ellipsis,
               style: moneyStyle(
@@ -1774,16 +1823,16 @@ class _VoucherTile extends ConsumerWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                    partyName ??
-                        (txn.description.isEmpty ? '—' : txn.description),
+                    partyName ?? (said.isEmpty ? '—' : said),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: AppType.body().copyWith(
                         fontSize: 13.5,
                         fontWeight: FontWeight.w600,
                         decoration: strike)),
-                if (partyName != null && txn.description.isNotEmpty)
-                  cell(txn.description, c: cc.textTertiary),
+                if (partyName != null && said.isNotEmpty)
+                  cell(said,
+                      c: cc.textTertiary, lines: row.isShared ? 2 : 1),
                 if (compact) cell('Dr $debit / Cr $credit', c: cc.textTertiary),
               ]),
           if (!compact) cell(debit, lines: 2),
@@ -1793,7 +1842,7 @@ class _VoucherTile extends ConsumerWidget {
           FittedBox(
               fit: BoxFit.scaleDown,
               alignment: Alignment.centerRight,
-              child: Text(_n.format(txn.amountPkr),
+              child: Text(_n.format(row.amountPkr),
                   style: moneyStyle(
                           color:
                               txn.voided ? cc.textTertiary : cc.textPrimary,
@@ -1825,7 +1874,7 @@ class _VoucherTile extends ConsumerWidget {
           boxShadow: AppShadows.e1,
         ),
         child: InkWell(
-          onTap: () => showVoucherDetail(context, txn),
+          onTap: open,
           child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
@@ -1842,7 +1891,7 @@ class _VoucherTile extends ConsumerWidget {
                         alignment: Alignment.centerLeft,
                         child: TypeTag(txn.voucher.label, color))),
                 const SizedBox(width: 8),
-                Text(_rs(txn.amountPkr),
+                Text(_rs(row.amountPkr),
                     softWrap: false,
                     style: AppType.h3().copyWith(
                         fontSize: 15,
@@ -1857,9 +1906,8 @@ class _VoucherTile extends ConsumerWidget {
               child: Text(
                 [
                   ?partyName,
-                  if (txn.description.isNotEmpty) txn.description,
-                  if (partyName == null && txn.description.isEmpty)
-                    '$debit ‹ $credit',
+                  if (said.isNotEmpty) said,
+                  if (partyName == null && said.isEmpty) '$debit ‹ $credit',
                 ].join(' · '),
                 // A narration is read whole on the card, however long.
                 style:
@@ -1870,12 +1918,17 @@ class _VoucherTile extends ConsumerWidget {
             Padding(
               padding: const EdgeInsets.only(right: 8),
               child: Text(
-                  '${_d(txn.date)} · ${txn.refNo} · Dr $debit / Cr $credit'
-                  '${txn.dept == null ? '' : ' · ${txn.dept}'}',
+                  '${_d(txn.date)} · ${row.number} · Dr $debit / Cr $credit'
+                  '${txn.dept == null || row.isShared ? '' : ' · ${txn.dept}'}',
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: AppType.bodySmall().copyWith(fontSize: 11.5)),
             ),
+            if (below != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(0, 6, 8, 0),
+                child: below,
+              ),
             Align(
               alignment: Alignment.centerRight,
               child: Wrap(
@@ -1897,9 +1950,12 @@ class _VoucherTile extends ConsumerWidget {
                   ),
                   child: Material(
                     color: Colors.transparent,
-                    child: ListTile(
+                    child: LineWithBelow(
+        onTap: open,
+        below: below,
+        line: ListTile(
         dense: true,
-        onTap: () => showVoucherDetail(context, txn),
+        onTap: open,
         leading: Container(
           padding:
               const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
@@ -1914,9 +1970,8 @@ class _VoucherTile extends ConsumerWidget {
         title: Text(
           [
             ?partyName,
-            if (txn.description.isNotEmpty) txn.description,
-            if (partyName == null && txn.description.isEmpty)
-              '$debit ‹ $credit',
+            if (said.isNotEmpty) said,
+            if (partyName == null && said.isEmpty) '$debit ‹ $credit',
           ].join(' · '),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
@@ -1926,14 +1981,13 @@ class _VoucherTile extends ConsumerWidget {
                   txn.voided ? TextDecoration.lineThrough : null),
         ),
         subtitle: Text(
-            '${_d(txn.date)} · ${txn.refNo} · Dr $debit / Cr $credit'
-            '${txn.dept == null ? '' : ' · ${txn.dept}'}',
+            '${_d(txn.date)} · ${row.number} · Dr $debit / Cr $credit'
+            '${txn.dept == null || row.isShared ? '' : ' · ${txn.dept}'}',
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: AppType.bodySmall().copyWith(fontSize: 11)),
         trailing: Row(mainAxisSize: MainAxisSize.min, children: actions),
-      ),
-    
+      )),
                     ),
                   );
   }

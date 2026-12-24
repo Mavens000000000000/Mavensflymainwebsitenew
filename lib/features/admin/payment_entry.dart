@@ -21,6 +21,7 @@ import '../../core/utils/export/invoice_pdf.dart';
 import '../../core/utils/export/pdf_deliver.dart' show runPdfGuarded;
 import '../../core/utils/export/voucher_pdf.dart' show printVoucherPdf;
 import '../../core/utils/format.dart';
+import '../../data/document_vault.dart' show DocLink;
 import '../../data/finance_providers.dart';
 import '../../data/ledger_entry.dart'
     show EntryKind, EntryWords, LedgerEntry, ledgerEntryOf;
@@ -30,9 +31,14 @@ import '../../data/models/finance_models.dart';
 import '../../data/payment_rows.dart';
 import '../../data/repositories.dart' show paymentSettingsProvider;
 import 'admin_finance.dart'
-    show editVoucherEntry, unvoidVoucherEntry, voidVoucherEntry;
+    show
+        editVoucherEntry,
+        showVoucherDetail,
+        unvoidVoucherEntry,
+        voidVoucherEntry;
 import 'admin_providers.dart';
 import 'combined_receipt_dialog.dart' show receiptPaper;
+import 'documents/document_widgets.dart' show DocumentsIconButton;
 import 'finance_statement.dart' show showLedgerEntry, statementInvoiceNo;
 import 'ledger_entry_actions.dart'
     show staffNameOf, unvoidHiddenReason, unvoidHiddenReasonText, voidedByRows;
@@ -442,7 +448,8 @@ class _PaymentEntryDialog extends ConsumerWidget {
                   t,
                   tagsOfPayment(LedgerRow([t]), byNumber),
                   canEdit: canEdit,
-                  account: several ? parties[t.partyId]?.name ?? '' : '',
+                  account: parties[t.partyId]?.name ?? '',
+                  several: several,
                 ),
               for (final (i, t) in gone.indexed)
                 _part(
@@ -452,6 +459,7 @@ class _PaymentEntryDialog extends ConsumerWidget {
                   there[t.id] ?? t,
                   tagsOfPayment(LedgerRow([there[t.id] ?? t]), byNumber),
                   canEdit: canEdit,
+                  account: parties[t.partyId]?.name ?? '',
                   out: _whyNotHere(there[t.id], first, parties),
                 ),
               _section('PAYMENT'),
@@ -664,10 +672,10 @@ class _PaymentEntryDialog extends ConsumerWidget {
     _ => 'Corrected. It has a line of its own now.',
   };
 
-  /// One part: the invoice and its money, a button that opens the invoice and
-  /// one that opens the part's own entry. [out] says why a part is not in the
-  /// payment any more, [account] whose account it is on where the parts of one
-  /// deposit are on several.
+  /// One part: the invoice and its money, a button that opens the invoice, its
+  /// receipt's files, and one that opens the part's own entry. [out] says why a
+  /// part is not in the payment any more; [account] is whose account it is on,
+  /// said where the parts of one deposit are on [several].
   Widget _part(
     BuildContext context,
     WidgetRef ref,
@@ -676,6 +684,7 @@ class _PaymentEntryDialog extends ConsumerWidget {
     List<PaymentTag> tags, {
     required bool canEdit,
     String account = '',
+    bool several = false,
     String out = '',
   }) {
     final vendor = t.voucher == VoucherType.payment;
@@ -712,7 +721,7 @@ class _PaymentEntryDialog extends ConsumerWidget {
             AppType.bodySmall(color: cc.textSecondary),
           ),
         for (final s in [
-          if (account.isNotEmpty) account,
+          if (several && account.isNotEmpty) account,
           if (numbers.isEmpty && !faded && !vendor)
             'On no invoice yet. Excess Amount puts it on one.',
           if (out.isNotEmpty) out,
@@ -739,11 +748,24 @@ class _PaymentEntryDialog extends ConsumerWidget {
             label: Text(vendor ? 'Open bill' : 'Open invoice'),
             onPressed: () => openPaidNumber(context, ref, numbers.single),
           ),
+        // The files that were put on this part's own receipt.
+        if (!vendor)
+          DocumentsIconButton(
+            link: DocLink('receipt', t.refNo, '${t.refNo} · $account'),
+            category: 'receipt',
+            title: 'Files · ${t.refNo}',
+            partyId: t.partyId ?? '',
+            partyName: account,
+          ),
         TextButton.icon(
           key: ValueKey('payment-part-entry-$i'),
           icon: const Icon(Icons.open_in_new_outlined, size: 16),
           label: Text(canEdit ? 'Open / edit entry' : 'Open entry'),
-          onPressed: () => showLedgerEntry(context, ref, t),
+          // Of no account any more, it opens as a voucher.
+          onPressed: () {
+            if (showLedgerEntry(context, ref, t)) return;
+            showVoucherDetail(context, t);
+          },
         ),
       ],
     );

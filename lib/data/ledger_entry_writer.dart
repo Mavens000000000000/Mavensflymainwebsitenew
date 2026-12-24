@@ -341,6 +341,119 @@ class FirestoreLedgerEntryWriter implements LedgerEntryWriter {
     required String logAs,
   }) async {
     if (lines.isEmpty) return;
+    List<ReceiptPaidChange> of(List<FinTxn> part) {
+      final ids = {for (final t in part) t.id};
+      return [
+        for (final c in receipts)
+          if (ids.contains(c.lineId)) c,
+      ];
+    }
+
+    await _together(
+      lines,
+      write: (part, step) => _setVoided(
+        part,
+        voided: voided,
+        receipts: of(part),
+        logAs: '$logAs$step',
+      ),
+      takeBack: (part, step) => _setVoided(
+        [
+          for (final t in part)
+            FinTxn.fromMap(t.id, {...t.toMap(), 'voided': voided}),
+        ],
+        voided: !voided,
+        receipts: [for (final c in of(part)) c.back(part)],
+        logAs: '$logAs$step',
+        was: {for (final t in part) t.id: t},
+      ),
+    );
+  }
+
+  /// [write] for all of [lines] in one transaction: every line or none.
+  ///
+  /// Only a payment over more invoices than the database looks up at once is
+  /// refused as a whole. It then goes in steps of [kEntryInvoicesPerStep]
+  /// invoices, each step a transaction with its lines, their receipts and the
+  /// invoices' Paid. When a step is refused, [takeBack] undoes those before
+  /// it. When there is no answer, the step may have landed: nothing is taken
+  /// back then, the entry says that it stands half done, and the next press
+  /// does the rest ([LedgerEntry.halfVoided]).
+  Future<void> _together(
+    List<FinTxn> lines, {
+    required Future<void> Function(List<FinTxn> part, String step) write,
+    required Future<void> Function(List<FinTxn> part, String step) takeBack,
+  }) async {
+    final steps = _steps(lines);
+    if (steps.length == 1) return write(lines, '');
+    try {
+      return await write(lines, '');
+    } on FirebaseException catch (e) {
+      if (e.code != 'permission-denied') rethrow;
+    }
+    final done = <List<FinTxn>>[];
+    final group = combinedGroupOf(lines.first);
+    Never stopped() => throw StateError(
+      EntryWords.stoppedOnTheWay(
+        group.isEmpty ? lines.first.refNo : group,
+        done.fold(0, (n, part) => n + part.length),
+        lines.length,
+      ),
+    );
+    for (final (i, part) in steps.indexed) {
+      try {
+        await write(part, ' (step ${i + 1} of ${steps.length})');
+        done.add(part);
+      } catch (e) {
+        if (done.isEmpty) rethrow;
+        if (!_refused(e)) stopped();
+        try {
+          while (done.isNotEmpty) {
+            await takeBack(done.last, ' (taken back: a part was refused)');
+            done.removeLast();
+          }
+        } catch (_) {
+          stopped();
+        }
+        rethrow;
+      }
+    }
+  }
+
+  /// Whether [e] says for certain that nothing of its transaction was written.
+  static bool _refused(Object e) =>
+      e is StateError ||
+      e is FirebaseException &&
+          const {'permission-denied', 'aborted', 'not-found'}.contains(e.code);
+
+  /// [lines] with no more than [kEntryInvoicesPerStep] invoices in each part;
+  /// what names none goes with the first.
+  static List<List<FinTxn>> _steps(List<FinTxn> lines) {
+    final byInvoice = <String, List<FinTxn>>{};
+    for (final t in lines) {
+      byInvoice.putIfAbsent(t.invoiceId ?? '', () => []).add(t);
+    }
+    final none = byInvoice.remove('') ?? const <FinTxn>[];
+    final named = byInvoice.values.toList();
+    if (named.length <= kEntryInvoicesPerStep) return [lines];
+    return [
+      for (var i = 0; i < named.length; i += kEntryInvoicesPerStep)
+        [
+          if (i == 0) ...none,
+          for (final of in named.skip(i).take(kEntryInvoicesPerStep)) ...of,
+        ],
+    ];
+  }
+
+  /// One transaction of [setVoided]. [was]: the lines as they stood before a
+  /// step that is taken back, with who had voided them and when.
+  Future<void> _setVoided(
+    List<FinTxn> lines, {
+    required bool voided,
+    List<ReceiptPaidChange> receipts = const [],
+    required String logAs,
+    Map<String, FinTxn> was = const {},
+  }) async {
     final action = voided ? EntryAction.voidEntry : EntryAction.unvoidEntry;
     final List<DocumentReference<Map<String, dynamic>>> allocated = voided
         ? await _allocatedInvoiceRefs(lines)
@@ -402,6 +515,7 @@ class FirestoreLedgerEntryWriter implements LedgerEntryWriter {
       final at = DateTime.now().toUtc().toIso8601String();
       for (final t in lines) {
         final c = byLine[t.id];
+        final before = was[t.id];
         // An un-void clears who and when with nulls, not FieldValue.delete():
         // FinTxn.fromMap reads both as "none", and a null stays visible to
         // the books check and the in-memory store of the tests.
@@ -410,8 +524,10 @@ class FirestoreLedgerEntryWriter implements LedgerEntryWriter {
           voided
               ? {
                   'voided': true,
-                  'voidedBy': byEmail,
-                  'voidedAt': at,
+                  'voidedBy': before == null ? byEmail : before.voidedBy,
+                  'voidedAt': before == null
+                      ? at
+                      : before.voidedAt?.toUtc().toIso8601String(),
                   if (c != null && c.markPkr != null)
                     'paidLoweredPkr': c.markPkr,
                 }
@@ -447,18 +563,37 @@ class FirestoreLedgerEntryWriter implements LedgerEntryWriter {
   @override
   Future<void> approve(List<FinTxn> lines, {required String logAs}) async {
     if (lines.isEmpty) return;
+    await _together(
+      lines,
+      write: (part, step) => _setApproved(part, true, logAs: '$logAs$step'),
+      takeBack: (part, step) => _setApproved(
+        [
+          for (final t in part)
+            FinTxn.fromMap(t.id, {...t.toMap(), 'approved': true}),
+        ],
+        false,
+        logAs: '$logAs$step',
+      ),
+    );
+  }
+
+  Future<void> _setApproved(
+    List<FinTxn> lines,
+    bool approved, {
+    required String logAs,
+  }) async {
     await _run((tx) async {
       final snaps = await _getAll(tx, [for (final t in lines) _txns.doc(t.id)]);
       final books = await tx.get(_books);
       for (final (i, d) in snaps.indexed) {
         final now = _held(d, lines[i]);
-        if (now.voided || now.approved) {
+        if (now.voided || now.approved == approved) {
           throw StateError(EntryWords.changedWhileOpen(now.refNo));
         }
       }
       _refuseClosed(books, snaps, lines, EntryAction.approveEntry);
       for (final t in lines) {
-        tx.update(_txns.doc(t.id), {'approved': true});
+        tx.update(_txns.doc(t.id), {'approved': approved});
       }
       _logActivity(tx, logAs);
     });

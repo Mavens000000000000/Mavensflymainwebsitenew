@@ -88,6 +88,17 @@ const int kEntryVoidMaxLines = 490;
 /// ([EntryWords.combinedTooMany]).
 const int kEntryVoidMaxShares = (500 - 1) ~/ 3;
 
+/// The invoices the lines of one transaction may name for certain. The rules
+/// look up the invoice of every line that names one (its department must
+/// agree), and the database answers at most twenty look-ups in one
+/// transaction, the staff record, the finance login and the closed month
+/// among them. A payment over nine invoices is refused as a whole for that
+/// reason alone (`tool/rules/entryvoid.test.mjs`, which proves this number
+/// for every login that may void). A payment over more invoices goes in one
+/// transaction where the database takes it, else in steps of this many
+/// (`FirestoreLedgerEntryWriter`).
+const int kEntryInvoicesPerStep = 6;
+
 /// Journal rows under one number belong together only when their
 /// `createdAt` lie within this window of the pressed row's (R-1 rule 2). A
 /// journal's lines are written in one batch and share `createdAt` to the
@@ -986,6 +997,34 @@ class ReceiptPaidChange {
   final bool onAccount;
 
   num get movedPkr => money2(paidAfter - paidBefore);
+
+  /// The same the other way round, for a step that is taken back. [lines] are
+  /// the entry's as they stood before it: an un-void that is taken back leaves
+  /// the mark of the void there was.
+  ReceiptPaidChange back(List<FinTxn> lines) {
+    final document = documentStatus == 'cancelled' ? 'paid' : 'cancelled';
+    return onAccount
+        ? ReceiptPaidChange.onAccount(
+            lineId: lineId,
+            receiptNumber: receiptNumber,
+            documentStatus: document,
+          )
+        : ReceiptPaidChange(
+            lineId: lineId,
+            receiptNumber: receiptNumber,
+            invoiceId: invoiceId,
+            invoiceNumber: invoiceNumber,
+            paidBefore: paidAfter,
+            paidAfter: paidBefore,
+            statusBefore: statusAfter,
+            statusAfter: statusBefore,
+            documentStatus: document,
+            markPkr: lines
+                .where((t) => t.id == lineId)
+                .firstOrNull
+                ?.paidLoweredPkr,
+          );
+  }
 }
 
 /// Names for the lines listed in a confirm ("• Dr Rent Rs 50,000 (Sample
@@ -2722,6 +2761,13 @@ abstract final class EntryWords {
       '${rs(impliedPkr)}, but its rupee amount is ${rs(amountPkr)}. The '
       'database refuses any change to it until the two agree. Tell the '
       'Finance Manager. Nothing was changed.';
+
+  /// A payment over more invoices than the database takes at once goes in
+  /// steps, and the connection went between two of them.
+  static String stoppedOnTheWay(String ref, int done, int all) =>
+      'The connection failed on the way: $done of the $all lines of $ref are '
+      'done, the rest may not be. Open it again and press the same button: it '
+      'does the rest.';
 
   static String changedWhileOpen(String ref) =>
       '$ref changed while this was open. Nothing was changed; open it again.';
