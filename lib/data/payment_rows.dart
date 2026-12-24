@@ -66,7 +66,9 @@ String _keyOf(
   required String side,
 }) {
   if (number.isEmpty) return '';
-  final d = t.date.toLocal();
+  // The day in Lahore, as the server has it: a desk in Saudi Arabia gathers
+  // the same parts.
+  final d = t.date.toUtc().add(const Duration(hours: 5));
   return [
     number,
     t.voucher.name,
@@ -305,7 +307,13 @@ String paymentTagsInShort(List<PaymentTag> tags, {String what = 'invoice'}) {
 paymentFacts(String words) {
   var method = '', reference = '', payer = '', inCurrency = '';
   final more = <String>[];
-  for (final (i, p) in words.split(RegExp(r' · |\n')).indexed) {
+  final parts = words.split(RegExp(r' · |\n'));
+  // Of a payment to a vendor all before how it was paid is whom it went to:
+  // his name may have a `·` in it.
+  final named = words.startsWith('Payment to ')
+      ? parts.indexWhere((p) => p.startsWith('via '))
+      : 0;
+  for (final (i, p) in parts.indexed) {
     if (p.startsWith('Method: ')) {
       method = p.substring(8);
     } else if (method.isEmpty && p.startsWith('via ')) {
@@ -332,6 +340,7 @@ paymentFacts(String words) {
     } else if (_riyals.hasMatch(p)) {
       inCurrency = p.replaceFirst(' at ROE ', ' at ');
     } else if (i > 0 &&
+        i > named &&
         !_ofOneShare.hasMatch(p) &&
         !_ofOneBill.hasMatch(p) &&
         !p.startsWith('Against invoice ')) {
@@ -355,14 +364,18 @@ paymentFacts(String words) {
 /// by Kamran`; for a vendor `Payment to Makkah Rooms · via Bank Transfer · …`.
 /// In riyals the whole amount at its rate: `SAR 2,000 at 76`.
 String paymentWords(LedgerRow row) {
-  final parts = row.first.narration.split(' · ');
+  final words = row.first.narration;
+  final parts = words.split(' · ');
   if (parts.isEmpty) return '';
   if (row.first.voucher == VoucherType.payment) {
-    final to = parts.first.split(' against ').first;
+    final to = _toVendor.firstMatch(words);
+    final rest = to == null
+        ? parts.skip(1)
+        : words.substring(to.end).split(' · ').skip(1);
     return [
-      to,
+      to?[1] ?? parts.first,
       if (row.first.isForeign) _inCurrency(row),
-      ...parts.skip(1).where((p) => !_ofOneBill.hasMatch(p)),
+      ...rest.where((p) => !_ofOneBill.hasMatch(p)),
     ].join(' · ');
   }
   final dash = parts.first.indexOf(' — ');
@@ -373,6 +386,15 @@ String paymentWords(LedgerRow row) {
     ...parts.skip(1).where((p) => !_ofOneShare.hasMatch(p)),
   ].join(' · ');
 }
+
+/// The number of the bill that a payment to a vendor is for, as its own words
+/// name it; '' when they name none.
+String billPaidBy(FinTxn t) => _toVendor.firstMatch(t.narration)?[2] ?? '';
+
+/// `Payment to Haram · Rooms against MF-INV-…-COST-1 · settled · via …`: whom,
+/// and for which bill. The bill is looked for behind the whole name, which may
+/// have a `·` in it.
+final _toVendor = RegExp(r'^(.*?) against (\S*\d\S*)(?= · |$)');
 
 String _inCurrency(LedgerRow row) =>
     '${row.first.currency} ${money(row.amountFx)} at ${_plain(row.fxRate)}';

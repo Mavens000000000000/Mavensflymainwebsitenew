@@ -13,7 +13,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mavensfly/core/utils/export/statement_pdf.dart';
 import 'package:mavensfly/data/finance_providers.dart';
+import 'package:mavensfly/data/invoice_costs.dart' show buildCostBill, costRef;
+import 'package:mavensfly/data/models/cms_models.dart' show InvoiceDoc;
+import 'package:mavensfly/data/models/finance_models.dart';
 import 'package:mavensfly/data/payment_rows.dart';
+import 'package:mavensfly/data/vendor_payables.dart';
 import 'package:mavensfly/features/admin/admin_providers.dart';
 import 'package:mavensfly/features/admin/finance_statement.dart';
 import 'package:mavensfly/features/admin/general_ledger.dart';
@@ -292,6 +296,68 @@ void main() {
       expect(words, isNot(contains('Al Noor')));
     });
   });
+
+  // "Payment to Haram · Rooms against 0001-COST-1 · settled · via …": the bill
+  // was looked for up to the first "·", which is in his name, and a payment
+  // over two bills said "On account".
+  test(
+    'a vendor whose name has a "·" in it: the payment still names his bills, '
+    'and its words are his name and how it was paid',
+    () {
+      FinTxn bill(int n, num pkr) => buildCostBill(
+        invoice: InvoiceDoc(
+          number: kNoorA,
+          customerName: 'Al Noor Travels',
+          phone: '',
+          dept: 'umrah',
+          items: const [],
+        ),
+        n: n,
+        vendorId: 'VE8',
+        vendorName: 'Haram · Rooms',
+        service: 'hotels',
+        amountPkr: pkr,
+        by: 'accounts@example.test',
+        approved: true,
+        now: noorPaidOn,
+      );
+      final due = vendorPayables([
+        for (final (i, pkr) in [100, 300].indexed)
+          FinTxn.fromMap('b$i', bill(i + 1, pkr).toMap()),
+      ], 'VE8');
+      final row = ledgerRows(
+        buildVendorPayment(
+          group: kRoomsPaid,
+          vendorId: 'VE8',
+          vendorName: 'Haram · Rooms',
+          shares: [(bill: due[0], amount: 100), (bill: due[1], amount: 200)],
+          cashAccountId: 'bank',
+          date: noorPaidOn,
+          method: 'Bank Transfer',
+          by: 'accounts@example.test',
+          approved: true,
+          reference: 'FT-9001',
+          remarks: 'sent against his letter 7',
+        ),
+      ).single;
+      expect(tagsOfPayment(row, const {}), [
+        (number: costRef(kNoorA, 1), amountPkr: 100),
+        (number: costRef(kNoorA, 2), amountPkr: 200),
+      ]);
+      expect(
+        paymentWords(row),
+        'Payment to Haram · Rooms · via Bank Transfer · Ref: FT-9001 · '
+        'sent against his letter 7',
+      );
+      expect(paymentFacts(paymentWords(row)), (
+        method: 'Bank Transfer',
+        reference: 'FT-9001',
+        payer: '',
+        inCurrency: '',
+        more: 'sent against his letter 7',
+      ), reason: 'his name is not something somebody wrote besides');
+    },
+  );
 
   testWidgets('billed in riyals and paid at another rate: one line of riyals, '
       'and the exchange difference in its own lines', (t) async {

@@ -46,16 +46,12 @@ import 'ledger_entry_actions.dart'
 import 'widgets/admin_ui.dart';
 import 'widgets/payment_tags.dart';
 
-final _against = RegExp(r'^.* against (\S+)$');
-
 /// What a part of a payment was for, by number: the invoice a receipt is on,
 /// the bill a payment to a vendor settles, as its own words name it. '' when
 /// it is on none, or names none.
 String paidNumberOf(FinTxn t, Map<String, InvoiceDoc> invoiceByNumber) {
   if (t.moneyOnAccount) return '';
-  if (t.voucher == VoucherType.payment) {
-    return _against.firstMatch(t.narration.split(' · ').first)?[1] ?? '';
-  }
+  if (t.voucher == VoucherType.payment) return billPaidBy(t);
   return statementInvoiceNo(t, invoiceByNumber);
 }
 
