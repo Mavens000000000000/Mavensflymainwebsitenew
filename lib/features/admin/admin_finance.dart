@@ -30,6 +30,7 @@ import '../../data/invoice_costs.dart'
         costEntryWords,
         costLineIndexOf,
         enteredCostWorking,
+        invoiceCostLines,
         kCostServices,
         linkedInvoiceOf,
         perPersonCostWords,
@@ -1890,6 +1891,7 @@ class _VoucherDetailDialog extends ConsumerWidget {
     };
     final party = t.partyId == null ? null : parties[t.partyId];
     final docs = ref.watch(invoicesProvider).value ?? const <InvoiceDoc>[];
+    final cost = staffCostDetails(t, docs, ref.watch(costLinesProvider));
     // A vendor bill's reference is `<invoice>-COST-<n>`, never the
     // invoice number: resolve the linked invoice so Costs and
     // vendors / Edit invoice stand on this popup too (owner, 22 Dec).
@@ -2138,9 +2140,9 @@ class _VoucherDetailDialog extends ConsumerWidget {
                   DetailRow('In ${t.currency}',
                       '${t.currency} ${_n.format(t.amountFx)} at '
                       '${t.fxRate} = ${_rs(t.amountPkr)}'),
-                if (staffCostDetails(t, docs).isNotEmpty) ...[
+                if (cost.isNotEmpty) ...[
                   section('VENDOR COST — TO PAY'),
-                  for (final line in staffCostDetails(t, docs))
+                  for (final line in cost)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 4),
                       child: Text(line,
@@ -2161,9 +2163,7 @@ class _VoucherDetailDialog extends ConsumerWidget {
                       '${party.phone.isEmpty ? '' : ' · ${party.phone}'}'),
                 DetailRow(
                     'Narration',
-                    staffCostDetails(t, docs).isNotEmpty
-                        ? staffCostDetails(t, docs).join('\n')
-                        : t.description),
+                    cost.isNotEmpty ? cost.join('\n') : t.description),
                 if (t.serviceLabel.isNotEmpty)
                   DetailRow('Service', t.serviceLabel),
                 if (t.dept != null && t.dept!.isNotEmpty)
@@ -5325,6 +5325,7 @@ class _PartyStatementDialog extends ConsumerWidget {
     final aging = partyAging(party, txns, DateTime.now());
     final balance = partyBalance(party, txns);
     final docs = ref.watch(invoicesProvider).value ?? const <InvoiceDoc>[];
+    final costs = ref.watch(costLinesProvider);
 
     var running = party.openingPkr;
     // The same rows twice. On the screen our staff reads whom a vendor's
@@ -5353,10 +5354,11 @@ class _PartyStatementDialog extends ConsumerWidget {
             signed >= 0 ? '+${_n.format(signed)}' : _n.format(signed),
             _n.format(running),
           ];
-      final cost = staffCostDetails(t, docs);
+      final cost = staffCostDetails(t, docs, costs);
       rows.add(row(cost.isEmpty ? t.description : cost.join(' · ')));
-      paper.add(
-          row(statementEntryDetails(t, docs, fallback: '').join(' · ')));
+      paper.add(row(
+          statementEntryDetails(t, docs, costs: costs, fallback: '')
+              .join(' · ')));
     }
 
     return AlertDialog(
@@ -8016,7 +8018,7 @@ List<String> voucherDetailLines(FinTxn txn, List<InvoiceDoc> docs,
   // The lines of the invoice this vendor's cost is for.
   final costLines = invoice == null
       ? const <int>[]
-      : costLinesOf(txn, invoice, txns);
+      : costLinesOf(txn, invoice, invoiceCostLines(invoice.number, txns));
   final lineIndex = costLineIndexOf(
       txn.description.isNotEmpty && costLineIndexOf(txn.description) != null
           ? txn.description

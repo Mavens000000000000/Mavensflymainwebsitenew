@@ -203,6 +203,8 @@ class _RecentEntriesCardState extends ConsumerState<RecentEntriesCard> {
       {required bool canEdit,
       required FinanceUser perms,
       required StaffMember? me}) {
+    final cost =
+        staffCostDetails(e.first, docs, ref.watch(costLinesProvider));
     return InkWell(
       key: ValueKey('posting-recent-$i'),
       onTap: () => showVoucherDetail(context, e.first),
@@ -220,8 +222,8 @@ class _RecentEntriesCardState extends ConsumerState<RecentEntriesCard> {
               // A vendor bill reads clean here too: bill,
               // invoice, passengers, per-pax costing — not
               // the raw posted description.
-              staffCostDetails(e.first, docs).isNotEmpty
-                  ? staffCostDetails(e.first, docs).join(' · ')
+              cost.isNotEmpty
+                  ? cost.join(' · ')
                   : [
                       if (e.ref.isNotEmpty) e.ref,
                       if (e.detail.isNotEmpty) e.detail,

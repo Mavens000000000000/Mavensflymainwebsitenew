@@ -106,9 +106,11 @@ class BookingCostingPanel extends ConsumerWidget {
     // vendor: the same ledger entries, read, never copied.
     final postedByLine = <int, List<InvoiceCostLine>>{};
     final unplaced = <InvoiceCostLine>[];
+    final costs = invoice == null
+        ? const <InvoiceCostLine>[]
+        : invoiceCostLines(invoice.number,
+            ref.watch(finTxnsProvider).value ?? const <FinTxn>[]);
     if (posted > 0 && invoice != null) {
-      final costs = invoiceCostLines(invoice.number,
-          ref.watch(finTxnsProvider).value ?? const <FinTxn>[]);
       final places = CostPlaces.ofLines(_lineTitles(b), costs, dept: b.dept);
       for (final l in costs) {
         if (!l.counts) continue;
@@ -141,8 +143,7 @@ class BookingCostingPanel extends ConsumerWidget {
         _ => service,
       };
       return [
-        for (final l in invoiceCostLines(invoice.number,
-            ref.watch(finTxnsProvider).value ?? const <FinTxn>[]))
+        for (final l in costs)
           if (l.counts && costServiceOf(l.bill) == costService) l,
       ];
     }
@@ -240,7 +241,7 @@ class BookingCostingPanel extends ConsumerWidget {
                                   vendorName[l.bill.partyId] ?? 'Vendor',
                                   switch (invoice == null
                                       ? null
-                                      : costLinesOf(l.bill, invoice)
+                                      : costLinesOf(l.bill, invoice, costs)
                                           .firstOrNull) {
                                     final int i => costUnitsOnInvoiceLine(
                                         invoice!.items[i]),

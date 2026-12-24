@@ -533,10 +533,11 @@ List<String> passengerNamesOnLine(InvoiceItem item) {
 /// [costStatementDetails] for the windows of our own staff. Nothing while
 /// the bill's invoice is not loaded: they then show its own text, which
 /// names the customer, the booking and the traveller.
-List<String> staffCostDetails(FinTxn txn, Iterable<InvoiceDoc> invoices) =>
+List<String> staffCostDetails(FinTxn txn, Iterable<InvoiceDoc> invoices,
+        Map<String, List<InvoiceCostLine>> costs) =>
     linkedInvoiceOf(txn, invoices) == null
         ? const []
-        : costStatementDetails(txn, invoices);
+        : costStatementDetails(txn, invoices, costs);
 
 /// The clean vendor-statement narration of a cost bill (owner,
 /// 22 Dec): vendor bill number, linked invoice number, the costed
@@ -549,8 +550,12 @@ List<String> staffCostDetails(FinTxn txn, Iterable<InvoiceDoc> invoices) =>
 /// an older one is told from the bill alone (its number, the service of
 /// its cost account, the cost): its own text names our customer, and the
 /// line's title with a passport or the rate we sell at.
+///
+/// [costs] are the costs of all invoices (`costLinesProvider`): of lines
+/// alike, all of them together tell which one a bill is for.
 List<String> costStatementDetails(
-    FinTxn txn, Iterable<InvoiceDoc> invoices) {
+    FinTxn txn, Iterable<InvoiceDoc> invoices,
+    [Map<String, List<InvoiceCostLine>> costs = const {}]) {
   if (txn.voucher != VoucherType.bill && !txn.refNo.contains('-COST-')) {
     return const [];
   }
@@ -560,8 +565,9 @@ List<String> costStatementDetails(
   final number = invoice?.number ?? txn.refNo.substring(0, costAt);
   final items = invoice?.items ?? const <InvoiceItem>[];
   final money = MoneyFormat();
-  final indexes =
-      invoice == null ? const <int>[] : costLinesOf(txn, invoice);
+  final indexes = invoice == null
+      ? const <int>[]
+      : costLinesOf(txn, invoice, costs[number] ?? const []);
   final working = shownCostWorking(txn);
   String costLine() {
     if (working.isNotEmpty) return 'Cost: $working';
@@ -933,16 +939,34 @@ String perVehicleCostWords({
       'at ${costRateWords(fxRate)} = PKR ${money.format(amountPkr)}';
 }
 
-/// Is [link]'s bill for line [lineIndex] of [invoice] already standing in
-/// [txns]? The same vendor, the same amount, for the same line: a
-/// re-save must never post it twice.
-bool serviceCostAlreadyPosted(InvoiceDoc invoice, ServiceCostLink link,
-        int lineIndex, Iterable<FinTxn> txns) =>
-    CostPlaces(invoice, invoiceCostLines(invoice.number, txns))
-        .onLine(lineIndex)
-        .any((l) =>
-            l.bill.partyId == link.vendorId &&
-            l.bill.amountPkr == link.amountPkr);
+/// The standing costs of [service] that are line [lineIndex]'s of [invoice]
+/// beyond doubt, for the form that posts a cost with a line added in it: a
+/// bill that says the title only this line has ([CostPlaces.names]), and one
+/// that is not among [before], the references of the bills the invoice had
+/// before the form posted any. Any other that stands on the line may be the
+/// bill of a service that was taken off, or of a line alike.
+List<FinTxn> ownCostsOf(
+  InvoiceDoc invoice,
+  int lineIndex,
+  String service,
+  Iterable<FinTxn> txns, {
+  Set<String>? before,
+}) {
+  if (lineIndex >= invoice.items.length) return const [];
+  final places = CostPlaces(invoice, invoiceCostLines(invoice.number, txns));
+  final parts = costChoicesForLine(invoice.items[lineIndex].title,
+              fallback: invoice.dept)
+          .services
+          .length >
+      1;
+  return [
+    for (final l in places.onLine(lineIndex))
+      if ((!parts || costServiceOf(l.bill) == service) &&
+          (places.names(l.bill.refNo, lineIndex) ||
+              before != null && !before.contains(l.bill.refNo)))
+        l.bill,
+  ];
+}
 
 String costReversalRef(String billRef) => '$billRef-REV';
 

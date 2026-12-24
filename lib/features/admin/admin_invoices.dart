@@ -2430,6 +2430,11 @@ Future<void> showInvoiceEditor(
   /// saving takes its cost with it. Empty vendor, nothing here.
   final lineCosts = <TextEditingController, ServiceCostLink>{};
 
+  /// The cost bills the invoice had when this form posted the first of its
+  /// own. When the line breaks half way and the invoice is saved again, a
+  /// bill that came in since then is not posted a second time.
+  Set<String>? costsBefore;
+
   /// Travellers chosen from the register for this invoice: on save
   /// they post to the agent/customer account (status and link, no
   /// money), so the register never still says "Not posted" for a
@@ -4691,6 +4696,10 @@ Future<void> showInvoiceEditor(
                       invoiceId: saved.id,
                       costs: pendingCosts,
                       existingTxns: txns,
+                      before: costsBefore ??= {
+                        for (final l in invoiceCostLines(docNumber, txns))
+                          l.bill.refNo,
+                      },
                       by: perms.email,
                       approved: perms.can('approve'),
                     );

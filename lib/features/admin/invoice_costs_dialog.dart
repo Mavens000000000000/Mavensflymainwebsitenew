@@ -376,14 +376,16 @@ final costBooksProvider =
 /// Vendor Bill each, tagged for its line so the invoice detail, the
 /// vendor ledger and the voucher all show the whole story. A bill
 /// already standing for the same line, vendor and amount is left
-/// alone, so saving again never posts twice. Returns the references
-/// posted.
+/// alone, so saving again never posts twice. [before] are the references of
+/// the bills the invoice had before its form posted any ([ownCostsOf]).
+/// Returns the references posted.
 Future<List<String>> postServiceCostLinks({
   required InvoiceCostWriter writer,
   required InvoiceDoc invoice,
   required String invoiceId,
   required List<({ServiceCostLink link, int lineIndex})> costs,
   required List<FinTxn> existingTxns,
+  Set<String>? before,
   required String by,
   required bool approved,
   DateTime? now,
@@ -393,7 +395,10 @@ Future<List<String>> postServiceCostLinks({
   for (final c in costs) {
     final link = c.link;
     if (link.vendorId.isEmpty || link.amountPkr <= 0) continue;
-    if (serviceCostAlreadyPosted(invoice, link, c.lineIndex, existingTxns)) {
+    final own = ownCostsOf(invoice, c.lineIndex, link.service, existingTxns,
+        before: before);
+    if (own.any((b) =>
+        b.partyId == link.vendorId && b.amountPkr == link.amountPkr)) {
       continue;
     }
     // One costing per service line, wherever it was entered: a
@@ -401,14 +406,10 @@ Future<List<String>> postServiceCostLinks({
     // and reposted at the new vendor/amount, in one write), never
     // joined by a second bill. This is the duplicate the owner saw when the
     // same service was costed on the invoice and again elsewhere.
-    final standing = costingForLine(
-      invoice,
-      c.lineIndex,
-      existingTxns,
-      service: link.service,
-      vendorNameOf: (_) => '',
-      personsOf: (_) => 0,
-    );
+    // Any other bill that stands on the line stays: its vendor would lose
+    // it, and nobody was asked. The new one is posted beside it, and the
+    // window shows both.
+    final standing = own.firstOrNull;
     final title = c.lineIndex < invoice.items.length
         ? invoice.items[c.lineIndex].title
         : '';
@@ -462,7 +463,7 @@ Future<List<String>> postServiceCostLinks({
         standing == null
             ? bill
             : CorrectedCost(bill,
-                replaces: standing.bill,
+                replaces: standing,
                 reason: 'Costing changed on the invoice',
                 now: now),
         logAs: 'Cost ${bill.refNo}: ${moneyPkr(bill.amountPkr)} to '
@@ -702,7 +703,10 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
 
   /// The line of this invoice [bill] stands on, or null.
   int? _lineOf(FinTxn bill) => costLinesOf(
-          bill, widget.invoice, ref.read(finTxnsProvider).value ?? const [])
+          bill,
+          widget.invoice,
+          invoiceCostLines(widget.invoice.number,
+              ref.read(finTxnsProvider).value ?? const []))
       .firstOrNull;
 
   /// True when [l] is the one cost of a single-service line, which
@@ -1530,7 +1534,8 @@ class _State extends ConsumerState<InvoiceCostsDialog> {
   /// whose removal still waits. The vendor is owed it until an approver
   /// acts, while the line shows no cost for it.
   String _stillOwedOn(FinTxn bill, List<FinTxn> txns, Set<String> approving) {
-    final lines = costLinesOf(bill, widget.invoice, txns);
+    final lines = costLinesOf(bill, widget.invoice,
+        invoiceCostLines(widget.invoice.number, txns));
     if (lines.isEmpty) return '';
     final places = _places(txns);
     final backs = <String, FinTxn>{};

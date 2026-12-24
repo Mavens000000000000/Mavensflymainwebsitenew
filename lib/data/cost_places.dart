@@ -458,20 +458,20 @@ class CostPlaces {
 }
 
 /// The lines (from 0) of [invoice] that [t] is for, one of its vendor costs
-/// or the entry that cancels one; none for any other entry. [ledger] has
-/// its other costs; without them it is told by the entry's own words and
-/// the invoice.
+/// or the entry that cancels one; none for any other entry. [others] are all
+/// its costs ([invoiceCostLines]); without them it is told by the entry's own
+/// words and the invoice.
 List<int> costLinesOf(
   FinTxn t,
   InvoiceDoc invoice, [
-  List<FinTxn> ledger = const [],
+  Iterable<InvoiceCostLine> others = const [],
 ]) {
   if (!t.refNo.contains('-COST-')) return const [];
   final cancels = t.refNo.endsWith('-REV');
   final ref = cancels
       ? t.refNo.substring(0, t.refNo.length - '-REV'.length)
       : t.refNo;
-  final costs = invoiceCostLines(invoice.number, ledger);
+  final costs = [...others];
   if (!costs.any((c) => c.bill.refNo == ref)) {
     // `Reversal of <bill> — <the bill's own text>`
     final at = cancels ? t.description.indexOf(' — ') : -1;

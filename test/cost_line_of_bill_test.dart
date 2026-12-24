@@ -164,7 +164,7 @@ void main() {
       _cases.firstWhere((c) => '${c['about']}'.startsWith('A bill without')),
     );
     final back = txns.firstWhere((t) => t.refNo.endsWith('-REV'));
-    expect(costLinesOf(back, invoice, txns), [1]);
+    expect(costLinesOf(back, invoice, invoiceCostLines(_n, txns)), [1]);
     // Also where the bill itself is not in the list.
     expect(costLinesOf(back, invoice), [1]);
   });
