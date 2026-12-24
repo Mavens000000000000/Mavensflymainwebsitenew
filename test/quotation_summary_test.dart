@@ -347,8 +347,8 @@ void main() {
       final words = _words(
         await _paper(quotationOf('Riyals and rupees on one quotation')),
       );
-      expect(words, contains('Price in Saudi Riyal SAR 16,580.00'));
-      expect(words, contains('Priced in rupees PKR 590,000'));
+      expect(words, contains('Services priced in riyals SAR 16,580.00'));
+      expect(words, contains('Services priced in rupees PKR 590,000'));
       expect(words, contains('Total amount PKR 1,850,080'));
       expect(words, contains('Total in SAR SAR 24,343'));
     },
@@ -360,7 +360,7 @@ void main() {
       const plain =
           'The same without a discount: the riyals are the sum of the lines';
       final premium = _words(await _paper(quotationOf(plain)));
-      expect(premium, isNot(contains('Price in Saudi Riyal')));
+      expect(premium, isNot(contains('priced in')));
       expect(premium, isNot(contains('before discount')));
       final simple = _words(
         await _paper(quotationOf(plain, theme: DocumentTheme.simple)),

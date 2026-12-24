@@ -549,12 +549,17 @@ pw.Widget _summary(QuotationDocument doc, DocStrings l) {
           words('Other services and charges: PKR ${pdfMoney0(otherPkr)}'),
         pw.SizedBox(height: 3),
       ],
+      // The two parts of a quotation in two currencies, each named by what it
+      // is: "Total in SAR" below is the whole quotation in riyals.
       if (mixed) ...[
         line(
-          l.pick('Price in Saudi Riyal', 'قیمت ریال میں'),
+          l.pick('Services priced in riyals', 'ریال والی سروسز'),
           l.moneySar(riyals),
         ),
-        line(l.pick('Priced in rupees', 'روپے والی سروسز'), l.moneyPkr(rupees)),
+        line(
+          l.pick('Services priced in rupees', 'روپے والی سروسز'),
+          l.moneyPkr(rupees),
+        ),
       ],
       if (p.discountPkr > 0) ...[
         line(

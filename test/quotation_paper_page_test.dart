@@ -225,4 +225,49 @@ void main() {
       );
     }
   });
+
+  // "Price in Saudi Riyal SAR 16,580.00" stood above "Total in SAR SAR
+  // 24,343": two prices in riyals, and the customer asked which one is his.
+  for (final language in DocumentLanguage.values) {
+    test('riyals and rupees on one quotation, ${language.label}: the part is '
+        'not called like the whole', () async {
+      final s = DocStrings(language);
+      final p = await _paper(
+        quotationOf('Riyals and rupees on one quotation', language: language),
+        withLists: false,
+      );
+      String lineOf(String figure) {
+        final at = p.words.firstWhere((w) => w.text == figure);
+        final line = [
+          for (final w in p.words)
+            if (w.page == at.page && (w.y - at.y).abs() < 0.5) w,
+        ]..sort((a, b) => a.left.compareTo(b.left));
+        return line.map((w) => w.text).join(' ');
+      }
+
+      expect(
+        lineOf('16,580.00'),
+        contains(s.pick('Services priced in riyals', 'ریال والی سروسز')),
+      );
+      final rupees = [
+        for (final w in p.words)
+          if (w.text == '590,000') w,
+      ];
+      expect(rupees, hasLength(2), reason: 'the ticket line, and the part');
+      expect(
+        [
+          for (final w in p.words)
+            if (w.page == rupees.last.page && (w.y - rupees.last.y).abs() < 0.5)
+              w,
+        ].map((w) => w.text).join(' '),
+        contains(
+          s.pick('Services priced in rupees', 'روپے والی سروسز').split(' ')[1],
+        ),
+      );
+      expect(
+        [for (final w in p.words) w.text].join(' '),
+        isNot(contains('Price in Saudi Riyal')),
+      );
+    });
+  }
 }
