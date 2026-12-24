@@ -35,7 +35,9 @@ import '../../core/design/typography.dart';
 import '../../data/booking_costs.dart';
 import '../../data/doc_numbers.dart';
 import 'booking_cost_providers.dart';
-import 'booking_providers.dart' show canSeeBookingCosts;
+import 'booking_providers.dart'
+    show canSeeBookingCosts, confirmedBookingsProvider;
+import 'duplicate_guard.dart';
 import '../../data/models/booking_crm.dart';
 import '../../data/models/booking_spec.dart';
 import '../../data/models/cms_models.dart';
@@ -1204,6 +1206,41 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
           'Fix the dates — nothing was saved.');
       return;
     }
+    // Duplicate auto-detect (owner, 25 Dec): the same customer,
+    // service, date and amount — or the same supplier reference —
+    // stops here with a red English warning. Post anyway needs a
+    // reason, kept in the booking notes with the operator's name.
+    var duplicateReason = '';
+    final loaded = ref.read(confirmedBookingsProvider).value ??
+        const <ConfirmedBooking>[];
+    final hits = bookingDuplicates(
+      customerName: name,
+      phone: _phone.text.trim(),
+      agentId: _b2b ? _agentId : '',
+      kind: _kind,
+      supplierRef: _ref.text.trim(),
+      startAt: _start,
+      sellPkr: sell,
+      fields: _inputs.values(),
+      existing: [..._added, ...loaded],
+    );
+    if (hits.isNotEmpty) {
+      final decision =
+          await showDuplicateWarning(context, hits, canOpenExisting: true);
+      if (!mounted) return;
+      if (decision == null ||
+          decision.choice == DuplicateChoice.recheck) {
+        return;
+      }
+      if (decision.choice == DuplicateChoice.openExisting) {
+        final existing = [..._added, ...loaded]
+            .where((b) => b.number == hits.first.existingNumber)
+            .firstOrNull;
+        if (existing != null) Navigator.pop(context, existing);
+        return;
+      }
+      duplicateReason = decision.reason;
+    }
     setState(() {
       _saving = true;
       _error = '';
@@ -1222,7 +1259,12 @@ class _QuickAddDialogState extends ConsumerState<_QuickAddDialog> {
         partyType: _b2b ? 'b2b' : 'b2c',
         agentId: _b2b ? _agentId : '',
         assignedTo: me?.email ?? '',
-        notes: _notes.text.trim(),
+        notes: [
+          _notes.text.trim(),
+          if (duplicateReason.isNotEmpty)
+            'Posted anyway after duplicate warning by '
+                '${me?.email ?? 'operator'}: $duplicateReason',
+        ].where((s) => s.isNotEmpty).join('\n'),
         leadId: widget.prefill.leadId,
         leadCollection: widget.prefill.leadCollection,
         requestRef: widget.prefill.requestRef,

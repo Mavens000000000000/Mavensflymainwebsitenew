@@ -61,6 +61,7 @@ import 'safeguards.dart';
 import 'receipt_edit_dialog.dart';
 import 'receipt_void_marks.dart';
 import 'invoice_duplicates_dialog.dart';
+import 'duplicate_guard.dart';
 import 'invoice_costs_dialog.dart';
 import 'invoice_money_question.dart';
 import 'quotation/new_agent_dialog.dart';
@@ -4414,6 +4415,46 @@ Future<void> showInvoiceEditor(
                     ? money2(totalPkr / existing.fxRateValue)
                     : existing.totalFx;
               }
+              // Duplicate auto-detect (owner, 25 Dec): a new manual
+              // invoice that matches one already raised today stops
+              // with a red English warning. Post anyway needs a
+              // reason, kept in the invoice notes.
+              var duplicateReason = '';
+              if (existing == null) {
+                final probe = InvoiceDoc(
+                  number: docNumber,
+                  customerName: name.text.trim(),
+                  agencyName: isB2b ? agency.text.trim() : '',
+                  agentId: isB2b ? agentId : '',
+                  phone: phone.text.trim(),
+                  dept: dept,
+                  serviceCategory: category.text.trim(),
+                  items: [
+                    InvoiceItem(title: 'Total', unitPkr: statusTotalPkr)
+                  ],
+                  bookingNumber: bookingNumber,
+                  createdAt: invoiceDate,
+                );
+                final hits = invoiceDuplicates(
+                  draft: probe,
+                  existing: container.exists(invoicesProvider)
+                      ? container.read(invoicesProvider).value ??
+                          const <InvoiceDoc>[]
+                      : const <InvoiceDoc>[],
+                );
+                if (hits.isNotEmpty) {
+                  if (!context.mounted) return;
+                  final decision =
+                      await showDuplicateWarning(context, hits);
+                  if (!context.mounted) return;
+                  if (decision == null ||
+                      decision.choice != DuplicateChoice.postAnyway) {
+                    setLocal(() => saving = false);
+                    return;
+                  }
+                  duplicateReason = decision.reason;
+                }
+              }
               final draft = InvoiceDoc(
                 currency: foreign() ? currency : existing?.currency ?? 'PKR',
                 fxRate: saveFxRate,
@@ -4449,7 +4490,12 @@ Future<void> showInvoiceEditor(
                         : statusTotalPkr > 0 && paidAmount >= statusTotalPkr
                             ? 'paid'
                             : 'partial',
-                notes: notes.text.trim(),
+                notes: [
+                  notes.text.trim(),
+                  if (duplicateReason.isNotEmpty)
+                    'Posted anyway after duplicate warning: '
+                        '$duplicateReason',
+                ].where((s) => s.isNotEmpty).join('\n'),
                 terms: terms.text.trim(),
                 // The person who raised it stays its owner when
                 // somebody else edits or posts it later.

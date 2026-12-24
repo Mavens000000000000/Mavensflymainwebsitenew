@@ -24,6 +24,7 @@ import '../../data/models/finance_models.dart' show FinAccount, VoucherType;
 import '../../data/document_vault.dart';
 import 'admin_invoices.dart' show attachReceiptFiles;
 import 'admin_providers.dart' show invoicesProvider;
+import 'duplicate_guard.dart';
 import 'combined_receipt_dialog.dart'
     show newPaymentNumber, showCombinedReceipt;
 import 'documents/document_widgets.dart';
@@ -401,6 +402,27 @@ class _ReceiveFormState extends ConsumerState<ReceivePaymentForm> {
         _error = alreadyOnInvoiceText(there,
             way: 'If more came in, press Record payment once more.');
       });
+    }
+    // Duplicate auto-detect (owner, 25 Dec): the same amount already
+    // receipted today for this invoice or customer stops with a red
+    // English warning. Post anyway needs a reason, kept in remarks.
+    final dupHits = paymentDuplicates(
+      invoice: _doc,
+      amountPkr: _typed,
+      paidAt: _paidAt,
+      existing: _papers,
+    ).where((h) => h.existingNumber != _named).toList();
+    if (dupHits.isNotEmpty) {
+      final decision = await showDuplicateWarning(context, dupHits);
+      if (!mounted) return;
+      if (decision == null ||
+          decision.choice != DuplicateChoice.postAnyway) {
+        return;
+      }
+      _remarks.text = [
+        _remarks.text.trim(),
+        'Posted anyway after duplicate warning: ${decision.reason}',
+      ].where((s) => s.isNotEmpty).join('\n');
     }
     if (!await _rateAllowed() || !mounted) return;
     final payment = _payment;
