@@ -458,8 +458,9 @@ class FirestoreLedgerEntryWriter implements LedgerEntryWriter {
     final List<DocumentReference<Map<String, dynamic>>> allocated = voided
         ? await _allocatedInvoiceRefs(lines)
         : const [];
-    final List<DocumentReference<Map<String, dynamic>>> refunds =
-        allocated.isEmpty ? const [] : await _refundRefsOf(lines);
+    final List<DocumentReference<Map<String, dynamic>>> refunds = voided
+        ? await _refundRefsOf(lines, receipts)
+        : const [];
     final byLine = {for (final c in receipts) c.lineId: c};
     await _run((tx) async {
       final snaps = await _getAll(tx, [for (final t in lines) _txns.doc(t.id)]);
@@ -481,9 +482,13 @@ class FirestoreLedgerEntryWriter implements LedgerEntryWriter {
       }
       final now = [for (final (i, d) in snaps.indexed) _held(d, lines[i])];
       _refuseClosed(books, snaps, lines, action);
-      if (voided) {
+      // A step that is taken back stands as it stood before it.
+      if (voided && was.isEmpty) {
         _refuseApplied(now, allocSnaps, lock: voidLockText);
-        _refusePaidBack(now, allocSnaps, refundSnaps);
+        _refusePaidBack(now, receipts, [
+          ...allocSnaps,
+          ...invoiceSnaps.values,
+        ], refundSnaps);
       }
       for (final c in receipts) {
         final inv = invoiceSnaps[c.invoiceId];
@@ -830,16 +835,27 @@ class FirestoreLedgerEntryWriter implements LedgerEntryWriter {
     return now;
   }
 
-  /// The refund entries of the invoices the allocations of [lines] name,
-  /// found by their reference here so the transaction can read them by id
-  /// (decision 2 reaches applied money: money review M4).
+  /// Whether a cancellation may have paid back what [c] took off its invoice:
+  /// the invoice was cancelled, or is not there any more.
+  static bool _maybePaidBack(ReceiptPaidChange c) =>
+      !c.onAccount &&
+      c.invoiceNumber.isNotEmpty &&
+      (c.invoiceId.isEmpty || c.statusBefore == 'cancelled');
+
+  /// The refund entries over the money of [lines], found by their reference
+  /// here so the transaction can read them by id (decision 2): of the invoices
+  /// it was put on with Excess Amount (money review M4), and of a receipt's own
+  /// invoice in [receipts] that was cancelled or deleted.
   Future<List<DocumentReference<Map<String, dynamic>>>> _refundRefsOf(
     Iterable<FinTxn> lines,
+    Iterable<ReceiptPaidChange> receipts,
   ) async {
     final numbers = {
       for (final t in lines)
         for (final a in t.invoiceAllocations)
           if (a.invoiceNumber.isNotEmpty) a.invoiceNumber,
+      for (final c in receipts)
+        if (_maybePaidBack(c)) c.invoiceNumber,
     };
     if (numbers.isEmpty) return const [];
     try {
@@ -855,50 +871,64 @@ class FirestoreLedgerEntryWriter implements LedgerEntryWriter {
           for (final d in s.docs) d.reference,
       ];
     } catch (_) {
+      final carrier = lines
+          .where((t) => t.invoiceAllocations.isNotEmpty)
+          .firstOrNull;
       throw StateError(
-        allocationsUnreadText(
-          lines.firstWhere((t) => t.invoiceAllocations.isNotEmpty),
-        ),
+        carrier != null
+            ? allocationsUnreadText(carrier)
+            : EntryWords.invoiceUnreadable(numbers.first),
       );
     }
   }
 
-  /// Decision 2 inside the transaction (money review M4): an allocation to
-  /// an invoice that stands cancelled with a live refund keeps its receipt,
-  /// in the words of the refund.
+  /// Decision 2 inside the transaction: money that a cancellation paid back
+  /// keeps its receipt while the refund stands, in the words of the refund. A
+  /// screen may not have seen the refund yet.
   void _refusePaidBack(
     List<FinTxn> lines,
-    List<DocumentSnapshot<Map<String, dynamic>>> allocSnaps,
+    List<ReceiptPaidChange> receipts,
+    List<DocumentSnapshot<Map<String, dynamic>>> invoiceSnaps,
     List<DocumentSnapshot<Map<String, dynamic>>> refundSnaps,
   ) {
     if (refundSnaps.isEmpty) return;
-    final cancelled = [
-      for (final d in allocSnaps)
-        if (d.exists && d.data()!['status'] == 'cancelled')
-          InvoiceDoc.fromMap(d.id, d.data()!),
+    final invoices = [
+      for (final d in invoiceSnaps)
+        if (d.exists) InvoiceDoc.fromMap(d.id, d.data()!),
     ];
-    if (cancelled.isEmpty) return;
     final refunds = [
       for (final d in refundSnaps)
         if (d.exists) FinTxn.fromMap(d.id, d.data()!),
     ];
+    void refuse(FinTxn t, String number, num paidBackPkr, {String id = ''}) {
+      final refund = refundOver(
+        t,
+        number,
+        invoices: invoices,
+        ledger: refunds,
+        invoiceId: id,
+      );
+      if (refund == null) return;
+      throw StateError(
+        refundedReceiptText(
+          invoiceNumber: number,
+          paidBackPkr: paidBackPkr,
+          on: refund.date,
+          entry: refund.refNo,
+          notDone: 'Not voided',
+        ),
+      );
+    }
+
+    final byId = {for (final t in lines) t.id: t};
+    for (final c in receipts) {
+      final t = byId[c.lineId];
+      if (t == null || !_maybePaidBack(c)) continue;
+      refuse(t, c.invoiceNumber, t.amountPkr, id: t.invoiceId ?? '');
+    }
     for (final t in lines) {
       for (final a in t.invoiceAllocations) {
-        final inv = cancelled
-            .where((i) => i.number == a.invoiceNumber)
-            .firstOrNull;
-        if (inv == null) continue;
-        final refund = liveRefundOf(refunds, inv, t.debitAccountId);
-        if (refund == null) continue;
-        throw StateError(
-          refundedReceiptText(
-            invoiceNumber: inv.number,
-            paidBackPkr: a.amountPkr,
-            on: refund.date,
-            entry: refund.refNo,
-            notDone: 'Not voided',
-          ),
-        );
+        refuse(t, a.invoiceNumber, a.amountPkr);
       }
     }
   }

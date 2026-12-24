@@ -871,7 +871,8 @@ enum EntryRefusal {
   paidFloor,
 
   /// The invoice was cancelled and the money a cancellation paid back
-  /// stands: the receipt is not voided (decision 2; `refundedReceiptText`).
+  /// stands, also once the invoice was deleted: the receipt is not voided
+  /// (decision 2; [refundOver], `refundedReceiptText`).
   refundStands,
 
   /// Un-void would take Paid past the invoice's total (L-1).
@@ -1134,15 +1135,62 @@ bool inClosedMonth(DateTime date, String closedThrough) =>
 /// The live refund a cancellation of [inv] posted, among [all]: the one
 /// that credits [accountId] first, else any (`_liveRefund` in the
 /// repository); null when none stands.
-FinTxn? liveRefundOf(Iterable<FinTxn> all, InvoiceDoc inv, String accountId) {
+FinTxn? liveRefundOf(Iterable<FinTxn> all, InvoiceDoc inv, String accountId) =>
+    _liveRefund(all, inv.number, accountId, invoiceId: inv.id);
+
+/// [invoiceId] null: whichever invoice the refund names.
+FinTxn? _liveRefund(
+  Iterable<FinTxn> all,
+  String number,
+  String accountId, {
+  String? invoiceId,
+}) {
   final live = [
     for (final t in all)
       if (!t.voided &&
-          isRefundEntry(t, invoiceNumber: inv.number, invoiceId: inv.id))
+          isRefundEntry(
+            t,
+            invoiceNumber: number,
+            invoiceId: invoiceId ?? t.invoiceId ?? '',
+          ))
         t,
   ];
   return live.where((t) => t.creditAccountId == accountId).firstOrNull ??
       live.firstOrNull;
+}
+
+/// The live refund in [ledger] that paid back what [line] put on the invoice
+/// [number]: the invoice was cancelled, and money that was paid back stays in
+/// the books (decision 2). Null while the invoice stands.
+///
+/// [invoices] are the ones that are there. When [number] is on none of them,
+/// the invoice was deleted since: its refund stands under its number all the
+/// same (`_refusePaidBack` in the repository). [invoiceId] is the invoice
+/// [line] names, '' when it names none: two old invoices may carry one number.
+FinTxn? refundOver(
+  FinTxn line,
+  String number, {
+  required Iterable<InvoiceDoc> invoices,
+  required Iterable<FinTxn> ledger,
+  String invoiceId = '',
+}) {
+  if (number.isEmpty) return null;
+  final there = [
+    for (final i in invoices)
+      if (i.kind != 'receipt' && i.number == number) i,
+  ];
+  final cancelled = there.where((i) => i.status == 'cancelled').firstOrNull;
+  if (cancelled != null) {
+    return liveRefundOf(ledger, cancelled, line.debitAccountId);
+  }
+  return there.isNotEmpty
+      ? null
+      : _liveRefund(
+          ledger,
+          number,
+          line.debitAccountId,
+          invoiceId: invoiceId.isEmpty ? null : invoiceId,
+        );
 }
 
 num _appliedOn(String number, Map<String, num>? appliedPkr, List<FinTxn> all) {
@@ -1497,26 +1545,33 @@ EntryPlan planVoid(
     );
   }
 
-  // A receipt of a cancelled invoice whose refund stands (decision 2).
+  // A receipt of a cancelled invoice whose refund stands (decision 2), also
+  // when the invoice itself was deleted since.
   for (final c in changes) {
-    if (c.statusBefore != 'cancelled') continue;
-    final inv = invoiceOfLine[c.lineId];
+    if (c.onAccount) continue;
     final line = targets.firstWhere((t) => t.id == c.lineId);
-    if (inv == null) continue;
-    final refund = liveRefundOf(all, inv, line.debitAccountId);
-    if (refund == null && !refundStands) continue;
+    final refund = refundOver(
+      line,
+      c.invoiceNumber,
+      invoices: [?invoiceOfLine[c.lineId]],
+      ledger: all,
+      invoiceId: line.invoiceId ?? '',
+    );
+    if (refund == null && !(refundStands && c.statusBefore == 'cancelled')) {
+      continue;
+    }
     return _refused(
       EntryRefusal.refundStands,
       EntryWords.cannotVoidHereTitle(line.refNo),
       refund != null
           ? refundedReceiptText(
-              invoiceNumber: inv.number,
+              invoiceNumber: c.invoiceNumber,
               paidBackPkr: line.amountPkr,
               on: refund.date,
               entry: refund.refNo,
               notDone: 'Not voided',
             )
-          : EntryWords.refundStands(inv.number, line.amountPkr),
+          : EntryWords.refundStands(c.invoiceNumber, line.amountPkr),
     );
   }
 
@@ -1526,22 +1581,18 @@ EntryPlan planVoid(
   // came from is not voided while that refund is live.
   for (final t in targets) {
     for (final a in t.invoiceAllocations) {
-      final inv = invoices
-          .where(
-            (i) =>
-                i.kind != 'receipt' &&
-                i.number == a.invoiceNumber &&
-                i.status == 'cancelled',
-          )
-          .firstOrNull;
-      if (inv == null) continue;
-      final refund = liveRefundOf(all, inv, t.debitAccountId);
+      final refund = refundOver(
+        t,
+        a.invoiceNumber,
+        invoices: invoices,
+        ledger: all,
+      );
       if (refund == null) continue;
       return _refused(
         EntryRefusal.refundStands,
         EntryWords.cannotVoidHereTitle(t.refNo),
         refundedReceiptText(
-          invoiceNumber: inv.number,
+          invoiceNumber: a.invoiceNumber,
           paidBackPkr: a.amountPkr,
           on: refund.date,
           entry: refund.refNo,
