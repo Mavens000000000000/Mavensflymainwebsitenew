@@ -22,7 +22,7 @@ import 'package:mavensfly/features/admin/admin_invoices.dart'
     show AdminInvoicesSection;
 import 'package:mavensfly/features/admin/posted_card.dart';
 
-import 'support/posting_desk.dart';
+import 'support/accounts_desk.dart';
 
 const laptop = Size(1366, 900);
 const phone = Size(390, 844);

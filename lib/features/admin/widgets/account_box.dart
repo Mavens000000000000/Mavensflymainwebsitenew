@@ -48,6 +48,22 @@ List<_Row> _rowsOf(List<JournalAccountOption> found) {
   return rows;
 }
 
+/// The rows, and how high all of them are: the list ends where it ends, and the
+/// bar beside it stands still while it is scrolled. Left to itself it guesses
+/// both from the rows on show.
+class _Rows extends SliverChildBuilderDelegate {
+  const _Rows(super.builder, {super.childCount, required this.height});
+  final double height;
+
+  @override
+  double? estimateMaxScrollOffset(
+    int firstIndex,
+    int lastIndex,
+    double leadingScrollOffset,
+    double trailingScrollOffset,
+  ) => height;
+}
+
 class AccountBox extends StatefulWidget {
   const AccountBox({
     super.key,
@@ -308,16 +324,19 @@ class _AccountBoxState extends State<AccountBox> with WidgetsBindingObserver {
           : Scrollbar(
               controller: _scroll,
               thumbVisibility: true,
-              child: ListView.builder(
+              child: ListView.custom(
                 controller: _scroll,
                 shrinkWrap: true,
                 padding: EdgeInsets.zero,
-                itemCount: rows.length,
                 itemExtentBuilder: (i, _) =>
                     i < rows.length ? _heightOf(rows[i]) : null,
-                itemBuilder: (context, i) => rows[i].heading == null
-                    ? _account(rows[i].option!, marked)
-                    : _heading(rows[i]),
+                childrenDelegate: _Rows(
+                  (context, i) => rows[i].heading == null
+                      ? _account(rows[i].option!, marked)
+                      : _heading(rows[i]),
+                  childCount: rows.length,
+                  height: rows.fold(0, (sum, r) => sum + _heightOf(r)),
+                ),
               ),
             ),
     );

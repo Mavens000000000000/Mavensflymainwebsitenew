@@ -1074,9 +1074,13 @@ class _SittingState extends ConsumerState<PostedSittingCard> {
     if (old.number != widget.number) _number = widget.number;
   }
 
-  void _say(String words) => ScaffoldMessenger.maybeOf(
-    context,
-  )?.showSnackBar(SnackBar(content: Text(words)));
+  /// Said when the books do not answer with [number]: no button is dead.
+  void _notFound(String number, {String where = 'Vouchers'}) =>
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(
+          content: Text('Could not open $number from here. Find it in $where.'),
+        ),
+      );
 
   /// [row] as the ledger has it. One that was not written by this console
   /// (the server posts a riyal payment) or by a repository that keeps its id
@@ -1163,11 +1167,7 @@ class _SittingState extends ConsumerState<PostedSittingCard> {
   Future<void> _open(FinTxn row) async {
     final t = await _found(row);
     if (!mounted) return;
-    if (t == null) {
-      return _say(
-        'Could not open ${row.refNo} from here. Find it in Vouchers.',
-      );
-    }
+    if (t == null) return _notFound(row.refNo);
     await showVoucherDetail(context, t);
   }
 
@@ -1176,19 +1176,13 @@ class _SittingState extends ConsumerState<PostedSittingCard> {
     if (invoice != null) {
       final d = await _paper(invoice.number);
       if (!mounted) return;
-      if (d == null) {
-        return _say(
-          'Could not open ${invoice.number} from here. Find it in Invoices.',
-        );
-      }
+      if (d == null) return _notFound(invoice.number, where: 'Invoices');
       return showInvoiceWindow(context, d.id);
     }
     if (v.parts.length < 2) return _open(e.rows.first);
     final parts = await _whole(v);
     if (!mounted) return;
-    if (parts.isEmpty) {
-      return _say('Could not open ${e.number} from here. Find it in Vouchers.');
-    }
+    if (parts.isEmpty) return _notFound(e.number);
     if (parts.length < 2) return showVoucherDetail(context, parts.single);
     showPaymentEntry(context, ref, LedgerRow(parts));
   }
@@ -1198,7 +1192,8 @@ class _SittingState extends ConsumerState<PostedSittingCard> {
     final invoice = e.invoice;
     if (invoice != null) {
       final d = await _paper(invoice.number);
-      if (d == null || !mounted) return;
+      if (!mounted) return;
+      if (d == null) return _notFound(invoice.number, where: 'Invoices');
       return showInvoiceEditor(
         context,
         container,
@@ -1215,14 +1210,13 @@ class _SittingState extends ConsumerState<PostedSittingCard> {
     if (receipt.isNotEmpty) {
       final d = await _paper(receipt);
       if (!mounted) return;
-      if (d == null) {
-        return _say('Could not open $receipt from here. Find it in Invoices.');
-      }
+      if (d == null) return _notFound(receipt, where: 'Invoices');
       await showReceiptEditor(context, ref, d);
       return;
     }
     final t = await _found(part?.row ?? e.rows.first);
-    if (t == null || !mounted) return;
+    if (!mounted) return;
+    if (t == null) return _notFound(e.number);
     await editVoucherEntry(context, ref, t);
   }
 
@@ -1231,7 +1225,8 @@ class _SittingState extends ConsumerState<PostedSittingCard> {
     final rows = v.parts.length > 1
         ? await _whole(v)
         : [?await _found(v.parts.firstOrNull?.row ?? e.rows.first)];
-    if (rows.isEmpty || !mounted) return;
+    if (!mounted) return;
+    if (rows.isEmpty) return _notFound(e.number);
     rows.length > 1
         ? printPaymentEntry(ref, LedgerRow(rows))
         : printVoucherEntry(context, ref, rows.single);

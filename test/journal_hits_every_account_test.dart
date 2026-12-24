@@ -12,7 +12,7 @@ import 'package:mavensfly/features/admin/admin_finance_saas.dart'
     show PostingCenterScreen;
 import 'package:mavensfly/features/admin/general_ledger.dart';
 
-import 'support/posting_desk.dart';
+import 'support/accounts_desk.dart';
 
 Future<void> post(
   WidgetTester t,

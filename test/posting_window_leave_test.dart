@@ -9,7 +9,7 @@ import 'package:mavensfly/features/admin/admin_finance_saas.dart'
 import 'package:mavensfly/features/admin/admin_invoices.dart'
     show AdminInvoicesSection;
 
-import 'support/posting_desk.dart';
+import 'support/accounts_desk.dart';
 
 final question = find.textContaining(
   RegExp(r'^Close without (posting|saving)\?$'),
