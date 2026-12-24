@@ -152,6 +152,31 @@ test('an invoice raised from a booking of the staff: one booking, one transfer, 
     [['c1', '2027-01-10', '14:30', 'Adeel Sample\nSana Sample']]);
 });
 
+test('one invoice with a hotel and a transfer: one save, both boards follow, neither twice', async (t) => {
+  const { w, call, save, sync, booking, history } = await open(t);
+  const both = () => {
+    const c = booking().components.filter((x) => x.status !== 'cancelled');
+    return [c.filter((x) => x.kind === 'hotel').map((x) => day(x.startAt)),
+      c.filter((x) => x.kind === 'transport').map((x) => ride(x).day)];
+  };
+  await save(invoice(N, [hotelLine(), tripLine()]));
+  assert.deepEqual(both(), [['2027-01-10'], ['2027-01-10']], 'one save and both are there');
+  assert.equal(w.all('confirmedBookings').length, 1);
+  assert.equal(history().length, 1, 'one line of history for the two of them');
+  // The other calls a save makes, one after another and all at once: the same
+  // booking, the same stay, the same transfer.
+  const was = w.text('confirmedBookings');
+  await call('sales', '/admin/invoice-ledger', { id: 'i1' });
+  await sync(N);
+  const again = () => call('sales', '/admin/posting/sync-invoice', { number: N });
+  await Promise.all([again(), call('sales', '/admin/invoice-ledger', { id: 'i1' }), again()]);
+  assert.equal(w.text('confirmedBookings'), was, 'nothing is written a second time');
+  // Both move with the next save.
+  await save(invoice(N, [hotelLine({ from: '2027-01-12' }), tripLine({ day: '2027-01-12' })]));
+  assert.deepEqual(both(), [['2027-01-12'], ['2027-01-12']]);
+  assert.equal(history().length, 2);
+});
+
 test('a sale without a transfer costs no read more than it did', async (t) => {
   const { w, save } = await open(t);
   await save(invoice(N, [hotelLine()])); w.reset();

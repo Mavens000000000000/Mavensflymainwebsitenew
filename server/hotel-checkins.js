@@ -10,6 +10,8 @@
  *    The routes themselves are not touched: this listens for their answer.
  *    The two routes that already make a booking, /admin/invoice-ledger and
  *    /admin/invoice-travel, do it through functions/invoice-booking.js.
+ *    An invoice stays saved when its booking cannot follow; the answer then
+ *    says `boardsBehind: true`, for whoever saved it.
  * 2. POST /admin/records/hotel-stays, the CEO's one-time repair of older
  *    bookings (functions/stay-repair.js).
  */
@@ -41,6 +43,7 @@ function mountHotelCheckins(app, { express, db, log, requireStaffAny,
       const saved = res.statusCode === 200 && body && body.ok === true;
       const numbers = saved ? numbersIn(body) : [];
       if (!numbers.length) return send(body);
+      let behind = false;
       const work = (async () => {
         for (const number of numbers) {
           try {
@@ -50,6 +53,7 @@ function mountHotelCheckins(app, { express, db, log, requireStaffAny,
               deleted: (req.body || {}).deleted === true });
           } catch (e) {
             // The invoice is saved. The daily check brings the stay in step.
+            behind = true;
             log.error("hotel stays not brought in step",
               { invoice: number, error: String(e).slice(0, 300) });
           }
@@ -59,7 +63,7 @@ function mountHotelCheckins(app, { express, db, log, requireStaffAny,
       const late = new Promise((done) => { timer = setTimeout(done, waitMs); });
       Promise.race([work, late]).then(() => {
         clearTimeout(timer);
-        send(body);
+        send(behind ? { ...body, boardsBehind: true } : body);
       }).catch((e) => log.error("answer not sent", { error: String(e).slice(0, 300) }));
       return res;
     };

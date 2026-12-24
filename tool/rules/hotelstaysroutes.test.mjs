@@ -887,14 +887,20 @@ test('a sync that fails or takes too long never fails the save', async (t) => {
     return { status: r.status, body: await r.json(), ms: Date.now() - at };
   };
   let r = await call('/admin/posting/edit-posted');
-  assert.deepEqual([r.status, r.body], [200, { ok: true, invoice: 'MF-INV-2', oldInvoice: 'MF-INV-1' }]);
+  assert.deepEqual([r.status, r.body], [200, { ok: true, invoice: 'MF-INV-2', oldInvoice: 'MF-INV-1', boardsBehind: true }],
+    'saved, and whoever saved it can be told that the boards did not follow');
   assert.deepEqual(asked.map((a) => a.number), ['MF-INV-1', 'MF-INV-2'], 'both invoices, the old one first');
   assert.equal(asked[0].by, mail('accounts'), 'who saved it');
   assert.equal(errors.length, 2, 'logged');
 
+  run = async () => {};
+  r = await call('/admin/posting/edit-posted');
+  assert.deepEqual(r.body, { ok: true, invoice: 'MF-INV-2', oldInvoice: 'MF-INV-1' }, 'they followed: nothing to say');
+
   run = () => new Promise(() => {});
   r = await call('/admin/posting/edit-posted');
   assert.equal(r.status, 200);
+  assert.equal(r.body.boardsBehind, undefined, 'still at work: not known to have failed');
   assert.ok(r.ms < 2000, 'the answer does not wait for ever');
 
   asked.length = 0;
