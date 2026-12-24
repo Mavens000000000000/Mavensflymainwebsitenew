@@ -162,8 +162,12 @@ List<ConfirmedBooking> applyLens(
     BookingLens.all => all,
     BookingLens.attention => [
       for (final b in all)
-        if (b.tierAt(now) == AlertTier.critical ||
-            b.tierAt(now) == AlertTier.high)
+        // Every live booking with something to say, in red or not: the
+        // words above this list promise the missing confirmations too.
+        if (b.stage.alertsLive &&
+            (b.tierAt(now) == AlertTier.critical ||
+                b.tierAt(now) == AlertTier.high ||
+                bookingProblems(b, now).isNotEmpty))
           b,
     ],
     BookingLens.departingToday => [
@@ -187,6 +191,7 @@ List<ConfirmedBooking> applyLens(
           if (b.components.any(
             (c) =>
                 c.kind == 'hotel' &&
+                c.status != ComponentStatus.cancelled &&
                 c.startAt != null &&
                 _sameDay(c.startAt!, now),
           ))
@@ -733,8 +738,9 @@ class _AdminBookingCrmSectionState
                     id: 'actions',
                     label: 'Actions',
                     text: (_) => '',
-                    width: canDelete ? 96 : 56,
-                    minWidth: 56,
+                    // 56 cut the header to "Acti…".
+                    width: canDelete ? 96 : 64,
+                    minWidth: 64,
                     searchable: false,
                     cell: (context, b) => FittedBox(
                       fit: BoxFit.scaleDown,
@@ -1121,59 +1127,61 @@ class _AdminBookingCrmSectionState
       return;
     }
     final reason = TextEditingController();
+    var empty = false;
     final yes = await showDialog<bool>(
       context: context,
-      builder: (d) => AlertDialog(
-        title: Text(
-          open.length == 1
-              ? 'Cancel ${open.first.number}?'
-              : 'Cancel ${open.length} bookings?',
+      barrierDismissible: false,
+      // The reason is asked for while the window is open: closed without
+      // one, everything had to be ticked again.
+      builder: (d) => StatefulBuilder(
+        builder: (d, set) => AlertDialog(
+          title: Text(
+            open.length == 1
+                ? 'Cancel ${open.first.number}?'
+                : 'Cancel ${open.length} bookings?',
+          ),
+          content: SingleChildScrollView(child: SizedBox(
+            width: 460,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'The booking stays on record as Cancelled. Its '
+                  'invoice, receipts and ledger entries are not '
+                  'changed: a refund or reduction is posted from '
+                  'the invoice as a credit note.',
+                  style: AppType.bodySmall(color: cc.textSecondary),
+                ),
+                const SizedBox(height: AppSpace.md),
+                TextField(
+                  key: const ValueKey('booking-cancel-reason'),
+                  controller: reason,
+                  autofocus: true,
+                  decoration: InputDecoration(
+                    labelText: 'Reason *',
+                    errorText: empty ? 'Say why first.' : null,
+                  ),
+                ),
+              ],
+            ),
+          )),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(d, false),
+              child: const Text('Back'),
+            ),
+            FilledButton(
+              key: const ValueKey('booking-cancel-confirm'),
+              onPressed: () => reason.text.trim().isEmpty
+                  ? set(() => empty = true)
+                  : Navigator.pop(d, true),
+              child: const Text('Cancel bookings'),
+            ),
+          ],
         ),
-        content: SingleChildScrollView(child: SizedBox(
-          width: 460,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                'The booking stays on record as Cancelled. Its '
-                'invoice, receipts and ledger entries are not '
-                'changed: a refund or reduction is posted from '
-                'the invoice as a credit note.',
-                style: AppType.bodySmall(color: cc.textSecondary),
-              ),
-              const SizedBox(height: AppSpace.md),
-              TextField(
-                key: const ValueKey('booking-cancel-reason'),
-                controller: reason,
-                autofocus: true,
-                decoration: const InputDecoration(labelText: 'Reason *'),
-              ),
-            ],
-          ),
-        )),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(d, false),
-            child: const Text('Back'),
-          ),
-          FilledButton(
-            key: const ValueKey('booking-cancel-confirm'),
-            onPressed: () => Navigator.pop(d, true),
-            child: const Text('Cancel bookings'),
-          ),
-        ],
       ),
     );
     if (yes != true) return;
-    if (reason.text.trim().isEmpty) {
-      messenger.showSnackBar(
-        SnackBar(
-          backgroundColor: cc.error,
-          content: const Text('Say why. Nothing was cancelled.'),
-        ),
-      );
-      return;
-    }
     var done = 0;
     final me = ref.read(staffSelfProvider).value;
     final repo = BookingRepo(
@@ -1424,7 +1432,7 @@ List<AppColumn<ConfirmedBooking>> bookingCrmColumns(
     AppColumn(
       id: 'days',
       label: 'Travels',
-      width: 86,
+      width: 78,
       text: days,
       // Sorts by the NUMBER of days, not by the string — "gone",
       // "—" and "9" do not order themselves. No date sorts last,
@@ -1443,7 +1451,7 @@ List<AppColumn<ConfirmedBooking>> bookingCrmColumns(
     AppColumn(
       id: 'travel',
       label: 'Travel date',
-      width: 104,
+      width: 96,
       // The actual departure day (2026-12-06 sweep: this board had
       // only a days-count, no date — staff could not read WHEN a
       // booking travels without opening it).
@@ -1467,7 +1475,23 @@ List<AppColumn<ConfirmedBooking>> bookingCrmColumns(
       flex: 3,
       text: (b) => b.customerName.isEmpty ? b.number : b.customerName,
     ),
-    AppColumn(id: 'number', label: 'Booking', flex: 2, text: (b) => b.number),
+    // MF-BKG-261213-123001 is 20 characters and always the same
+    // length: as a flex column it got its share of what was left and
+    // the laptop table showed "MF-BKG-261…". It takes two lines, in the
+    // table as on a phone card: the rows are two lines high for "Needs
+    // doing" anyway, and on one line it took 168 px, which on a laptop
+    // pushed the selling price over the table's edge. Tabular digits,
+    // so that every number breaks in the same place.
+    AppColumn(
+        id: 'number',
+        label: 'Booking',
+        width: 128,
+        text: (b) => b.number,
+        cell: (context, b) => Text(b.number,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: AppType.bodyDense(color: cc.textPrimary).copyWith(
+                fontFeatures: const [FontFeature.tabularFigures()]))),
     AppColumn(
       id: 'stage',
       label: 'Status',
@@ -1479,16 +1503,31 @@ List<AppColumn<ConfirmedBooking>> bookingCrmColumns(
       // gives way (its label ends in an ellipsis) and READY stays whole.
       width: 228,
       text: (b) => b.stage.label,
-      cell: (context, b) => Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Flexible(child: stageChip(b.stage)),
-          if (b.isTravelReady) ...[
-            const SizedBox(width: 4),
-            const StatusChip.confirmed('READY'),
-          ],
-        ],
-      ),
+      // In the table the stage pill is Flexible and gives way at large
+      // text sizes while READY stays whole, inside the 228 px column
+      // (booking_days_local_test is that contract). In a phone card's
+      // half-width cell the same Row cut the stage to "CONFI…"; there
+      // a Wrap puts READY on the next line instead.
+      cell: (context, b) => MediaQuery.sizeOf(context).width < 600
+          ? Wrap(
+              spacing: 4,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                stageChip(b.stage),
+                if (b.isTravelReady) const StatusChip.confirmed('READY'),
+              ],
+            )
+          : Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Flexible(child: stageChip(b.stage)),
+                if (b.isTravelReady) ...[
+                  const SizedBox(width: 4),
+                  const StatusChip.confirmed('READY'),
+                ],
+              ],
+            ),
     ),
     AppColumn(
       id: 'services',
@@ -1515,11 +1554,18 @@ List<AppColumn<ConfirmedBooking>> bookingCrmColumns(
         if (p.isEmpty) {
           return Text('—', style: AppType.bodyDense(color: cc.textTertiary));
         }
-        return Text(
-          p.join(' · '),
+        // What needs doing has to be readable: three lines in a phone
+        // card and two in the table, and the whole of it on hover.
+        final text = p.join(' · ');
+        final words = Text(
+          text,
+          maxLines: MediaQuery.sizeOf(context).width < 600 ? 3 : 2,
           overflow: TextOverflow.ellipsis,
           style: AppType.bodyDense(color: cc.error),
         );
+        // One problem fits its lines; the hover is for the rows that
+        // list several and may end in dots.
+        return p.length > 1 ? Tooltip(message: text, child: words) : words;
       },
     ),
     AppColumn(
@@ -1669,8 +1715,17 @@ List<AppColumn<ConfirmedBooking>> bookingCrmColumns(
 }
 
 /// What is actually wrong with a booking, in words, not a colour.
+///
+/// The deadline is said first: it is the one that loses the seats, and
+/// a list that is too long for its cell is cut at the end.
 List<String> bookingProblems(ConfirmedBooking b, DateTime now) {
   final out = <String>[];
+  for (final d in b.allDeadlines()) {
+    if (d.tierAt(now) == AlertTier.critical) {
+      out.add('${d.kind.label} ${d.isPast(now) ? "PASSED" : "due"}');
+      break;
+    }
+  }
   final overdue = b.overdueTasks(now);
   if (overdue.isNotEmpty) {
     out.add('${overdue.length} overdue: ${overdue.first.title}');
@@ -1683,12 +1738,6 @@ List<String> bookingProblems(ConfirmedBooking b, DateTime now) {
   }
   if (b.cancellation.refundOutstanding) {
     out.add('refund ${rs(b.cancellation.refundDuePkr)} owed');
-  }
-  for (final d in b.allDeadlines()) {
-    if (d.tierAt(now) == AlertTier.critical) {
-      out.add('${d.kind.label} ${d.isPast(now) ? "PASSED" : "due"}');
-      break;
-    }
   }
   return out;
 }
