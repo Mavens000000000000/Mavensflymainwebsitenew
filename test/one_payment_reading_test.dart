@@ -179,6 +179,52 @@ void main() {
     );
   });
 
+  // Accounts corrected the reference of one part: either may be the one on the
+  // bank's paper, and a search for it found nothing.
+  testWidgets('a reference corrected on the second part stands on the line, on '
+      'the paper and in the window, and the search finds the payment by it', (
+    t,
+  ) async {
+    await on(
+      t,
+      () async {
+        await seedExample();
+        await payExample();
+        final part = noorReceipts().singleWhere((t) => t.amountPkr == 110880);
+        store.docs['finTxns/${part.id}']!['description'] = part.description
+            .replaceFirst('554821', '777777')
+            .replaceFirst('via Bank Transfer', 'via Online / IBFT');
+      },
+      () async {
+        final paid = linesOf(t).singleWhere((l) => l.credit > 0);
+        expect(paid.credit, 200000);
+        expect(paid.payRef, '$kNoorPaid · 554821, 777777');
+        await press(t, find.text('200,000').first);
+        expect(saidOf(t, 'Reference'), '554821, 777777');
+        expect(saidOf(t, 'Method'), 'Bank Transfer, Online / IBFT');
+        await press(t, find.text('Close'));
+        final words = await paper(t);
+        if (words != null) {
+          expect(
+            words,
+            contains(
+              'received by Bank Transfer, Online / IBFT, reference 554821, '
+              '777777, paid by Kamran.',
+            ),
+          );
+        }
+        await t.enterText(
+          find.widgetWithText(TextField, 'Search vouchers'),
+          '777777',
+        );
+        await settle(t);
+        await t.pump(const Duration(seconds: 1));
+        expect(find.text('1 of 4'), findsOneWidget);
+        expect(find.text('200,000'), findsWidgets);
+      },
+    );
+  });
+
   testWidgets('a payment for several services names every one of them, on its '
       'line and in its window', (t) async {
     await on(
