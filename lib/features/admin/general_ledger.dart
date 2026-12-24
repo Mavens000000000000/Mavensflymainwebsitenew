@@ -1774,7 +1774,7 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
                                     ),
                                     subtitle: Text(
                                       underName(t, l.row.number, words),
-                                      maxLines: l.row.isShared ? 4 : 3,
+                                      maxLines: l.row.isShared ? 5 : 3,
                                       overflow: TextOverflow.ellipsis,
                                     ),
                                     trailing: Text(

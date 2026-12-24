@@ -387,6 +387,132 @@ void main() {
     });
   });
 
+  // ── a line that is not all of its payment ───────────────────────────────
+
+  const part = 'Part of a payment of Rs 200,000';
+
+  testWidgets('an invoice that went to another agent with its money: in the '
+      'accounts of our customers the lines say of how much they are a part; '
+      'the bank has the one deposit', (t) async {
+    await FakeServer().run(
+      () async => t.runAsync(() => moveNoorInvoice(kNoorC, gill)),
+    );
+    for (final (id, pkr) in [('ar', '126,130'), ('ar_agents', '73,870')]) {
+      await onScreen(t, const ChartOfAccountsScreen(), laptop, () async {
+        await press(t, key('account-row-$id'));
+        final paid = [
+          for (final r in _table(t))
+            if (r[1].contains('Customer Receipt')) r,
+        ].single;
+        expect(paid[3], pkr);
+        expect(paid[1], contains('Customer Receipt — $part · '));
+      });
+    }
+    await onScreen(t, const BankCashScreen(), laptop, () async {
+      await press(t, key('bank-account-bank'));
+      expect(_table(t).single[2], '200,000');
+      expect(find.textContaining('Part of a payment'), findsNothing);
+    });
+  });
+
+  for (final (where, size) in [('laptop', laptop), ('phone', phone)]) {
+    testWidgets('$where: a part that was corrected to another day: Bank & '
+        'Cash, the account\'s window and the Bank Book say of how much the '
+        'two lines are a part', (t) async {
+      final last = noorReceipts().firstWhere((r) => r.amountPkr == 73870);
+      store.docs['finTxns/${last.id}']!['date'] = _today
+          .subtract(const Duration(days: 1))
+          .toUtc()
+          .toIso8601String();
+      await onScreen(t, const BankCashScreen(), size, () async {
+        await press(t, key('bank-account-bank'));
+        final rows = _table(t);
+        expect([for (final r in rows) r[2]], ['73,870', '126,130']);
+        for (final row in rows) {
+          expect(row[1], contains(part));
+        }
+        await press(t, find.text('Close').last);
+        for (final (i, pkr) in [(0, '126,130'), (1, '73,870')]) {
+          await t.scrollUntilVisible(
+            key('bank-move-$i'),
+            200,
+            scrollable: find.byType(Scrollable).first,
+          );
+          await settle(t, 2);
+          expect(
+            wordsOf(t, key('bank-move-$i')),
+            allOf(contains(part), contains(pkr)),
+          );
+        }
+      });
+      await onScreen(t, const FinanceReportsScreen(), size, () async {
+        await press(t, find.text('Bank Book'));
+        await press(t, find.text('Save'));
+        final rows = _table(t);
+        expect(rows, hasLength(3));
+        for (final row in rows.take(2)) {
+          expect(row[2], contains(part));
+        }
+        expect(rows.last, ['TOTAL', '', '', '200,000', '0']);
+      });
+    });
+  }
+
+  testWidgets('a customer whose payment is of two days: each line of his '
+      'ledger window says of how much it is a part, on his paper too', (
+    t,
+  ) async {
+    const lena = Party(id: 'CU7', name: 'Lena Farooq', type: 'customer');
+    store.docs['parties/CU7'] = {...lena.toMap()};
+    const number = 'MF-CRV-261223-101010';
+    _paid(
+      lena,
+      [15250, 73870],
+      voucher: VoucherType.receipt,
+      number: number,
+      words: (n) =>
+          'Payment received against MF-INV-261219-000$n — Lena Farooq '
+          'via Cash · Receipt $number',
+      day: '261219',
+    );
+    store.docs['finTxns/$number-1']!['date'] = _today
+        .subtract(const Duration(days: 1))
+        .toUtc()
+        .toIso8601String();
+    await onScreen(
+      t,
+      const FinPartiesScreen(type: 'customer'),
+      laptop,
+      () async {
+        await press(t, find.text('Lena Farooq').first);
+        final rows = _table(t);
+        expect([for (final r in rows) r[2]], ['-15,250', '-73,870']);
+        for (final row in rows) {
+          expect(
+            row[1],
+            contains('Customer Receipt — Part of a payment of Rs 89,120 · '),
+          );
+        }
+        final sheet = readXlsxRows(
+          await _fileOf(
+            t,
+            find.descendant(
+              of: find.byType(AlertDialog),
+              matching: find.text('Excel'),
+            ),
+          ),
+        );
+        expect(
+          [
+            for (final r in sheet)
+              if (r.join().contains('Part of a payment of Rs 89,120')) r,
+          ],
+          hasLength(2),
+        );
+      },
+    );
+  });
+
   // ── the reconciliation ──────────────────────────────────────────────────
 
   Finder box(int i) => key('reconcile-$i');

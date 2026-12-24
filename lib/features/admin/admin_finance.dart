@@ -125,6 +125,20 @@ Map<String, InvoiceDoc> _invoicesByNumber(Iterable<InvoiceDoc> docs) => {
         if (d.kind == 'invoice') d.number: d,
     };
 
+/// What a line of our books says: first of how much it is a part, where it is
+/// not all of its payment ([pay.partOfWhole]), then its own words. [ledger] is
+/// all of it: the rest of the payment may stand on another account.
+String Function(pay.LedgerRow line, String said) _bookWords(
+    Iterable<FinTxn> ledger, Iterable<InvoiceDoc> papers) {
+  final onPaper = pay.paymentNumbersOnPaper(papers);
+  final whole = pay.wholePayments(ledger, onPaper: onPaper);
+  final waiting = pay.paymentsWaiting(ledger, onPaper: onPaper);
+  return (line, said) => [
+        pay.partOfWhole(line, whole, waiting: waiting, say: _rs),
+        said,
+      ].where((v) => v.isNotEmpty).join(' · ');
+}
+
 /// One line of a plain list of our books as its rows of [cells]: a payment is
 /// one line however many invoices it went on (owner, 23 Dec 2026). In the cell
 /// of its [words] its number stands over them and the invoices under them, each
@@ -304,6 +318,7 @@ class BankCashScreen extends ConsumerWidget {
         side: (t) => '${till(t.debitAccountId)}|${till(t.creditAccountId)}',
         onPaper: pay.paymentNumbersOnPaper(papers));
     final byNumber = _invoicesByNumber(papers);
+    final words = _bookWords(txns, papers);
     // The window a line opens reads from here whose entry it is.
     ref.watch(partiesProvider);
 
@@ -620,11 +635,13 @@ class BankCashScreen extends ConsumerWidget {
                               : nameById[
                                       dr ? t.debitAccountId : t.creditAccountId] ??
                                   '';
-                          final narration = row.isShared
-                              ? pay.paymentWords(row)
-                              : t.description.isEmpty
-                                  ? t.voucher.label
-                                  : t.description;
+                          final narration = words(
+                              row,
+                              row.isShared
+                                  ? pay.paymentWords(row)
+                                  : t.description.isEmpty
+                                      ? t.voucher.label
+                                      : t.description);
                           if (!table) {
                             return LineWithBelow(
                               key: ValueKey('bank-move-$i'),
@@ -5426,6 +5443,7 @@ class _PartyStatementDialog extends ConsumerWidget {
     ];
     final paper = [...rows];
     final byNumber = _invoicesByNumber(docs);
+    final words = _bookWords(txns, docs);
     for (final line in pay.ledgerRows(mine,
         onPaper: pay.paymentNumbersOnPaper(docs))) {
       final t = line.first;
@@ -5444,7 +5462,8 @@ class _PartyStatementDialog extends ConsumerWidget {
               line,
               [
                 _d(t.date),
-                ledgerRowWords(statementVoucherLabel(party, t), said),
+                ledgerRowWords(
+                    statementVoucherLabel(party, t), words(line, said)),
                 signed >= 0 ? '+${_n.format(signed)}' : _n.format(signed),
                 _n.format(running),
               ],
@@ -7161,6 +7180,7 @@ class _LedgerDialog extends ConsumerWidget {
     ];
     final papers = ref.watch(invoicesProvider).value ?? const <InvoiceDoc>[];
     final byNumber = _invoicesByNumber(papers);
+    final words = _bookWords(txns, papers);
     // A bank or cash account has one deposit of a payment, whoever's invoices
     // it went on; the account of our customers one line for each of them.
     for (final line in pay.ledgerRows(mine,
@@ -7180,10 +7200,11 @@ class _LedgerDialog extends ConsumerWidget {
           line,
           [
             _d(t.date),
-            line.isShared
-                ? '${t.voucher.label} — ${pay.paymentWords(line)}'
-                : '${t.voucher.label}'
-                    '${t.description.isEmpty ? '' : ' — ${t.description}'}',
+            [
+              t.voucher.label,
+              words(line,
+                  line.isShared ? pay.paymentWords(line) : t.description),
+            ].where((v) => v.isNotEmpty).join(' — '),
             isDebit ? _n.format(amount) : '',
             isDebit ? '' : _n.format(amount),
             _n.format(running),
@@ -7638,6 +7659,7 @@ class _ReportsTab extends ConsumerWidget {
         p.first.id: p,
     };
     final byNumber = _invoicesByNumber(papers);
+    final words = _bookWords(txns, papers);
     final rows = [
       for (final r in book)
         if (once[r.txn.id] case final line?)
@@ -7646,10 +7668,16 @@ class _ReportsTab extends ConsumerWidget {
               [
                 _d(r.txn.date),
                 r.account.name,
-                line.isShared
-                    ? '${r.txn.voucher.label} — ${pay.paymentWords(line)}'
-                    : '${r.txn.refNo} · ${r.txn.voucher.label}'
-                        '${r.txn.description.isEmpty ? '' : ' — ${r.txn.description}'}',
+                [
+                  line.isShared
+                      ? r.txn.voucher.label
+                      : '${r.txn.refNo} · ${r.txn.voucher.label}',
+                  words(
+                      line,
+                      line.isShared
+                          ? pay.paymentWords(line)
+                          : r.txn.description),
+                ].where((v) => v.isNotEmpty).join(' — '),
                 r.signed > 0 ? _n.format(line.amountPkr) : '',
                 r.signed < 0 ? _n.format(line.amountPkr) : '',
               ],
