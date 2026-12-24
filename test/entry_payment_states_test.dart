@@ -298,6 +298,15 @@ void main() {
             wordsOf(t, _front).replaceFirst(' | $kNoorPaid', ' $kNoorPaid'),
             startsWith('Un-void payment $kNoorPaid? | All 4 parts will count'),
           );
+          // Line for line as the void said them, the other way round.
+          expect(
+            wordsOf(t, _front),
+            contains(
+              '$kNoorA: paid Rs 0 › Rs 15,252\n$kNoorB: paid Rs 0 › Rs 110,880\n'
+              '$kNoorC: paid Rs 0 › Rs 73,868\nRs 40,000 is on the account of '
+              'Al Noor Travels again',
+            ),
+          );
           await _answer(t, 'Un-void all 4 parts');
           await settle(t, 20);
           expect(
@@ -310,19 +319,25 @@ void main() {
 
     testWidgets('who may void and not un-void is not told "View only", and '
         'reads who brings it back', (t) async {
-      await _on(t, _window, () async {
-        await press(t, find.text('Open it'));
-        final window = key('payment-entry-dialog');
-        expect(wordsOf(t, window), isNot(contains('View only')));
-        await press(t, key('payment-entry-void'));
-        await _answer(t, 'Void all 4 parts');
-        await settle(t, 20);
-        expect(
-          wordsOf(t, key('payment-entry-void-box')),
-          contains('The CEO or the Accounts Manager can bring it back.'),
-        );
-        expect(key('payment-entry-unvoid'), findsNothing);
-      }, me: _clerk, perms: _mayVoid);
+      await _on(
+        t,
+        _window,
+        () async {
+          await press(t, find.text('Open it'));
+          final window = key('payment-entry-dialog');
+          expect(wordsOf(t, window), isNot(contains('View only')));
+          await press(t, key('payment-entry-void'));
+          await _answer(t, 'Void all 4 parts');
+          await settle(t, 20);
+          expect(
+            wordsOf(t, key('payment-entry-void-box')),
+            contains('The CEO or the Accounts Manager can bring it back.'),
+          );
+          expect(key('payment-entry-unvoid'), findsNothing);
+        },
+        me: _clerk,
+        perms: _mayVoid,
+      );
     });
 
     testWidgets('and the voucher window tells him so too', (t) async {
@@ -473,8 +488,7 @@ void main() {
           expect(_all(), before);
         },
         me: _noInvoices,
-        before: () =>
-            payExample(on: const {}, onAccount: 30000, group: _alone),
+        before: () => payExample(on: const {}, onAccount: 30000, group: _alone),
       );
     });
 
@@ -499,8 +513,7 @@ void main() {
         me: _noInvoices,
         // Of the papers the screens hold the newest only: not this one.
         recent: (d) => d.number != _alone,
-        before: () =>
-            payExample(on: const {}, onAccount: 30000, group: _alone),
+        before: () => payExample(on: const {}, onAccount: 30000, group: _alone),
       );
     });
   });
@@ -569,7 +582,7 @@ void main() {
               'account.',
             ),
           );
-          expect(asked, contains('$kNoorB goes from Rs 0 to Rs 110,880 paid'));
+          expect(asked, contains('$kNoorB: paid Rs 0 › Rs 110,880'));
           await _answer(t, 'Un-void all 4 parts');
           await settle(t, 20);
           expect(bank(), 240000);
@@ -590,9 +603,7 @@ void main() {
   // so many lines in no single write, and the payment goes in steps of six.
   group('void in part, because the connection went between two steps', () {
     const number = 'MF-CRV-261223-080808';
-    final many = {
-      for (var i = 1; i <= 8; i++) 'MF-INV-261219-000$i': 1000 * i,
-    };
+    final many = {for (var i = 1; i <= 8; i++) 'MF-INV-261219-000$i': 1000 * i};
     List<FinTxn> parts() => [
       for (final p in _parts())
         if (combinedGroupOf(p) == number) p,
@@ -699,10 +710,7 @@ void main() {
           wordsOf(t, key('payment-entry-void-box')),
           startsWith('This payment is VOID: it counts in no balance'),
         );
-        expect(
-          t.widget<Text>(key('payment-entry-amount')).data,
-          'Rs 36,500',
-        );
+        expect(t.widget<Text>(key('payment-entry-amount')).data, 'Rs 36,500');
 
         // The way back stops as well, and is finished from the other line.
         cut = true;
@@ -728,10 +736,7 @@ void main() {
         await settle(t, 40);
         expect(_all(), whole, reason: 'to the letter');
         expect(key('payment-entry-void-box'), findsNothing);
-        expect(
-          t.widget<Text>(key('payment-entry-amount')).data,
-          'Rs 36,500',
-        );
+        expect(t.widget<Text>(key('payment-entry-amount')).data, 'Rs 36,500');
       }, before: pay);
     });
   });

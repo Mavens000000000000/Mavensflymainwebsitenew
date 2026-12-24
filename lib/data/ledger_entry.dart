@@ -1994,6 +1994,8 @@ EntryPlan planUnvoid(
   // The receipt shares: Paid goes back up by the mark (L-1).
   final changes = <ReceiptPaidChange>[];
   final sentences = <String>[];
+  final one = targets.length == 1;
+  final payment = e.kind == EntryKind.combinedReceipt;
   for (final t in targets) {
     if (t.voucher != VoucherType.receipt) continue;
     final d = _docsOf(e, t, shares);
@@ -2109,6 +2111,8 @@ EntryPlan planUnvoid(
       sentences.add(
         its.status == 'cancelled'
             ? EntryWords.unvoidReceiptCancelled(its.number, paid, after)
+            : payment && !one
+            ? EntryWords.shareLine(its.number, paid, after)
             : EntryWords.unvoidReceiptPaid(its.number, paid, after),
       );
     }
@@ -2137,13 +2141,11 @@ EntryPlan planUnvoid(
       EntryWords.cannotUnvoidHereTitle(ref),
       changes.every((c) => c.onAccount)
           ? EntryWords.unvoidPaperRefused(ref)
-          : e.kind == EntryKind.combinedReceipt && on.isNotEmpty
+          : payment && on.isNotEmpty
           ? EntryWords.unvoidPaymentPermissionRefused(ref, on)
           : EntryWords.unvoidPermissionRefused(on.firstOrNull ?? ref),
     );
   }
-  final one = targets.length == 1;
-  final payment = e.kind == EntryKind.combinedReceipt;
   return EntryGo(
     action: EntryAction.unvoidEntry,
     lines: targets,
@@ -2156,7 +2158,8 @@ EntryPlan planUnvoid(
           : one
           ? EntryWords.unvoidOneLine(targets.single.amountPkr)
           : EntryWords.unvoidWhole(targets.length, parts: payment),
-      ...sentences,
+      // Of a payment one line for each part, as its void has them.
+      if (sentences.isNotEmpty) sentences.join(payment ? '\n' : '\n\n'),
     ].join('\n\n'),
     confirmLabel: one
         ? EntryWords.unvoidButton
@@ -2327,8 +2330,7 @@ EditRoute editRouteOf(LedgerEntry e, {bool paperRead = false}) {
       );
     }
   } else if ((isReceiptLine || isExchangeLine) &&
-      (e.receiptDoc != null ||
-          (!paperRead && unreadReceiptOf(e).isNotEmpty))) {
+      (e.receiptDoc != null || (!paperRead && unreadReceiptOf(e).isNotEmpty))) {
     return const EditRoute(
       kind: EditRouteKind.receiptEditor,
       label: EntryWords.editReceiptLabel,
@@ -2774,7 +2776,8 @@ abstract final class EntryWords {
   static const String whoUnvoids =
       'The CEO or the Accounts Manager can bring it back.';
 
-  /// One share's line in the combined confirm.
+  /// One share's line in the question before a payment is voided, and before it
+  /// comes back.
   static String shareLine(String invoice, num paidPkr, num newPaidPkr) =>
       '$invoice: paid ${rs(paidPkr)} › ${rs(newPaidPkr)}';
 
