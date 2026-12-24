@@ -44,6 +44,7 @@ Widget _screen({Widget? part, void Function(BuildContext)? onOpen}) => Scaffold(
     builder: (context) => ListView(
       children: [
         const Text('Website Leads'),
+        const TextField(key: ValueKey('typed')),
         TextButton(
           onPressed: () => onOpen?.call(context),
           child: const Text('Open the lead'),
@@ -91,19 +92,19 @@ void main() {
       await t.tap(find.text('Open the lead'));
       await _wait(t);
       await _expectFault(t, 'is not a subtype of type');
-      expect(find.text('This window could not be opened'), findsOneWidget);
+      expect(find.text('This window cannot be shown'), findsOneWidget);
       expect(find.textContaining('is not a subtype of type'), findsOneWidget);
       expect(find.text('The console failed to render'), findsNothing);
       expect(find.text('The last line of the list'), findsOneWidget);
       await t.tap(find.byKey(const ValueKey('broken-window-close')));
       await _wait(t);
-      expect(find.text('This window could not be opened'), findsNothing);
+      expect(find.text('This window cannot be shown'), findsNothing);
       expect(find.text('Website Leads'), findsOneWidget);
       // And the console works on.
       await t.tap(find.text('Open the lead'));
       await _wait(t);
       await _expectFault(t, 'is not a subtype of type');
-      expect(find.text('This window could not be opened'), findsOneWidget);
+      expect(find.text('This window cannot be shown'), findsOneWidget);
     });
   }
 
@@ -136,7 +137,7 @@ void main() {
       find.textContaining('This part could not be shown.'),
       findsOneWidget,
     );
-    expect(find.text('This window could not be opened'), findsNothing);
+    expect(find.text('This window cannot be shown'), findsNothing);
   });
 
   testWidgets('a part of the screen says it in its place', (t) async {
@@ -184,7 +185,7 @@ void main() {
     await t.tap(find.text('Open the lead'));
     await _wait(t);
     await _expectFault(t, 'is not a subtype of type');
-    expect(find.text('This page could not be opened'), findsOneWidget);
+    expect(find.text('This page cannot be shown'), findsOneWidget);
     await t.tap(find.byKey(const ValueKey('broken-page-back')));
     await _wait(t);
     expect(find.text('Website Leads'), findsOneWidget);
@@ -236,5 +237,48 @@ void main() {
     expect(ErrorWidget.builder, isNot(before));
     await t.pumpWidget(const SizedBox());
     expect(ErrorWidget.builder, before);
+  });
+
+  testWidgets('a window that fails after its own press does not say that '
+      'nothing happened', (t) async {
+    // The last answer took a second, the money is posted, and the window
+    // cannot draw what came back. "Nothing was changed" made the accountant
+    // post it again.
+    var posted = 0;
+    await t.pumpWidget(
+      _console(
+        (_) => _screen(
+          onOpen: (context) => showDialog<void>(
+            context: context,
+            barrierDismissible: false,
+            builder: (_) => StatefulBuilder(
+              builder: (context, setState) => posted > 0
+                  ? const _Broken()
+                  : AlertDialog(
+                      title: const Text('Receive payment'),
+                      actions: [
+                        FilledButton(
+                          onPressed: () => setState(() => posted++),
+                          child: const Text('Post PKR 180,500'),
+                        ),
+                      ],
+                    ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await t.tap(find.text('Open the lead'));
+    await _wait(t);
+    await t.tap(find.text('Post PKR 180,500'));
+    await _wait(t);
+    await _expectFault(t, 'is not a subtype of type');
+    expect(posted, 1);
+    expect(find.textContaining('Nothing was changed'), findsNothing);
+    expect(find.text('This window cannot be shown'), findsOneWidget);
+    expect(
+      find.textContaining('look in the list whether it went through'),
+      findsOneWidget,
+    );
   });
 }

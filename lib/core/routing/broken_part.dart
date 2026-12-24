@@ -74,8 +74,10 @@ class BrokenPart extends StatelessWidget {
     children: [
       Text(
         'Something in this record has a form the console did not '
-        'expect. Nothing was changed. The rest of the console works '
-        'on; send a picture of this $what so that it can be repaired.',
+        'expect. If you had just pressed Save or Post, look in the list '
+        'whether it went through before you press it again. The rest of '
+        'the console works on; send a picture of this $what so that it can '
+        'be repaired.',
         style: AppType.body(color: cc.textSecondary),
       ),
       const SizedBox(height: AppSpace.smd),
@@ -99,7 +101,7 @@ class BrokenPart extends StatelessWidget {
   );
 
   Widget _window(BuildContext context) => AlertDialog(
-    title: const Text('This window could not be opened'),
+    title: const Text('This window cannot be shown'),
     content: ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 440),
       child: SingleChildScrollView(child: _words('window')),
@@ -126,7 +128,7 @@ class BrokenPart extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'This page could not be opened',
+                'This page cannot be shown',
                 style: AppType.h3(color: cc.textPrimary),
               ),
               const SizedBox(height: AppSpace.sm),
