@@ -81,6 +81,20 @@ console.log('\n1. the statement arithmetic');
     JSON.stringify(withDocs.lines[0].details) === JSON.stringify(['Traveller: Ayesha Khan - Agent code: A1',
       'Air ticket - Saudia · Passenger: Ayesha Khan · Passport no.: AB1234567 · Sector: LHE Lahore › JED Jeddah · Baggage: 30 kg',
       '2 x Visa - Umrah · Saudi Arabia']), JSON.stringify(withDocs.lines[0].details));
+  // The same facts as the form has them: the console says them in the words of Accounts' own statement
+  // (test/desk_statements_same_test.dart).
+  check('and with it the services themselves: title, number and facts, never a price or how one was worked out',
+    JSON.stringify(withDocs.lines[0].items) === JSON.stringify([
+      { title: 'Air ticket · Ayesha Khan · Saudia', qty: 1, details: [{ l: 'Passenger', v: 'Ayesha Khan' },
+        { l: 'Passport no.', v: 'AB1234567' }, { l: 'Sector', v: 'LHE Lahore › JED Jeddah' }, { l: 'Baggage', v: '30 kg' }] },
+      { title: 'Visa · Umrah · Saudi Arabia', qty: 2, details: [] }]) && !('items' in withDocs.lines[1]), JSON.stringify(withDocs.lines[0].items));
+  const priced = st.buildStatement({}, [txn('sale', 'MF-INV-1', 150000, '2026-10-01')], { today: '2026-12-10', docs: new Map([
+    ['MF-INV-1', { kind: 'invoice', items: [{ title: 'Hotel · Badar Al Maasa', qty: 3, unitPkr: 26350, unitFx: 342, rowId: 'row:9', details: [
+      { l: 'Room type', v: 'Double' }, { l: 'Calculation', v: 'SAR 342 per room per night × 3 nights = SAR 1,026' },
+      { l: 'Vendor', v: 'INTERNAL Haram Rooms' }, { l: 'Supplier rate', v: '290' }, { l: 'Cost', v: '280' }] }, null] }]]) });
+  check('an old line that kept a calculation, a supplier or a cost loses them',
+    JSON.stringify(priced.lines[0].items) === JSON.stringify([{ title: 'Hotel · Badar Al Maasa', qty: 3, details: [{ l: 'Room type', v: 'Double' }] }]),
+    JSON.stringify(priced.lines[0].items));
   check('a receipt names its invoice and method; no rate or margin leaves',
     withDocs.lines[1].details.join('|') === 'Against invoice MF-INV-1|Method: Bank transfer'
     && !JSON.stringify(withDocs).includes('ROE') && !JSON.stringify(withDocs).includes('5000,'), JSON.stringify(withDocs.lines[1]));

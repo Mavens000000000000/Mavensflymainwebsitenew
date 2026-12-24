@@ -97,6 +97,27 @@ function documentDetails(doc) {
   ];
 }
 
+/** What stands beside a service and is not the customer's to read. */
+const OURS = /^\s*(calculation|cost|vendor|supplier)\b/i;
+
+/**
+ * The services of the invoice of a sale, as its form has them: the facts of
+ * [itemWords], for the console to say in the words of Accounts' own
+ * statement. Never a price, how one was worked out, or who supplies it.
+ */
+function servicesOf(t, docs) {
+  const doc = t.voucher === "sale" && docs
+    ? docs.get(String(t.refNo || "")) : null;
+  if (!doc || (doc.kind || "invoice") !== "invoice") return {};
+  const items = (Array.isArray(doc.items) ? doc.items : []).filter(Boolean)
+    .map((item) => ({ title: String(item.title || ""),
+      qty: Math.round(Number(item.qty) || 1),
+      details: (Array.isArray(item.details) ? item.details : [])
+        .filter((d) => d && !OURS.test(String(d.l || "")))
+        .map((d) => ({ l: String(d.l || ""), v: String(d.v ?? "") })) }));
+  return items.length ? { items } : {};
+}
+
 /** 200000 as 200,000. */
 const grouped = (v) => money2(v).toLocaleString("en-US",
   { maximumFractionDigits: 2 });
@@ -237,6 +258,7 @@ function buildStatement(party, txns, { from = "", to = "", today,
       ...(ofServices.size > 1
         ? { services: [...ofServices].filter(Boolean).sort() } : {}),
       details: detailsOf(first.ref),
+      ...servicesOf(first.entry, docs),
       debit: amount > 0 ? amount : 0,
       credit: amount < 0 ? -amount : 0, balance,
       ...paymentSays(row, whole, docs) });
