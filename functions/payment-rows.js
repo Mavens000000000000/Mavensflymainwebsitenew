@@ -16,11 +16,16 @@ const RECEIPT = /· Receipt (MF-CRV-[0-9-]+)/;
 
 const money2 = (v) => Math.round((Number(v) || 0) * 100) / 100;
 
-/** The number of the payment `t` is a part of, "" when it stands alone. */
-function paymentNumberOf(t) {
+/**
+ * The number of the payment `t` is a part of, "" when it stands alone. Until
+ * 23 December 2026 Edit receipt wrote the words of a part afresh, without the
+ * number; its own paper, one of `docs` by its number, still has it.
+ */
+function paymentNumberOf(t, docs) {
   if (t.voucher === "receipt") {
     const said = RECEIPT.exec(String(t.description || ""));
-    return said ? said[1] : "";
+    const paper = said ? null : docs && docs.get(String(t.refNo || ""));
+    return said ? said[1] : String((paper && paper.receiptGroup) || "");
   }
   return t.voucher === "payment" ? String(t.payGroup || "") : "";
 }
@@ -39,8 +44,8 @@ function dayOf(v) {
  * count like the others, and two desks that drew one number in the same
  * second are two payments.
  */
-function keyOf(t) {
-  const number = paymentNumberOf(t);
+function keyOf(t, docs) {
+  const number = paymentNumberOf(t, docs);
   if (!number) return "";
   return JSON.stringify([number, t.voucher, dayOf(t.date),
     t.voucher === "receipt" ? t.debitAccountId : t.creditAccountId,
@@ -51,13 +56,13 @@ function keyOf(t) {
 /**
  * `txns` as the lines a person reads: the parts of one payment together, at
  * the place of its first part and in the order they were posted, everything
- * else alone.
+ * else alone. `docs` as in paymentNumberOf.
  */
-function paymentRows(txns) {
+function paymentRows(txns, docs = null) {
   const rows = [];
   const byKey = new Map();
   for (const t of txns) {
-    const key = keyOf(t);
+    const key = keyOf(t, docs);
     const there = key ? byKey.get(key) : null;
     if (there) {
       there.push(t);
@@ -72,6 +77,27 @@ function paymentRows(txns) {
     row.sort((a, b) => posted(a).localeCompare(posted(b)));
   }
   return rows;
+}
+
+/**
+ * The payments of `txns`, entries that count, each whole: a map from an entry
+ * to every part of its payment, whatever day or bank account a part stands on
+ * by now. A line that has not all of them says of how much it is a part: the
+ * bank and the agent have the one deposit.
+ */
+function wholePayments(txns, docs = null) {
+  const byPayment = new Map();
+  const whole = new Map();
+  for (const t of txns) {
+    const number = paymentNumberOf(t, docs);
+    if (!number) continue;
+    // Two desks could draw one number in one second (before 23 Dec 2026).
+    const key = JSON.stringify([number, t.voucher, t.createdBy || ""]);
+    if (!byPayment.has(key)) byPayment.set(key, []);
+    byPayment.get(key).push(t);
+    whole.set(t, byPayment.get(key));
+  }
+  return whole;
 }
 
 /** Whether the money is on the account and on no invoice. */
@@ -104,5 +130,5 @@ function paymentParts(row, invoiceOf) {
     ...(rest > 0 ? [{ invoice: "", amount: rest }] : [])];
 }
 
-module.exports = { paymentNumberOf, paymentRows, paymentParts, onAccount,
-  money2 };
+module.exports = { paymentNumberOf, paymentRows, wholePayments, paymentParts,
+  onAccount, money2 };

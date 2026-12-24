@@ -127,6 +127,25 @@ console.log('\n1. the statement arithmetic');
     && air.lines[1].partOf === 200000 && air.received === 73870
     && air.lines[1].details.join('|') === 'Against invoice MF-INV-261221-0001: Rs 73,870|Part of a payment of Rs 200,000|Method: Bank Transfer',
     JSON.stringify(air.lines));
+  // Its parts came apart on this account: the agent's paper still has one deposit of Rs 200,000.
+  for (const [what, change] of [['the day of one part was corrected', { date: '2026-12-22T07:00:00.000Z' }],
+    ['one part was put into another bank account', { debitAccountId: 'meezan' }]]) {
+    const apart = st.buildStatement({}, example.map((t, i) => (i === 3 ? { ...t, ...change } : t)), { today: '2026-12-24', docs: papers });
+    const lines = apart.lines.filter((l) => l.credit > 0);
+    check(`${what}: each line says of how much it is a part`, lines.map((l) => `${l.ref}:${l.credit}:${l.partOf}`).join(' ')
+      === 'MF-RCP-261220-0001-P15250:15250:200000 MF-CRV-261223-201546:184750:200000'
+      && lines.every((l) => l.details.includes('Part of a payment of Rs 200,000')) && apart.balance === 16130, JSON.stringify(lines));
+  }
+  const voidedPart = st.buildStatement({}, example.map((t, i) => (i === 3 ? { ...t, voided: true } : t)), { today: '2026-12-24', docs: papers });
+  check('a part that was voided is no part of what came', voidedPart.lines.length === 4 && voidedPart.lines[3].credit === 184750
+    && voidedPart.lines[3].partOf === undefined, JSON.stringify(voidedPart.lines[3]));
+  // "Edit receipt" wrote the words of a part afresh without the number until 23 December 2026; its paper kept it.
+  const lost = st.buildStatement({}, example.map((t, i) => (i === 3 || i === 4
+    ? { ...t, description: t.description.replace(/ · Receipt MF-CRV-[\d-]+/, '') } : t)), { today: '2026-12-24',
+    docs: new Map([...papers].map(([n, d]) => [n, { ...d, receiptGroup: 'MF-CRV-261223-201546' }])) });
+  check('two parts whose words lost the number: still one payment of Rs 200,000', lost.lines.length === 4
+    && lost.lines[3].ref === 'MF-CRV-261223-201546' && lost.lines[3].credit === 200000 && lost.lines[3].parts.length === 3
+    && lost.lines[3].partOf === undefined, JSON.stringify(lost.lines.slice(3)));
   const before = st.buildStatement({}, example, { today: '2026-12-24', docs: papers, from: '2026-12-24' });
   check('a payment before the period is in the opening balance, whole', before.opening === 16130 && before.lines.length === 0);
   const later = st.buildStatement({}, [received('MF-CRV-261223-201546', 200000, '', { onAccount: true,
@@ -137,8 +156,9 @@ console.log('\n1. the statement arithmetic');
   // The rule itself, held to the cases the console is held to.
   const shared = JSON.parse(readFileSync(new URL('./paymentrows.fixtures.json', import.meta.url), 'utf8'));
   for (const c of shared.cases) {
-    const rows = pay.paymentRows(c.entries.map((e) => ({ ...shared.usual, ...e })));
-    const said = rows.map((row, i) => ({ number: row.length > 1 ? pay.paymentNumberOf(row[0]) : row[0].refNo,
+    const docs = new Map(Object.entries(c.papers || {}).map(([number, receiptGroup]) => [number, { kind: 'receipt', number, receiptGroup }]));
+    const rows = pay.paymentRows(c.entries.map((e) => ({ ...shared.usual, ...e })), docs);
+    const said = rows.map((row, i) => ({ number: row.length > 1 ? pay.paymentNumberOf(row[0], docs) : row[0].refNo,
       amount: pay.money2(row.reduce((a, t) => a + t.amountPkr, 0)),
       ...(c.rows[i] && c.rows[i].parts ? { parts: pay.paymentParts(row,
         (t) => (/MF-INV-[\d-]*\d/.exec(t.description) || [''])[0]) } : {}) }));

@@ -118,13 +118,15 @@ class _BankReconcileScreenState
 
     // One line for a payment, as the bank has one deposit of it. The figures
     // below go through the entries one by one.
+    final papers = ref.watch(invoicesProvider).value ?? const <InvoiceDoc>[];
     final lines = account == null
         ? const <LedgerRow>[]
         : ledgerRows(rows,
             byParty: false,
-            side: (t) => '${t.debitAccountId == account.id}');
+            side: (t) => '${t.debitAccountId == account.id}',
+            onPaper: paymentNumbersOnPaper(papers));
     final invoices = {
-      for (final d in ref.watch(invoicesProvider).value ?? const <InvoiceDoc>[])
+      for (final d in papers)
         if (d.kind == 'invoice') d.number: d,
     };
     // The window of an invoice reads from here whose it is.
