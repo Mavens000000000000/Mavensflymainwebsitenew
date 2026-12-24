@@ -283,6 +283,49 @@ Widget stageChip(BookingStage s) => switch (s) {
   _ => StatusChip.sent(s.label),
 };
 
+
+/// Owner, 25 Dec 2026: Booking CRM opens service-wise — a card for
+/// every service, and a card click opens only that service's bookings
+/// in the same CRM below. "All bookings" is the way back to everything.
+/// A booking with several services appears under each of its cards;
+/// the entered line names the real service (componentServiceKind), so
+/// a mixed booking is never filed under its department stamp.
+class BookingServiceCardDef {
+  const BookingServiceCardDef(this.id, this.label, this.icon, this.kinds);
+  final String id;
+  final String label;
+  final IconData icon;
+
+  /// Component kinds this card gathers; empty means every booking.
+  final Set<String> kinds;
+}
+
+const kBookingServiceCards = <BookingServiceCardDef>[
+  BookingServiceCardDef('all', 'All bookings', Icons.dashboard_outlined, {}),
+  BookingServiceCardDef('hotel', 'Hotels', Icons.hotel_outlined, {'hotel'}),
+  BookingServiceCardDef('visa', 'Visas', Icons.badge_outlined, {'visa'}),
+  BookingServiceCardDef(
+      'flight', 'Air tickets', Icons.flight_outlined, {'flight', 'groupTicket'}),
+  BookingServiceCardDef(
+      'transport', 'Transport', Icons.directions_bus_outlined, {'transport'}),
+  BookingServiceCardDef(
+      'package', 'Packages', Icons.luggage_outlined, {'umrah', 'hajj'}),
+  BookingServiceCardDef('tour', 'Tours', Icons.map_outlined, {'tour'}),
+  BookingServiceCardDef(
+      'other', 'Other services', Icons.category_outlined, {'other'}),
+];
+
+bool bookingMatchesServiceCard(ConfirmedBooking b, String? cardId) {
+  if (cardId == null || cardId == 'all') return true;
+  final card = kBookingServiceCards.firstWhere((c) => c.id == cardId,
+      orElse: () => kBookingServiceCards.last);
+  return b.components
+      .any((c) => card.kinds.contains(componentServiceKind(c)));
+}
+
+int bookingServiceCardCount(List<ConfirmedBooking> all, String cardId) =>
+    all.where((b) => bookingMatchesServiceCard(b, cardId)).length;
+
 class AdminBookingCrmSection extends ConsumerStatefulWidget {
   const AdminBookingCrmSection({super.key});
   @override
@@ -300,6 +343,7 @@ class _AdminBookingCrmSectionState
   bool _lensChosen = false;
   bool _calendar = false;
   String? _service;
+  String? _serviceCard;
   String? _client;
   String? _assigned;
   String? _stage;
@@ -372,6 +416,7 @@ class _AdminBookingCrmSectionState
   }
 
   bool get _filtered =>
+      _serviceCard != null ||
       _service != null ||
       _client != null ||
       _assigned != null ||
@@ -386,7 +431,7 @@ class _AdminBookingCrmSectionState
       _travel != TravelWindow.any;
 
   void _clearFilters() => setState(() {
-    _service = _client = _assigned = _stage = null;
+    _service = _serviceCard = _client = _assigned = _stage = null;
     _agent = _vendor = _invoice = _createdBy = _currency = null;
     _booked = null;
     _payment = PaymentFilter.any;
@@ -440,7 +485,12 @@ class _AdminBookingCrmSectionState
       _lens = BookingLens.attention;
     }
     var rows = applyLens(mine, _lens, now, invoices: invoices);
-    if (_service != null) {
+    if (_serviceCard != null) {
+      rows = [
+        for (final b in rows)
+          if (bookingMatchesServiceCard(b, _serviceCard)) b,
+      ];
+    } else if (_service != null) {
       rows = [
         for (final b in rows)
           if (b.components.any((c) => c.kind == _service)) b,
@@ -681,6 +731,8 @@ class _AdminBookingCrmSectionState
             ],
           ),
           const SizedBox(height: AppSpace.md),
+          _serviceCards(mine),
+          const SizedBox(height: AppSpace.md),
           // The calendar draws the same department-scoped list, NOT the
           // lens: a saved view that silently hid two thirds of the month
           // would be worse than no calendar at all.
@@ -845,6 +897,116 @@ class _AdminBookingCrmSectionState
   /// order. Red is reserved for the two lenses that cannot wait —
   /// Departing today and Overdue tasks — so "attention" keeps a
   /// gradient instead of four red tiles shouting at once.
+
+  /// The service cards (owner, 25 Dec): one card per service with its
+  /// booking count; a click opens only that service's bookings in the
+  /// CRM below, "All bookings" brings everything back. The lens bar,
+  /// filters and table stay exactly as they were underneath — the
+  /// cards choose the service, nothing is covered or replaced.
+  Widget _serviceCards(List<ConfirmedBooking> all) {
+    Widget card(BookingServiceCardDef def) {
+      final count = bookingServiceCardCount(all, def.id);
+      final selected = def.id == 'all'
+          ? _serviceCard == null && _service == null
+          : _serviceCard == def.id;
+      final fg = selected ? Colors.white : cc.textPrimary;
+      final sub = selected ? Colors.white70 : cc.textSecondary;
+      return Semantics(
+        button: true,
+        selected: selected,
+        label: '${def.label}, $count bookings',
+        child: Material(
+          color: Colors.transparent,
+          borderRadius: BorderRadius.circular(AppRadius.md),
+          child: InkWell(
+            key: ValueKey('crm-service-card-${def.id}'),
+            borderRadius: BorderRadius.circular(AppRadius.md),
+            onTap: () => setState(() {
+              _serviceCard = def.id == 'all' ? null : def.id;
+              _service = null;
+              _lens = BookingLens.all;
+              _lensChosen = true;
+              _calendar = false;
+            }),
+            child: AnimatedContainer(
+              duration: AppMotion.uiFast,
+              curve: Curves.easeOut,
+              width: 156,
+              padding: const EdgeInsets.all(AppSpace.smd),
+              decoration: BoxDecoration(
+                color: selected ? cc.ink900 : cc.surface,
+                borderRadius: BorderRadius.circular(AppRadius.md),
+                border: Border.all(
+                    color: selected ? cc.ink900 : cc.line),
+                boxShadow: selected ? AppShadows.e1 : const <BoxShadow>[],
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        width: 34,
+                        height: 34,
+                        decoration: BoxDecoration(
+                          color: selected
+                              ? Colors.white.withValues(alpha: 0.14)
+                              : cc.mist,
+                          borderRadius:
+                              BorderRadius.circular(AppRadius.sm),
+                        ),
+                        child: Icon(def.icon,
+                            size: 19,
+                            color: selected ? Colors.white : cc.ink800),
+                      ),
+                      const Spacer(),
+                      Text('$count',
+                          style: AppType.bodySmall(color: fg).copyWith(
+                            fontSize: 20,
+                            fontWeight: FontWeight.w800,
+                            fontFeatures: const [
+                              FontFeature.tabularFigures()
+                            ],
+                          )),
+                    ],
+                  ),
+                  const SizedBox(height: AppSpace.sm),
+                  Text(def.label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppType.bodySmall(color: fg).copyWith(
+                          fontSize: 13.5, fontWeight: FontWeight.w700)),
+                  Text(
+                      def.id == 'all'
+                          ? 'Every service together'
+                          : 'Only ${def.label.toLowerCase()}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppType.bodySmall(color: sub)
+                          .copyWith(fontSize: 11.5)),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (var i = 0; i < kBookingServiceCards.length; i++) ...[
+            if (i > 0) const SizedBox(width: AppSpace.smd),
+            card(kBookingServiceCards[i]),
+          ],
+        ],
+      ),
+    );
+  }
+
   Widget _lensBar(
     List<ConfirmedBooking> all,
     DateTime now,
@@ -1241,7 +1403,10 @@ class _AdminBookingCrmSectionState
           value: _service,
           items: [null, ...services],
           display: (s) => s == null ? 'All' : bookingSpecFor(s).label,
-          onChanged: (v) => setState(() => _service = v),
+          onChanged: (v) => setState(() {
+            _service = v;
+            _serviceCard = null;
+          }),
         ),
       FilterDropdown<String?>(
         label: 'Status',
