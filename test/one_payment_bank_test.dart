@@ -880,6 +880,20 @@ void main() {
     });
   });
 
+  testWidgets('phone: in the window of the account an invoice and its amount '
+      'stand under each other, no point left hanging', (t) async {
+    await onScreen(t, const BankCashScreen(), phone, () async {
+      await press(t, key('bank-account-bank'));
+      final cell = _table(t).single[1].split('\n');
+      expect(cell.first, kNoorPaid);
+      expect(cell.skip(2), [
+        kNoorA, '    15,250', //
+        kNoorB, '    110,880',
+        kNoorC, '    73,870',
+      ]);
+    });
+  });
+
   testWidgets('an entry of a closed month is not ticked, and it is said why, '
       'to the CEO too', (t) async {
     store.docs['settings/books'] = {
