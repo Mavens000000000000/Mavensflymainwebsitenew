@@ -1085,6 +1085,12 @@ class _VouchersTabState extends ConsumerState<_VouchersTab> {
   String _search = '';
   DateTimeRange? _range;
 
+  /// Owner, 26 Dec: choose a vendor and only that vendor's bills
+  /// stand below; choose an agent and only that agent's invoices
+  /// (and entries) stand below — no bill number needed.
+  String? _agentId;
+  String? _vendorId;
+
   @override
   void initState() {
     super.initState();
@@ -1117,6 +1123,12 @@ class _VouchersTabState extends ConsumerState<_VouchersTab> {
           .where((t) =>
               !t.date.isBefore(_range!.start) && t.date.isBefore(end))
           .toList();
+    }
+    if (_agentId != null) {
+      shown = shown.where((t) => t.partyId == _agentId).toList();
+    }
+    if (_vendorId != null) {
+      shown = shown.where((t) => t.partyId == _vendorId).toList();
     }
     if (_search.trim().isNotEmpty) {
       final q = _search.trim().toLowerCase();
@@ -1234,6 +1246,53 @@ class _VouchersTabState extends ConsumerState<_VouchersTab> {
               width: 320,
               onChanged: (v) => setState(() => _search = v),
             ),
+            _partyFilterButton(
+              context,
+              key: const ValueKey('voucher-agent-filter'),
+              icon: Icons.storefront_outlined,
+              label: _agentId == null
+                  ? 'Agent / customer'
+                  : partyById[_agentId]?.name ?? 'Agent / customer',
+              active: _agentId != null,
+              options: [
+                for (final p in parties)
+                  if (p.type == 'agent' || p.type == 'customer')
+                    PickOption(p.id, p.name,
+                        subtitle: p.code,
+                        tag: p.type == 'agent' ? 'Agent' : 'Customer',
+                        search: p.phone),
+              ],
+              title: 'Choose agent / customer',
+              onPicked: (id) => setState(() => _agentId = id),
+            ),
+            _partyFilterButton(
+              context,
+              key: const ValueKey('voucher-vendor-filter'),
+              icon: Icons.factory_outlined,
+              label: _vendorId == null
+                  ? 'Vendor'
+                  : partyById[_vendorId]?.name ?? 'Vendor',
+              active: _vendorId != null,
+              options: [
+                for (final p in parties)
+                  if (p.type == 'vendor')
+                    PickOption(p.id, p.name,
+                        subtitle: p.code, tag: 'Vendor', search: p.phone),
+              ],
+              title: 'Choose vendor',
+              onPicked: (id) => setState(() => _vendorId = id),
+            ),
+            if (_agentId != null || _vendorId != null || _range != null)
+              TextButton.icon(
+                key: const ValueKey('voucher-clear-filters'),
+                onPressed: () => setState(() {
+                  _agentId = null;
+                  _vendorId = null;
+                  _range = null;
+                }),
+                icon: const Icon(Icons.filter_alt_off_outlined, size: 16),
+                label: const Text('Clear filters'),
+              ),
             OutlinedButton.icon(
               key: const ValueKey('voucher-date-range'),
               onPressed: () async {
@@ -1373,6 +1432,38 @@ class _VouchersTabState extends ConsumerState<_VouchersTab> {
       ),
     );
   }
+
+  Widget _partyFilterButton(
+    BuildContext context, {
+    required Key key,
+    required IconData icon,
+    required String label,
+    required bool active,
+    required List<PickOption> options,
+    required String title,
+    required ValueChanged<String?> onPicked,
+  }) =>
+      OutlinedButton.icon(
+        key: key,
+        style: active
+            ? OutlinedButton.styleFrom(
+                backgroundColor: cc.ink800.withValues(alpha: .08),
+                side: BorderSide(color: cc.ink800),
+              )
+            : null,
+        onPressed: () async {
+          final picked = await showSearchPicker(
+            context,
+            title: title,
+            options: options,
+            noneLabel: 'All',
+          );
+          if (picked == null) return;
+          onPicked(picked.isEmpty ? null : picked);
+        },
+        icon: Icon(icon, size: 16),
+        label: Text(label),
+      );
 
   Future<void> _export(List<FinTxn> txns, Map<String, FinAccount> byId,
       Map<String, Party> partyById,
@@ -2057,6 +2148,93 @@ class _VoucherDetailDialog extends ConsumerWidget {
                   .copyWith(fontSize: 11, letterSpacing: 1.1)),
         );
 
+    // Owner, 26 Dec: the popup read messy — facts now stand in an
+    // aligned two-column grid, each label over its value, inside one
+    // bordered card. Hotel check-in/out, ticket segments, visa
+    // client names: every entered fact, proper alignment.
+    Widget factGrid(List<(String, String)> facts) {
+      final clean = [
+        for (final f in facts)
+          if (f.$2.trim().isNotEmpty) f,
+      ];
+      if (clean.isEmpty) return const SizedBox.shrink();
+      return Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: cc.surface,
+          borderRadius: BorderRadius.circular(AppRadius.md),
+          border: Border.all(color: cc.line),
+        ),
+        child: LayoutBuilder(builder: (context, box) {
+          final cols = box.maxWidth >= 560 ? 2 : 1;
+          final w = (box.maxWidth - (cols - 1) * 20) / cols;
+          return Wrap(spacing: 20, runSpacing: 12, children: [
+            for (final f in clean)
+              SizedBox(
+                width: w,
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(f.$1.toUpperCase(),
+                          style: AppType.eyebrow(color: cc.textTertiary)
+                              .copyWith(fontSize: 10, letterSpacing: .8)),
+                      const SizedBox(height: 2),
+                      SelectableText(f.$2,
+                          style: AppType.bodySmall(
+                                  color: cc.textPrimary)
+                              .copyWith(
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w600,
+                                  height: 1.35)),
+                    ]),
+              ),
+          ]);
+        }),
+      );
+    }
+
+    // Every entered service fact: the voucher's own details first,
+    // then the linked invoice lines' facts (guest, hotel, check-in,
+    // check-out, segments, travellers), de-duplicated. Nights are
+    // derived from check-in/out when not entered.
+    final serviceFacts = <(String, String)>[];
+    final seenFacts = <String>{};
+    void addFact(String l, String v) {
+      final key = '${l.toLowerCase()}|${v.trim().toLowerCase()}';
+      if (v.trim().isEmpty || !seenFacts.add(key)) return;
+      serviceFacts.add((l, v.trim()));
+    }
+
+    for (final f in t.details) {
+      addFact(f.l, f.v);
+    }
+    if (doc != null) {
+      for (final item in doc.items) {
+        for (final f in item.details) {
+          addFact(f.label, f.value);
+        }
+      }
+    }
+    DateTime? factDate(String needle) {
+      for (final f in serviceFacts) {
+        if (f.$1.toLowerCase().contains(needle)) {
+          final parsed = DateTime.tryParse(f.$2.trim());
+          if (parsed != null) return parsed;
+        }
+      }
+      return null;
+    }
+
+    final checkIn = factDate('check-in') ?? factDate('check in');
+    final checkOut = factDate('check-out') ?? factDate('check out');
+    if (checkIn != null &&
+        checkOut != null &&
+        !serviceFacts.any((f) => f.$1.toLowerCase() == 'nights')) {
+      final nights = checkOut.difference(checkIn).inDays;
+      if (nights > 0) addFact('Nights', '$nights');
+    }
+
     // The proper double entry: one debit line, one credit line,
     // amounts in their own columns, totals equal.
     Widget entryTable() {
@@ -2251,6 +2429,40 @@ class _VoucherDetailDialog extends ConsumerWidget {
                         style: AppType.bodySmall(color: cc.error)
                             .copyWith(fontWeight: FontWeight.w600)),
                   ),
+                const SizedBox(height: 4),
+                factGrid([
+                  ('Amount', _rs(t.amountPkr)),
+                  if (t.isForeign)
+                    ('In ${t.currency}',
+                        '${t.currency} ${_n.format(t.amountFx)} '
+                            'at ROE ${t.fxRate}'),
+                  if (party != null)
+                    (
+                      party.type == 'vendor'
+                          ? 'Vendor'
+                          : party.type == 'agent'
+                              ? 'Agent'
+                              : 'Customer',
+                      '${party.name}'
+                          '${party.code.isEmpty ? '' : ' · ${party.code}'}'
+                    ),
+                  ('Date', d.format(t.date)),
+                  (
+                    'Status',
+                    t.voided
+                        ? 'Voided'
+                        : t.approved
+                            ? 'Posted'
+                                '${t.reconciled ? ' · Reconciled' : ''}'
+                            : 'Pending approval'
+                  ),
+                  if (t.serviceLabel.isNotEmpty)
+                    ('Service', t.serviceLabel),
+                ]),
+                if (serviceFacts.isNotEmpty) ...[
+                  section('SERVICE DETAILS'),
+                  factGrid(serviceFacts),
+                ],
                 section('THE ENTRY — DEBIT / CREDIT'),
                 entryTable(),
                 if (t.isForeign)
@@ -2269,52 +2481,61 @@ class _VoucherDetailDialog extends ConsumerWidget {
                     ),
                 ],
                 section('DETAILS'),
-                DetailRow('Voucher number', t.refNo),
-                DetailRow('Type', t.voucher.label),
-                DetailRow('Date', d.format(t.date)),
-                if (party != null)
-                  DetailRow('Party',
+                factGrid([
+                  ('Voucher number', t.refNo),
+                  ('Type', t.voucher.label),
+                  ('Date', d.format(t.date)),
+                  if (party != null)
+                    (
+                      'Party',
                       '${party.name}'
-                      '${party.code.isEmpty ? '' : ' · ${party.code}'}'
-                      ' · ${party.type}'
-                      '${party.phone.isEmpty ? '' : ' · ${party.phone}'}'),
-                DetailRow(
-                    'Narration',
-                    staffCostDetails(t, docs).isNotEmpty
-                        ? staffCostDetails(t, docs).join('\n')
-                        : t.description),
-                if (t.serviceLabel.isNotEmpty)
-                  DetailRow('Service', t.serviceLabel),
-                if (t.dept != null && t.dept!.isNotEmpty)
-                  DetailRow(
-                      'Department', serviceCategoryLabel(t.dept)),
-                DetailRow(
-                    'Status',
-                    t.voided
-                        ? 'Voided'
-                        : t.approved
-                            ? 'Posted${t.reconciled ? ' · Reconciled' : ''}'
-                            : 'Pending approval'),
-                if (t.billId.isNotEmpty)
-                  DetailRow('Bill settled', t.billId),
-                if (t.payGroup.isNotEmpty)
-                  DetailRow('Payment group', t.payGroup),
-                if (t.invoiceAllocations.isNotEmpty)
-                  DetailRow(
+                          '${party.code.isEmpty ? '' : ' · ${party.code}'}'
+                          ' · ${party.type}'
+                          '${party.phone.isEmpty ? '' : ' · ${party.phone}'}'
+                    ),
+                  if (t.serviceLabel.isNotEmpty)
+                    ('Service', t.serviceLabel),
+                  if (t.dept != null && t.dept!.isNotEmpty)
+                    ('Department', serviceCategoryLabel(t.dept)),
+                  if (t.billId.isNotEmpty) ('Bill settled', t.billId),
+                  if (t.payGroup.isNotEmpty)
+                    ('Payment group', t.payGroup),
+                  if (t.invoiceAllocations.isNotEmpty)
+                    (
                       'Allocated to invoices',
                       [
                         for (final a in t.invoiceAllocations)
                           '${a.invoiceNumber}: ${_rs(a.amountPkr)}',
-                      ].join('\n')),
-                if (t.attachmentName.isNotEmpty)
-                  DetailRow('Attachment', t.attachmentName),
-                if (t.createdBy.isNotEmpty)
-                  DetailRow('Entered by', t.createdBy),
-                if (t.createdAt != null)
-                  DetailRow('Entered on', d.format(t.createdAt!)),
-                if (t.details.isNotEmpty) ...[
-                  section('SERVICE DETAILS'),
-                  for (final f in t.details) DetailRow(f.l, f.v),
+                      ].join('\n')
+                    ),
+                  if (t.attachmentName.isNotEmpty)
+                    ('Attachment', t.attachmentName),
+                  if (t.createdBy.isNotEmpty)
+                    ('Entered by', t.createdBy),
+                  if (t.createdAt != null)
+                    ('Entered on', d.format(t.createdAt!)),
+                ]),
+                if ((staffCostDetails(t, docs).isNotEmpty
+                        ? staffCostDetails(t, docs).join('\n')
+                        : t.description)
+                    .trim()
+                    .isNotEmpty) ...[
+                  section('NARRATION'),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: cc.mist.withValues(alpha: .5),
+                      borderRadius: BorderRadius.circular(AppRadius.md),
+                      border: Border.all(color: cc.line),
+                    ),
+                    child: SelectableText(
+                        staffCostDetails(t, docs).isNotEmpty
+                            ? staffCostDetails(t, docs).join('\n')
+                            : t.description,
+                        style: AppType.bodySmall(color: cc.textPrimary)
+                            .copyWith(fontSize: 13.5, height: 1.45)),
+                  ),
                 ],
                 if (multiLeg) ...[
                   section('ALL LEGS OF THIS VOUCHER'),
@@ -2334,24 +2555,41 @@ class _VoucherDetailDialog extends ConsumerWidget {
                   if (doc.kind == 'receipt' && !t.voided)
                     ReadFirst(partOfPaymentText(doc, otherParts(ref, doc)),
                         key: const ValueKey('voucher-detail-part-of')),
-                  DetailRow('Number', doc.number),
-                  DetailRow('Customer / agent', doc.customerName),
-                  if (doc.bookingNumber.isNotEmpty)
-                    DetailRow('Booking', doc.bookingNumber),
+                  factGrid([
+                    ('Number', doc.number),
+                    ('Customer / agent', doc.customerName),
+                    if (doc.bookingNumber.isNotEmpty)
+                      ('Booking', doc.bookingNumber),
+                    ('Grand total', _rs(doc.totalPkr)),
+                    ('Paid', _rs(doc.paidPkr)),
+                    ('Balance', _rs(doc.balancePkr)),
+                    ('Status', doc.status),
+                  ]),
+                  const SizedBox(height: 8),
                   for (final item in doc.items)
-                    if (phone)
-                      LineItemHeading(
-                          item.title,
-                          '${item.qty} × ${_rs(item.unitPkr)} = '
-                          '${_rs(item.totalPkr)}')
-                    else
-                      DetailRow(item.title,
-                          '${item.qty} × ${_rs(item.unitPkr)} = '
-                          '${_rs(item.totalPkr)}'),
-                  DetailRow('Grand total', _rs(doc.totalPkr)),
-                  DetailRow('Paid', _rs(doc.paidPkr)),
-                  DetailRow('Balance', _rs(doc.balancePkr)),
-                  DetailRow('Status', doc.status),
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 6),
+                      child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(
+                              child: Text(item.title,
+                                  style: AppType.bodySmall(
+                                          color: cc.textPrimary)
+                                      .copyWith(
+                                          fontSize: 13.5,
+                                          fontWeight: FontWeight.w600,
+                                          height: 1.35)),
+                            ),
+                            const SizedBox(width: 16),
+                            Text(
+                                '${item.qty} × ${_rs(item.unitPkr)} = '
+                                '${_rs(item.totalPkr)}',
+                                style: moneyStyle(
+                                    color: cc.textPrimary,
+                                    weight: FontWeight.w700)),
+                          ]),
+                    ),
                 ],
               ]),
         ),

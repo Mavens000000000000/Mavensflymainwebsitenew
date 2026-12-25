@@ -44,7 +44,12 @@ import '../../data/models/cms_models.dart'
 import '../../data/models/finance_models.dart';
 import '../../data/payment_rows.dart';
 import '../../data/repositories.dart' show paymentSettingsProvider;
-import 'admin_finance.dart' show editVoucherEntry, voidVoucherEntry;
+import 'admin_finance.dart'
+    show
+        editVoucherEntry,
+        showVoucherDetail,
+        voidVoucherEntry,
+        voucherDetailLines;
 import 'admin_invoices.dart' show showInvoiceEditor;
 import 'invoice_costs_dialog.dart' show canAllocateCosts, showInvoiceCosts;
 import 'admin_providers.dart';
@@ -2678,7 +2683,15 @@ class _StatementEntryDialog extends ConsumerWidget {
                     bankDetails: bank, docSettings: settings),
                 label: 'PDF for ${doc!.number}'),
           ),
-        ] else
+        ] else ...[
+          // Owner, 26 Dec: View/Preview beside Download — the
+          // voucher opens as a preview popup, not download only.
+          OutlinedButton.icon(
+            key: const ValueKey('statement-entry-view-voucher'),
+            icon: const Icon(Icons.visibility_outlined, size: 16),
+            label: const Text('View voucher'),
+            onPressed: () => showVoucherDetail(context, txn),
+          ),
           FilledButton.icon(
             key: const ValueKey('statement-entry-download'),
             icon: const Icon(Icons.download_outlined, size: 16),
@@ -2691,9 +2704,15 @@ class _StatementEntryDialog extends ConsumerWidget {
                     creditAccount: accounts[txn.creditAccountId] ??
                         txn.creditAccountId,
                     partyName: party.name,
-                    details: detailLines),
+                    // The whole entered detail, as every other
+                    // voucher door prints it — the statement's short
+                    // detail here left check-out/room/adults off the
+                    // paper (owner, 26 Dec).
+                    details:
+                        voucherDetailLines(txn, docs, txns: allTxns)),
                 label: 'voucher PDF'),
           ),
+        ],
         // Owner, 22 Dec: from a vendor ledger the costing must open
         // in the same current layout as everywhere else, not only
         // through the invoice editor's plain rows.
