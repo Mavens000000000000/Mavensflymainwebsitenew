@@ -1016,6 +1016,17 @@ int personsOnInvoiceLine(InvoiceItem item) {
       .hasMatch(item.title.toLowerCase())) {
     return item.qty;
   }
+  // An Add entry hotel line counts its party by age — Adults,
+  // Children, Infants as separate facts (owner sample, 25 Dec:
+  // Adults 4 read as no persons, so the per-person share never
+  // showed). Their sum is the party.
+  var byAge = 0;
+  for (final d in item.details) {
+    if ({'Adults', 'Children', 'Infants'}.contains(d.label)) {
+      byAge += int.tryParse(d.value.trim()) ?? 0;
+    }
+  }
+  if (byAge > 0) return byAge;
   for (final d in item.details) {
     if (!{'Travellers', 'Guests', 'Persons', 'Passengers'}
         .contains(d.label)) {

@@ -8328,6 +8328,20 @@ List<String> voucherDetailLines(FinTxn txn, List<InvoiceDoc> docs,
       txn.description.isNotEmpty && costLineIndexOf(txn.description) != null
           ? txn.description
           : costWords);
+  // A cost bill whose description carries no "Line n" tag still names
+  // its line in its reference (`<invoice>-COST-1` is line 1): without
+  // this the voucher Details showed the title alone and every entered
+  // fact — check-out, room, adults, nights — went missing (owner,
+  // 25 Dec, MF-INV-20261222-0011-COST-1).
+  var costIndexes = costLineIndexesOf(
+      txn.description.isNotEmpty && costLineIndexOf(txn.description) != null
+          ? txn.description
+          : costWords);
+  if (costIndexes.isEmpty) {
+    final m = RegExp(r'-COST-(\d+)').firstMatch(txn.refNo);
+    final n = m == null ? null : int.tryParse(m.group(1)!);
+    if (n != null && n >= 1) costIndexes = [n - 1];
+  }
   return [
     if (named != null && named.kind == 'receipt') ...[
       if (named.moneyOnAccount)
@@ -8362,16 +8376,29 @@ List<String> voucherDetailLines(FinTxn txn, List<InvoiceDoc> docs,
       // 555" on a line made from a quotation).
       if (txn.voucher == VoucherType.bill ||
           txn.refNo.contains('-COST-')) ...[
-        for (final i in costLineIndexesOf(
-            txn.description.isNotEmpty &&
-                    costLineIndexOf(txn.description) != null
-                ? txn.description
-                : costWords))
+        for (final i in costIndexes)
           if (i < invoice.items.length) ...[
             '${invoice.items[i].qty > 1 && !isLegacyPerPersonTransport(invoice.items[i]) ? '${invoice.items[i].qty} × ' : ''}'
                 '${withoutOurRate(invoice.items[i].title)}',
             for (final row in invoice.items[i].detailRows)
               if (!saysOurPrice(row)) '   ${withoutOurRate(row)}',
+            // Nights from the entered check-in/out when not stored.
+            if (!invoice.items[i].details
+                .any((d) => d.label.toLowerCase() == 'nights')) ...[
+              () {
+                DateTime? day(String label) {
+                  for (final d in invoice!.items[i].details) {
+                    if (d.label == label) return DateTime.tryParse(d.value);
+                  }
+                  return null;
+                }
+
+                final a = day('Check-in'), b = day('Check-out');
+                if (a == null || b == null) return '';
+                final nights = b.difference(a).inDays;
+                return nights > 0 ? '   Nights: $nights' : '';
+              }(),
+            ].where((s) => s.isNotEmpty),
           ],
       ] else if (lineIndex != null && lineIndex < invoice.items.length)
         invoice.items[lineIndex].statementLine
@@ -8398,11 +8425,7 @@ List<String> voucherDetailLines(FinTxn txn, List<InvoiceDoc> docs,
           final working = enteredCostWorking(entry);
           if (working.isNotEmpty) return 'Calculation: $working';
         }
-        final indexes = costLineIndexesOf(
-            txn.description.isNotEmpty &&
-                    costLineIndexOf(txn.description) != null
-                ? txn.description
-                : costWords);
+        final indexes = costIndexes;
         final units = indexes
             .where((i) => i < inv.items.length)
             .fold<int>(

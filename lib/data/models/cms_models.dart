@@ -769,6 +769,48 @@ class InvoiceItem {
     ];
   }
 
+  /// The heading as the invoice prints it. A line built by the
+  /// service form titles itself `Hotel · …`, so its first segment is
+  /// the heading. A Posting Center / Add entry line titles itself
+  /// with a comma summary (`Hotel: Guest, Hotel name, City, date` or
+  /// `Hotel name, City — Guest`): the whole summary is not a heading,
+  /// it is the entered facts run together, so the invoice heads the
+  /// line with its service and prints every fact labelled under it
+  /// (owner, 25 Dec: guest, hotel, city and check-in were missing
+  /// because the summary swallowed them).
+  String get invoiceHeading {
+    if (title.contains(' · ')) return cleanHeading;
+    final colon = title.indexOf(': ');
+    if (colon > 0 && colon <= 30) return title.substring(0, colon).trim();
+    final labels = {for (final d in details) d.label};
+    if (labels.contains('Hotel')) return 'Hotel';
+    if (labels.contains('Visa type')) return 'Visa';
+    if (labels.contains('Sector') ||
+        labels.contains('PNR') ||
+        labels.contains('Ticket number')) {
+      return 'Air ticket';
+    }
+    if (labels.contains('Pickup')) return 'Transport';
+    if (labels.contains('Package')) return 'Umrah package';
+    if (labels.contains('Destination')) return 'Tour';
+    return cleanHeading;
+  }
+
+  /// Every entered fact, for the invoice: nothing the form was told
+  /// is dropped because the title's summary also says it. The
+  /// statement keeps its tidy [cleanDetails]; the invoice is the
+  /// document of record and shows guest, hotel, city, check-in,
+  /// check-out and the rest, each under its own label.
+  List<ItemDetail> get invoiceDetails {
+    final seen = <String>{};
+    return [
+      for (final d in details)
+        if (d.value.trim().isNotEmpty &&
+            seen.add('${d.label}\u0000${d.value.trim().toLowerCase()}'))
+          d,
+    ];
+  }
+
   /// The entered wording after the heading that no fact already says:
   /// "Umrah Visa", "Saudia", "Badar Al Maasa, Makkah", "Airblue (PA)".
   /// A stored line may carry only sparse facts (Travellers, Duration)
@@ -804,8 +846,30 @@ class InvoiceItem {
       for (final s in title.split(' · ').skip(1))
         if (s.trim().isNotEmpty) s.trim(),
     ];
-    if (rest.isEmpty) return cleanHeading;
-    return '$cleanHeading — ${rest.take(2).join(' · ')}';
+    if (rest.isNotEmpty) return '$cleanHeading — ${rest.take(2).join(' · ')}';
+    // A comma-summary title: name the line by its service and the
+    // facts that distinguish it, not by the whole summary again.
+    String? fact(String label) {
+      for (final d in details) {
+        if (d.label == label && d.value.trim().isNotEmpty) return d.value.trim();
+      }
+      return null;
+    }
+
+    final parts = <String>[
+      if (fact('Hotel') != null)
+        [fact('Hotel'), fact('City')].whereType<String>().join(', '),
+      if (fact('Guest name') != null) fact('Guest name')!,
+      if (fact('Passenger name') != null) fact('Passenger name')!,
+      if (fact('Sector') != null) fact('Sector')!,
+      if (fact('Visa type') != null) fact('Visa type')!,
+      if (fact('Pickup') != null && fact('Drop-off') != null)
+        '${fact('Pickup')} › ${fact('Drop-off')}',
+      if (fact('Package') != null) fact('Package')!,
+      if (fact('Destination') != null) fact('Destination')!,
+    ];
+    if (parts.isEmpty) return cleanHeading;
+    return '$invoiceHeading — ${parts.take(2).join(' · ')}';
   }
 
   /// The service on a statement or a ledger: the heading, then its
@@ -816,12 +880,21 @@ class InvoiceItem {
       'Passenger name': 'Passenger',
       'Hotel confirmation number': 'Confirmation',
     };
+    // A comma-summary title (Add entry / Posting Center) is the
+    // entered facts run together, not a heading: cleanDetails would
+    // drop guest, hotel, city and check-in as "already said" — the
+    // same bug the invoice had, on the voucher and statement too
+    // (owner, 25 Dec). Head it with its service, facts labelled.
+    final summary = !title.contains(' · ') &&
+        title.contains(', ') &&
+        details.isNotEmpty &&
+        invoiceHeading != cleanHeading;
     final facts = details.isEmpty
         ? detailRows
         : [
             if (enteredDetailSegments.isNotEmpty)
               'Details: ${withCityNames(enteredDetailSegments.join(' · '))}',
-            for (final d in cleanDetails)
+            for (final d in summary ? invoiceDetails : cleanDetails)
               if (d.label != 'Calculation')
                 '${short[d.label] ?? d.label}: ${withCityNames(d.value)}',
           ];

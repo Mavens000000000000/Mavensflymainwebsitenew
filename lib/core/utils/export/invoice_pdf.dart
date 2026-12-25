@@ -182,12 +182,60 @@ Future<Uint8List> buildInvoicePdfBytes(
   pw.Widget itemCell(InvoiceItem item) {
     // On an invoice in SAR no line prints a rate of its own: the
     // invoice's one rate is printed under the total.
-    final shown = [
-      for (final d in item.cleanDetails)
+    // Every entered fact prints, labelled (owner, 25 Dec): the
+    // statement's tidy suppression dropped guest, hotel, city and
+    // check-in from a comma-summary line because its title already
+    // ran them together. The invoice is the document of record.
+    var shown = [
+      for (final d in item.invoiceDetails)
         if (d.label != kRupeeSourceLabel &&
             !(inFx && (d.label == 'Rate of exchange' || d.label == 'ROE')))
           d,
     ];
+    // Facts stand in reading order whatever order the form kept
+    // them: who, what, where, then check-in beside check-out.
+    const order = [
+      'Guest name', 'Passenger name', 'Hotel', 'City', 'Room category',
+      'Room type', 'Check-in', 'Check-out', 'Nights', 'Rooms', 'Adults',
+      'Children', 'Infants', 'Guests', 'Meal plan', 'Booking reference',
+      'Confirmation number', 'Visa type', 'Country', 'Sector', 'Airline',
+      'PNR', 'Ticket number', 'Travel date', 'Return date', 'Pickup',
+      'Drop-off', 'Vehicle', 'Package', 'Destination', 'Description',
+      'Calculation', 'Priced at',
+    ];
+    int rank(ItemDetail d) {
+      final i = order.indexOf(d.label);
+      return i < 0 ? 50 : i;
+    }
+
+    final indexed = shown.indexed.toList()
+      ..sort((a, b) {
+        final byRank = rank(a.$2).compareTo(rank(b.$2));
+        return byRank != 0 ? byRank : a.$1.compareTo(b.$1);
+      });
+    shown = [for (final e in indexed) e.$2];
+    // A hotel stay says its nights: entered, or the days between
+    // the entered check-in and check-out when the form kept only
+    // those. Nothing is invented beyond that subtraction.
+    if (!shown.any((d) => d.label == 'Nights')) {
+      DateTime? day(String label) {
+        for (final d in shown) {
+          if (d.label == label) return DateTime.tryParse(d.value.trim());
+        }
+        return null;
+      }
+
+      final from = day('Check-in'), to = day('Check-out');
+      if (from != null && to != null && to.isAfter(from)) {
+        final nights = to.difference(from).inDays;
+        final at = shown.indexWhere((d) => d.label == 'Check-out');
+        shown = [
+          ...shown.sublist(0, at + 1),
+          ItemDetail('Nights', '$nights'),
+          ...shown.sublist(at + 1),
+        ];
+      }
+    }
     // The entered detail after the heading ("Visa · Umrah Visa ·
     // Saudia · 15 Days …") must print even when the line also carries
     // facts (e.g. only "Travellers 3"): dropping it left invoices
@@ -195,10 +243,17 @@ Future<Uint8List> buildInvoicePdfBytes(
     // not repeated.
     final rest = item.enteredDetailSegments;
     final facts = [
-      // Per service, rate first — per person, except transport
-      // whose rate is per vehicle for the route (owner rule). A
-      // hotel line's figure is its per-person share of the room
-      // total, labelled as such.
+      // The entered facts first, in the order they were entered:
+      // guest, hotel, city, check-in, check-out, nights, adults,
+      // room category — then the money working.
+      ...shown.where((d) => d.label != 'Priced at'),
+      // Always: however many facts the line carries, the entered
+      // hotel / airline / visa wording prints (owner, 19 Dec).
+      if (rest.isNotEmpty) ItemDetail('Details', rest.join(' · ')),
+      // Per service — per person, except transport whose rate is
+      // per vehicle for the route (owner rule). A hotel line's
+      // figure is its per-person share of the room total, labelled
+      // as such.
       if (!isReceipt)
         ItemDetail(
           isTransportLine(item) ? 'Per vehicle' : 'Per person',
@@ -209,24 +264,33 @@ Future<Uint8List> buildInvoicePdfBytes(
             unit: inFx ? item.unitFx : item.unitPkr,
           ),
         ),
-      // Always: however many facts the line carries, the entered
-      // hotel / airline / visa wording prints (owner, 19 Dec).
-      if (rest.isNotEmpty) ItemDetail('Details', rest.join(' · ')),
-      ...shown,
+      ...shown.where((d) => d.label == 'Priced at'),
     ];
     if (facts.isEmpty && rest.isEmpty) {
       return pw.Text(withCityNames(item.title), style: body);
     }
-    pw.Widget fact(String label, String value) => pw.RichText(
+    // An entered date prints as a date a customer reads
+    // (23 Dec 2026), not as the form stored it (2026-12-23).
+    String shownValue(ItemDetail d) {
+      if (d.label.toLowerCase().contains('date') ||
+          d.label == 'Check-in' ||
+          d.label == 'Check-out') {
+        final parsed = DateTime.tryParse(d.value.trim());
+        if (parsed != null) return DateFormat('d MMM y').format(parsed);
+      }
+      return d.value;
+    }
+
+    pw.Widget fact(ItemDetail d) => pw.RichText(
       text: pw.TextSpan(
         children: [
           pw.TextSpan(
-            text: '$label  ',
-            style: const pw.TextStyle(fontSize: 7.5, color: mfMuted),
+            text: '${d.label}  ',
+            style: const pw.TextStyle(fontSize: 8, color: mfMuted),
           ),
           pw.TextSpan(
-            text: withCityNames(value),
-            style: const pw.TextStyle(fontSize: 8.5, color: mfInk),
+            text: withCityNames(shownValue(d)),
+            style: const pw.TextStyle(fontSize: 9, color: mfInk),
           ),
         ],
       ),
@@ -250,7 +314,7 @@ Future<Uint8List> buildInvoicePdfBytes(
       crossAxisAlignment: pw.CrossAxisAlignment.start,
       children: [
         pw.Text(
-          item.cleanHeading,
+          item.invoiceHeading,
           style: pw.TextStyle(
             fontSize: 10,
             fontWeight: pw.FontWeight.bold,
@@ -270,13 +334,13 @@ Future<Uint8List> buildInvoicePdfBytes(
               child: pw.Row(
                 crossAxisAlignment: pw.CrossAxisAlignment.start,
                 children: [
-                  pw.Expanded(child: fact(row.$1.label, row.$1.value)),
+                  pw.Expanded(child: fact(row.$1)),
                   if (row.$2 != null || !wide(row.$1)) ...[
                     pw.SizedBox(width: 8),
                     pw.Expanded(
                       child: row.$2 == null
                           ? pw.SizedBox()
-                          : fact(row.$2!.label, row.$2!.value),
+                          : fact(row.$2!),
                     ),
                   ],
                 ],
