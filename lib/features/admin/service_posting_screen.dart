@@ -1768,19 +1768,25 @@ List<PostingField> keyFields(PostingBoard board) {
   const ceoKeys = {'farePkr','taxesPkr','costPkr','airlineRefundPkr','refundToCustomerPkr'};
   final fields = [
     for (final f in keyFields(board))
-      if (!ceoKeys.contains(f.key) && f.key != 'salePkr') f,
+      // The CEO block below carries Vendor once (cost vendor, falling
+      // back to the sheet vendor); the sheet field beside it printed
+      // the same vendor twice and squeezed the paper (26 Dec).
+      if (!ceoKeys.contains(f.key) &&
+          f.key != 'salePkr' &&
+          !(board.ceoAmounts && f.key == 'vendor'))
+        f,
   ];
   String amt(num v) => v == 0 ? '' : '${v.round()}';
   final headers = <String>[
     'Row',
-    for (final f in fields) f.label,
+    for (final f in fields) f.label == 'Status' ? 'Entry status' : f.label,
     'Agent / customer',
     if (board.ceoAmounts) ...[
       'Fare (PKR)','Taxes (PKR)','Cost (PKR)','Selling (PKR)','Margin (PKR)',
       'Refund from airline (PKR)','Refund to customer (PKR)','Vendor',
     ] else
       'Sale (PKR)',
-    'Reason for not posting','Status','Invoice','Posting reference',
+    'Reason for not posting','Posting status','Invoice','Posting reference',
     'Manual notes',
   ];
   return (

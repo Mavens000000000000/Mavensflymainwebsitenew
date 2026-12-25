@@ -174,6 +174,15 @@ String _sheetNameFrom(String filename) {
 /// Every report carries the company logo, name, contact line, report
 /// number and date; [note] adds a highlighted summary line and
 /// [signature] appends an authorized-signature area (for statements).
+///
+/// A table too wide to read on one landscape page is never squeezed
+/// into ribbons (owner, 26 Dec: Travellers Ticket, 25 columns, every
+/// cell breaking word by word over 32 pages). It prints in column
+/// panels — each panel fits the page at a readable size and repeats
+/// the first columns (row, status, name) so a row can be followed
+/// across panels. The columns ticked in the print chooser are the
+/// only ones that reach the paper; unticking columns can bring a
+/// report back to a single panel.
 Future<void> exportPdf(
     String title, List<String> headers, List<List<String>> rows,
     {String? note,
@@ -187,108 +196,165 @@ Future<void> exportPdf(
       reportKey: reportKey,
       initiallyHidden: initiallyHidden);
   if (chosen == null) return;
-  headers = chosen.headers;
-  rows = chosen.rows;
-  docSettings ??= await mfDocSettings();
+  final bytes = await buildExportPdfBytes(title, chosen.headers, chosen.rows,
+      note: note, signature: signature, docSettings: docSettings);
+  await deliverPdf(bytes, title);
+}
+
+/// The paper itself, split from [exportPdf] so a test can build the
+/// exact bytes the owner prints and read the pages back.
+Future<Uint8List> buildExportPdfBytes(
+    String title, List<String> headers, List<List<String>> rows,
+    {String? note,
+    bool signature = false,
+    Map<String, dynamic>? docSettings}) async {
   final theme = await mfDocTheme();
   final doc = pw.Document(theme: theme);
-  final columns = pdfColumns(headers, rows,
-      page: PdfPageFormat.a4.landscape.width - 56,
-      wide: paperLetters(doc, theme));
+  final pageWidth = PdfPageFormat.a4.landscape.width - 40;
+  final panels = pdfColumnPanels(headers, rows,
+      page: pageWidth, wide: paperLetters(doc, theme));
   final logo = await mfLogoImage();
   final now = DateTime.now();
   final refNo = 'MF-RPT-${now.year % 100}'
       '${now.month.toString().padLeft(2, '0')}'
       '${now.day.toString().padLeft(2, '0')}-'
       '${(now.millisecondsSinceEpoch % 10000).toString().padLeft(4, '0')}';
-  doc.addPage(
-    pw.MultiPage(
-      maxPages: 10000, // owner: unlimited — a long statement/ledger must never die at page 20
-      pageFormat: PdfPageFormat.a4.landscape,
-      margin: const pw.EdgeInsets.all(28),
-      header: (context) => pw.Column(
-        crossAxisAlignment: pw.CrossAxisAlignment.start,
-        children: [
-          mfDocHeader(
-              docType: title,
-              number: refNo,
-              date: now.toString().substring(0, 16),
-              logo: logo),
-          pw.SizedBox(height: 8),
-        ],
-      ),
-      build: (context) => [
-        if (note != null) ...[
-          pw.Text(note,
-              style: pw.TextStyle(
-                  fontSize: 9.5,
-                  color: mfNavy,
-                  fontWeight: pw.FontWeight.bold)),
-          pw.SizedBox(height: 6),
-        ],
-        // Light premium table: pale blue header band with navy text —
-        // no heavy dark fills anywhere on the page.
-        pw.TableHelper.fromTextArray(
-          headers: headers,
-          data: rows,
-          columnWidths: {
-            for (final (i, w) in columns.widths.indexed)
-              i: pw.FixedColumnWidth(w),
-          },
-          cellAlignments: {
-            for (final i in columns.figures) i: pw.Alignment.topRight,
-          },
-          headerAlignments: {
-            for (final i in columns.figures) i: pw.Alignment.centerRight,
-          },
-          headerStyle: pw.TextStyle(
-              color: mfNavy,
-              fontSize: 9 * columns.scale,
-              fontWeight: pw.FontWeight.bold),
-          headerDecoration: const pw.BoxDecoration(
-            color: PdfColor.fromInt(0xFFE8F2FC),
-            border: pw.Border(
-                bottom: pw.BorderSide(color: mfAccent, width: 0.8)),
-          ),
-          cellStyle: pw.TextStyle(fontSize: 8.5 * columns.scale),
-          oddRowDecoration: const pw.BoxDecoration(color: mfPaper),
-          border: null,
-          cellPadding: pw.EdgeInsets.symmetric(
-              horizontal: 6 * columns.scale, vertical: 4),
+  for (final (p, panel) in panels.indexed) {
+    final pHeaders = [for (final i in panel) headers[i]];
+    final pRows = [
+      for (final r in rows)
+        [for (final i in panel) i < r.length ? r[i] : ''],
+    ];
+    final columns = pdfColumns(pHeaders, pRows,
+        page: pageWidth, wide: paperLetters(doc, theme));
+    final partNote = panels.length < 2
+        ? note
+        : [
+            if (note != null && note.isNotEmpty) note,
+            'Part ${p + 1} of ${panels.length} — columns '
+                '${(p == 0 ? panel.first : panel[headers.length > 12 ? 3 : 2]) + 1}'
+                '–${panel.last + 1} of ${headers.length}'
+                '${p == 0 ? '' : ' (first columns repeated)'}',
+          ].join(' · ');
+    doc.addPage(
+      pw.MultiPage(
+        maxPages: 10000, // owner: unlimited — a long statement/ledger must never die at page 20
+        pageFormat: PdfPageFormat.a4.landscape,
+        margin: const pw.EdgeInsets.fromLTRB(20, 16, 20, 14),
+        // Compact report header: the full document header ate a fifth
+        // of every landscape page, so a long report ran to twice the
+        // pages. Logo, title and reference on one line instead.
+        header: (context) => pw.Column(
+          crossAxisAlignment: pw.CrossAxisAlignment.start,
+          children: [
+            pw.Row(
+              crossAxisAlignment: pw.CrossAxisAlignment.center,
+              children: [
+                if (logo != null) pw.Image(logo, height: 34),
+                pw.Spacer(),
+                pw.Column(
+                  crossAxisAlignment: pw.CrossAxisAlignment.end,
+                  children: [
+                    pw.Text(title.toUpperCase(),
+                        style: pw.TextStyle(
+                            color: mfNavy,
+                            fontSize: 13,
+                            fontWeight: pw.FontWeight.bold,
+                            letterSpacing: 1.2)),
+                    pw.Text('$refNo · ${now.toString().substring(0, 16)}',
+                        style: const pw.TextStyle(
+                            fontSize: 7.5, color: mfMuted)),
+                  ],
+                ),
+              ],
+            ),
+            pw.SizedBox(height: 5),
+            pw.Container(height: 1.6, color: mfNavy),
+            pw.SizedBox(height: 7),
+          ],
         ),
-        if (signature) ...[
-          pw.SizedBox(height: 34),
-          pw.Row(
-            mainAxisAlignment: pw.MainAxisAlignment.end,
-            children: [
-              pw.Column(children: [
-                pw.Container(
-                    width: 170,
-                    decoration: const pw.BoxDecoration(
-                        border: pw.Border(
-                            top: pw.BorderSide(width: 0.7)))),
-                pw.SizedBox(height: 3),
-                pw.Text('Authorized Signature',
-                    style: const pw.TextStyle(
-                        fontSize: 8.5, color: PdfColors.grey700)),
-              ]),
-            ],
+        build: (context) => [
+          if (partNote != null) ...[
+            pw.Text(partNote,
+                style: pw.TextStyle(
+                    fontSize: 9.5,
+                    color: mfNavy,
+                    fontWeight: pw.FontWeight.bold)),
+            pw.SizedBox(height: 6),
+          ],
+          // Light premium table: pale blue header band with navy text —
+          // no heavy dark fills anywhere on the page.
+          pw.TableHelper.fromTextArray(
+            headers: pHeaders,
+            data: pRows,
+            columnWidths: {
+              for (final (i, w) in columns.widths.indexed)
+                i: pw.FixedColumnWidth(w),
+            },
+            cellAlignments: {
+              for (final i in columns.figures) i: pw.Alignment.topRight,
+            },
+            headerAlignments: {
+              for (final i in columns.figures) i: pw.Alignment.centerRight,
+            },
+            headerStyle: pw.TextStyle(
+                color: mfNavy,
+                fontSize: 9 * columns.scale,
+                fontWeight: pw.FontWeight.bold),
+            headerDecoration: const pw.BoxDecoration(
+              color: PdfColor.fromInt(0xFFE8F2FC),
+              border: pw.Border(
+                  bottom: pw.BorderSide(color: mfAccent, width: 0.8)),
+            ),
+            cellStyle: pw.TextStyle(fontSize: 8.5 * columns.scale),
+            oddRowDecoration: const pw.BoxDecoration(color: mfPaper),
+            border: null,
+            cellPadding: pw.EdgeInsets.symmetric(
+                horizontal: 6 * columns.scale, vertical: 3.5),
           ),
+          if (signature && p == panels.length - 1) ...[
+            pw.SizedBox(height: 34),
+            pw.Row(
+              mainAxisAlignment: pw.MainAxisAlignment.end,
+              children: [
+                pw.Column(children: [
+                  pw.Container(
+                      width: 170,
+                      decoration: const pw.BoxDecoration(
+                          border: pw.Border(
+                              top: pw.BorderSide(width: 0.7)))),
+                  pw.SizedBox(height: 3),
+                  pw.Text('Authorized Signature',
+                      style: const pw.TextStyle(
+                          fontSize: 8.5, color: PdfColors.grey700)),
+                ]),
+              ],
+            ),
+          ],
         ],
-      ],
-      footer: (context) => pw.Column(
-        children: [
-          mfDocFooter(docSettings: docSettings),
-          pw.SizedBox(height: 2),
-          pw.Align(
-            alignment: pw.Alignment.centerRight,
-            child: pw.Text(
-                'Page ${context.pageNumber} of ${context.pagesCount}',
-                style: const pw.TextStyle(fontSize: 7, color: mfMuted)),
-          ),
-        ],
+        footer: (context) => pw.Column(
+          children: [
+            pw.Container(height: 0.6, color: mfLine),
+            pw.SizedBox(height: 4),
+            pw.Row(
+              children: [
+                pw.Expanded(
+                  child: pw.Text(
+                      'MavensFly Travel & Tours (Pvt) Ltd · 3rd Floor, '
+                      'City Star Centre, 51-B, Main Maulana Shaukat Ali '
+                      'Road, Lahore · ticketing@mavensflytravel.com',
+                      style:
+                          const pw.TextStyle(fontSize: 7, color: mfMuted)),
+                ),
+                pw.Text(
+                    'Page ${context.pageNumber} of ${context.pagesCount}',
+                    style: const pw.TextStyle(fontSize: 7, color: mfMuted)),
+              ],
+            ),
+          ],
+        ),
       ),
-    ),
-  );
-  await deliverPdf(await doc.save(), title);
+    );
+  }
+  return doc.save();
 }
