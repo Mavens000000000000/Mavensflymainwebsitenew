@@ -36,6 +36,8 @@ import '../../data/invoice_costs.dart'
         perPersonCostWords,
         perVehicleCostWords,
         saysOurPrice,
+        settledCostBill,
+        settledCostBillRef,
         staffCostDetails,
         withoutOurRate;
 import '../../data/cost_steps.dart' show costBillRef;
@@ -2103,7 +2105,7 @@ class _VoucherDetailDialog extends ConsumerWidget {
     // A vendor bill's reference is `<invoice>-COST-<n>`, never the
     // invoice number: resolve the linked invoice so Costs and
     // vendors / Edit invoice stand on this popup too (owner, 22 Dec).
-    InvoiceDoc? doc = linkedInvoiceOf(t, docs);
+    InvoiceDoc? doc = linkedInvoiceOf(t, docs, txns: all);
     if (doc == null) {
       for (final x in docs) {
         if (x.number == t.refNo) {
@@ -2210,9 +2212,29 @@ class _VoucherDetailDialog extends ConsumerWidget {
       addFact(f.l, f.v);
     }
     if (doc != null) {
-      for (final item in doc.items) {
+      // A bill / payment settling one shows that vendor's line(s)
+      // only, never the invoice's other services.
+      final billRef = settledCostBillRef(t, txns: all);
+      var indexes = costLineIndexesOf(
+          settledCostBill(t, all)?.description ?? t.description);
+      if (indexes.isEmpty && billRef != null) {
+        final n = int.tryParse(
+            billRef.substring(billRef.lastIndexOf('-COST-') + 6));
+        if (n != null && n >= 1) indexes = [n - 1];
+      }
+      final items = billRef == null
+          ? doc.items
+          : [
+              for (final i in indexes)
+                if (i < doc.items.length) doc.items[i],
+            ];
+      for (final item in items) {
         for (final f in item.details) {
-          addFact(f.label, f.value);
+          // Vendor paper facts: our selling rate is not one.
+          if (billRef != null && saysOurPrice('${f.label}: ${f.value}')) {
+            continue;
+          }
+          addFact(f.label, withoutOurRate(f.value));
         }
       }
     }
@@ -2469,9 +2491,9 @@ class _VoucherDetailDialog extends ConsumerWidget {
                   DetailRow('In ${t.currency}',
                       '${t.currency} ${_n.format(t.amountFx)} at '
                       '${t.fxRate} = ${_rs(t.amountPkr)}'),
-                if (staffCostDetails(t, docs).isNotEmpty) ...[
+                if (staffCostDetails(t, docs, txns: all).isNotEmpty) ...[
                   section('VENDOR COST — TO PAY'),
-                  for (final line in staffCostDetails(t, docs))
+                  for (final line in staffCostDetails(t, docs, txns: all))
                     Padding(
                       padding: const EdgeInsets.only(bottom: 4),
                       child: Text(line,
@@ -2515,8 +2537,8 @@ class _VoucherDetailDialog extends ConsumerWidget {
                   if (t.createdAt != null)
                     ('Entered on', d.format(t.createdAt!)),
                 ]),
-                if ((staffCostDetails(t, docs).isNotEmpty
-                        ? staffCostDetails(t, docs).join('\n')
+                if ((staffCostDetails(t, docs, txns: all).isNotEmpty
+                        ? staffCostDetails(t, docs, txns: all).join('\n')
                         : t.description)
                     .trim()
                     .isNotEmpty) ...[
@@ -2530,8 +2552,8 @@ class _VoucherDetailDialog extends ConsumerWidget {
                       border: Border.all(color: cc.line),
                     ),
                     child: SelectableText(
-                        staffCostDetails(t, docs).isNotEmpty
-                            ? staffCostDetails(t, docs).join('\n')
+                        staffCostDetails(t, docs, txns: all).isNotEmpty
+                            ? staffCostDetails(t, docs, txns: all).join('\n')
                             : t.description,
                         style: AppType.bodySmall(color: cc.textPrimary)
                             .copyWith(fontSize: 13.5, height: 1.45)),
@@ -5738,7 +5760,7 @@ class _PartyStatementDialog extends ConsumerWidget {
         paper.addAll(once);
         continue;
       }
-      final cost = staffCostDetails(t, docs);
+      final cost = staffCostDetails(t, docs, txns: txns);
       rows.addAll(row(cost.isEmpty ? t.description : cost.join(' · ')));
       paper.addAll(
           row(statementEntryDetails(t, docs, fallback: '').join(' · ')));
@@ -8552,20 +8574,15 @@ List<String> voucherDetailLines(FinTxn txn, List<InvoiceDoc> docs,
   // A cost bill / reversal never equals the invoice number, so the
   // exact match above misses it: resolve by the linked invoice id,
   // else by the `<invoice>-COST-` reference prefix.
-  if (invoice == null) {
-    for (final d in docs) {
-      if (d.kind != 'invoice') continue;
-      if ((txn.invoiceId ?? '').isNotEmpty && d.id == txn.invoiceId) {
-        invoice = d;
-        break;
-      }
-      if (d.number.isNotEmpty &&
-          txn.refNo.startsWith('${d.number}-COST-')) {
-        invoice = d;
-        break;
-      }
-    }
-  }
+  // A payment settling a bill: its own reference is the payment
+  // number, the bill stands in billId / its words. Resolve through
+  // the bill or the paper shows only "Entered by" (owner, 26 Dec).
+  final settledRef = settledCostBillRef(txn, txns: txns);
+  final settledBill = settledCostBill(txn, txns);
+  final vendorPaper = txn.voucher == VoucherType.bill ||
+      txn.refNo.contains('-COST-') ||
+      settledRef != null;
+  invoice ??= linkedInvoiceOf(txn, docs, txns: txns);
   // The bill a reversal takes back, for reversals whose own
   // description is only "Reversal of …".
   FinTxn? reversedBill;
@@ -8578,7 +8595,8 @@ List<String> voucherDetailLines(FinTxn txn, List<InvoiceDoc> docs,
       }
     }
   }
-  final costWords = reversedBill?.description.trim() ?? '';
+  final costWords =
+      (reversedBill ?? settledBill)?.description.trim() ?? '';
   final lineIndex = costLineIndexOf(
       txn.description.isNotEmpty && costLineIndexOf(txn.description) != null
           ? txn.description
@@ -8593,7 +8611,8 @@ List<String> voucherDetailLines(FinTxn txn, List<InvoiceDoc> docs,
           ? txn.description
           : costWords);
   if (costIndexes.isEmpty) {
-    final m = RegExp(r'-COST-(\d+)').firstMatch(txn.refNo);
+    final m = RegExp(r'-COST-(\d+)')
+        .firstMatch(settledRef ?? txn.refNo);
     final n = m == null ? null : int.tryParse(m.group(1)!);
     if (n != null && n >= 1) costIndexes = [n - 1];
   }
@@ -8606,6 +8625,8 @@ List<String> voucherDetailLines(FinTxn txn, List<InvoiceDoc> docs,
       if ((named.paymentMethod ?? '').isNotEmpty)
         'Method: ${named.paymentMethod}',
     ],
+    if (settledRef != null && txn.refNo != settledRef)
+      'Against vendor bill $settledRef',
     if (invoice != null && txn.refNo != invoice.number)
       'Against invoice ${invoice.number}',
     if (reversedBill != null &&
@@ -8629,8 +8650,7 @@ List<String> voucherDetailLines(FinTxn txn, List<InvoiceDoc> docs,
       // the vendor COST, so no selling price or price calculation
       // is printed here, neither as a fact nor in the title ("@ SAR
       // 555" on a line made from a quotation).
-      if (txn.voucher == VoucherType.bill ||
-          txn.refNo.contains('-COST-')) ...[
+      if (vendorPaper) ...[
         for (final i in costIndexes)
           if (i < invoice.items.length) ...[
             '${invoice.items[i].qty > 1 && !isLegacyPerPersonTransport(invoice.items[i]) ? '${invoice.items[i].qty} × ' : ''}'
@@ -8665,9 +8685,7 @@ List<String> voucherDetailLines(FinTxn txn, List<InvoiceDoc> docs,
     // posts — for this vendor's service only. A bill that carries the
     // working it was entered with is told in those words: a hotel cost
     // per room per night, or for the whole stay, is no sum per person.
-    if (invoice != null &&
-        (txn.voucher == VoucherType.bill ||
-            txn.refNo.contains('-COST-'))) ...[
+    if (invoice != null && vendorPaper) ...[
       () {
         final inv = invoice!;
         // The working the bill was entered with, as the costing window
@@ -8676,7 +8694,10 @@ List<String> voucherDetailLines(FinTxn txn, List<InvoiceDoc> docs,
         // rate worked back from the sum the vendor did not quote. Only
         // an old total-only bill, or one whose words no longer come to
         // the rupees posted, has its unit rate derived below.
-        for (final entry in [txn, ?reversedBill]) {
+        for (final entry in [
+          if (txn.voucher != VoucherType.payment) txn,
+          ?reversedBill
+        ]) {
           final working = enteredCostWorking(entry);
           if (working.isNotEmpty) return 'Calculation: $working';
         }
@@ -8699,6 +8720,8 @@ List<String> voucherDetailLines(FinTxn txn, List<InvoiceDoc> docs,
             '${perVehicle ? perVehicleCostWords(currency: foreign ? txn.currency : 'PKR', perVehicleFx: unitFx, vehicles: units, fxAmount: txn.amountFx, fxRate: txn.fxRate, amountPkr: txn.amountPkr) : perPersonCostWords(currency: foreign ? txn.currency : 'PKR', perPersonFx: unitFx, persons: units, fxAmount: txn.amountFx, fxRate: txn.fxRate, amountPkr: txn.amountPkr)}';
       }(),
     ],
+    for (final f in txn.details)
+      if (f.v.trim().isNotEmpty) '${f.l}: ${f.v}',
     if (txn.createdBy.isNotEmpty)
       'Entered by ${txn.createdBy}'
           '${txn.createdAt == null ? '' : ' on ${DateFormat('d MMM y, HH:mm').format(txn.createdAt!.toLocal())}'}',

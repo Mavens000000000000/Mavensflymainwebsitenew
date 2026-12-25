@@ -28,6 +28,7 @@ import '../../data/invoice_costs.dart'
         isReversedCostPair,
         linkedInvoiceOf,
         passengerNamesOnLine,
+        settledCostBillRef,
         staffCostDetails,
         statementServiceOf;
 import '../../data/fx_api.dart';
@@ -2343,6 +2344,7 @@ class _StatementEntryDialog extends ConsumerWidget {
         a.id: a.name,
     };
     final docs = ref.watch(invoicesProvider).value ?? const <InvoiceDoc>[];
+    final allTxns = ref.watch(finTxnsProvider).value ?? const <FinTxn>[];
     final byNumber = {
       for (final doc in docs)
         if (doc.kind == 'invoice') doc.number: doc,
@@ -2353,6 +2355,7 @@ class _StatementEntryDialog extends ConsumerWidget {
     // The entry's own paper before the invoice it is for: a receipt is found
     // whatever the order the papers come in.
     InvoiceDoc? doc = docs.where((x) => x.number == txn.refNo).firstOrNull;
+    doc ??= linkedInvoiceOf(txn, docs, txns: allTxns);
     for (final x in doc == null ? docs : const <InvoiceDoc>[]) {
       if ((txn.invoiceId != null && x.id == txn.invoiceId) ||
           (invoiceNo.isNotEmpty && x.number == invoiceNo)) {
@@ -2366,7 +2369,9 @@ class _StatementEntryDialog extends ConsumerWidget {
     // Nor is the entry that takes his bill back, which every change of a
     // cost writes: both offer his voucher. The customer's invoice carries
     // what we sell at, and stays in reach by its own name.
-    final vendorsPaper = costBill || costBillRef(txn) != null;
+    final vendorsPaper = costBill ||
+        costBillRef(txn) != null ||
+        settledCostBillRef(txn, txns: allTxns) != null;
     final bank = ref.watch(paymentSettingsProvider).value;
     final settings = ref.watch(docSettingsProvider).value;
     final detailLines = line.details
@@ -2376,7 +2381,6 @@ class _StatementEntryDialog extends ConsumerWidget {
         .toList();
     // Every leg of a multi-leg journal (same voucher number), so the
     // popup shows the whole voucher, not only this account's leg.
-    final allTxns = ref.watch(finTxnsProvider).value ?? const <FinTxn>[];
     final legs = txn.voucher == VoucherType.journal
         ? [
             for (final t in allTxns)
@@ -2463,9 +2467,9 @@ class _StatementEntryDialog extends ConsumerWidget {
               // bill shows what the vendor is to be paid — bill
               // number, linked invoice, passengers, per-pax Riyal +
               // PKR — not only the invoice's selling side below.
-              if (staffCostDetails(txn, docs).isNotEmpty) ...[
+              if (staffCostDetails(txn, docs, txns: allTxns).isNotEmpty) ...[
                 _entrySection('VENDOR COST — TO PAY'),
-                for (final line in staffCostDetails(txn, docs))
+                for (final line in staffCostDetails(txn, docs, txns: allTxns))
                   Padding(
                     padding: const EdgeInsets.only(bottom: 4),
                     child: Text(line,
@@ -2491,8 +2495,8 @@ class _StatementEntryDialog extends ConsumerWidget {
                 DetailRow('Account email', party.email),
               DetailRow(
                   'Narration',
-                  staffCostDetails(txn, docs).isNotEmpty
-                      ? staffCostDetails(txn, docs).join('\n')
+                  staffCostDetails(txn, docs, txns: allTxns).isNotEmpty
+                      ? staffCostDetails(txn, docs, txns: allTxns).join('\n')
                       : txn.narration),
               if (txn.serviceLabel.isNotEmpty)
                 DetailRow('Service', txn.serviceLabel),
@@ -2551,7 +2555,7 @@ class _StatementEntryDialog extends ConsumerWidget {
               if (doc != null) ...[
                 _entrySection(doc.kind == 'receipt'
                     ? 'RECEIPT'
-                    : staffCostDetails(txn, docs).isNotEmpty
+                    : staffCostDetails(txn, docs, txns: allTxns).isNotEmpty
                         ? 'LINKED INVOICE (SELLING SIDE)'
                         : 'INVOICE'),
                 DetailRow('Number', doc.number),
@@ -2818,7 +2822,15 @@ String costPassengerNames(FinTxn t, Iterable<InvoiceDoc> invoices) {
   final invoice = linkedInvoiceOf(t, invoices);
   if (invoice == null) return '';
   final names = <String>[];
-  for (final i in costLineIndexesOf(t.description)) {
+  var indexes = costLineIndexesOf(t.description);
+  if (indexes.isEmpty) {
+    final ref = settledCostBillRef(t);
+    final n = ref == null
+        ? null
+        : int.tryParse(ref.substring(ref.lastIndexOf('-COST-') + 6));
+    if (n != null && n >= 1) indexes = [n - 1];
+  }
+  for (final i in indexes) {
     if (i >= invoice.items.length) continue;
     for (final n in passengerNamesOnLine(invoice.items[i])) {
       if (!names.contains(n)) names.add(n);
@@ -2843,7 +2855,13 @@ String statementInvoiceNo(FinTxn t, Map<String, InvoiceDoc> invoiceByNumber) {
   }
   final settled = invoiceNumberFromReceipt(t.refNo);
   if (invoiceByNumber.containsKey(settled)) return settled;
-  return RegExp(r'MF-INV-[A-Z0-9-]+').firstMatch(t.description)?[0] ?? '';
+  // A payment's words name the bill it settles
+  // ("against MF-INV-…-COST-1"): the invoice is the part before
+  // -COST-, never the whole bill reference.
+  final named = RegExp(r'MF-INV-[A-Z0-9-]+').firstMatch(t.description)?[0] ?? '';
+  final cut = named.indexOf('-COST-');
+  final plain = cut > 0 ? named.substring(0, cut) : named;
+  return invoiceByNumber.containsKey(plain) ? plain : '';
 }
 
 /// What stands under "Invoice no.": the invoice's number, or that the money

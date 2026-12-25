@@ -413,7 +413,7 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
     // the screen our staff reads whom an older bill is for; the PDF and
     // the Excel may go to the vendor and never say it.
     String said(FinTxn t) {
-      final cost = staffCostDetails(t, docs);
+      final cost = staffCostDetails(t, docs, txns: txns);
       return cost.isEmpty ? t.description : cost.join(' · ');
     }
 

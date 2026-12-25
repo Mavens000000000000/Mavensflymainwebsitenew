@@ -163,12 +163,56 @@ List<int> costLineIndexesOf(String description) => [
 /// General Ledger, voucher popup, recent entries) resolves through
 /// this one rule, so a vendor bill never opens as a bare entry with
 /// only the selling side behind it (owner, 22 Dec).
-InvoiceDoc? linkedInvoiceOf(FinTxn txn, Iterable<InvoiceDoc> invoices) {
+/// The vendor bill an entry is, cancels, or settles. A payment's own
+/// reference is its payment number (`MF-VPV-…`), never the bill's: the
+/// bill stands in [FinTxn.billId] and in the payment's words
+/// ("Payment to … against MF-INV-…-COST-1"). Reading only the
+/// reference left the payment voucher with no entered detail at all —
+/// Details said only who entered it (owner, 26 Dec,
+/// MF-VPV-261222-518701 against a hotel COST-1 bill).
+String? settledCostBillRef(FinTxn txn, {Iterable<FinTxn> txns = const []}) {
+  if (txn.refNo.contains('-COST-')) {
+    return txn.refNo.endsWith('-REV')
+        ? txn.refNo.substring(0, txn.refNo.length - 4)
+        : txn.refNo;
+  }
+  if (txn.billId.isNotEmpty) {
+    for (final t in txns) {
+      if (t.id == txn.billId && t.refNo.contains('-COST-')) return t.refNo;
+    }
+  }
+  return RegExp(r'[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*-COST-\d+')
+      .firstMatch(txn.description)?[0];
+}
+
+/// The bill entry itself, when the loaded entries carry it.
+FinTxn? settledCostBill(FinTxn txn, Iterable<FinTxn> txns) {
+  final ref = settledCostBillRef(txn, txns: txns);
+  for (final t in txns) {
+    if (txn.billId.isNotEmpty && t.id == txn.billId) return t;
+    if (ref != null && t.voucher == VoucherType.bill && t.refNo == ref) {
+      return t;
+    }
+  }
+  return null;
+}
+
+InvoiceDoc? linkedInvoiceOf(FinTxn txn, Iterable<InvoiceDoc> invoices,
+    {Iterable<FinTxn> txns = const []}) {
+  final billRef = settledCostBillRef(txn, txns: txns);
+  final bill = settledCostBill(txn, txns);
   for (final d in invoices) {
     if (d.kind != 'invoice') continue;
     if ((txn.invoiceId ?? '').isNotEmpty && d.id == txn.invoiceId) return d;
+    if (bill != null &&
+        (bill.invoiceId ?? '').isNotEmpty &&
+        d.id == bill.invoiceId) {
+      return d;
+    }
     if (d.number.isNotEmpty &&
-        (txn.refNo == d.number || txn.refNo.startsWith('${d.number}-COST-'))) {
+        (txn.refNo == d.number ||
+            txn.refNo.startsWith('${d.number}-COST-') ||
+            (billRef != null && billRef.startsWith('${d.number}-COST-')))) {
       return d;
     }
   }
@@ -439,7 +483,7 @@ String costEntryWords(FinTxn txn) {
   final tags = RegExp(r' — Line \d+: ').allMatches(words);
   if (tags.isEmpty || !txn.refNo.contains('-COST-')) return words;
   // The title ends where the working starts.
-  final working = costWorkingWords(txn);
+  final working = txn.voucher == VoucherType.payment ? '' : costWorkingWords(txn);
   if (working.isNotEmpty) {
     final end = words.indexOf(working);
     return withoutOurRate(words.substring(0, end)) + words.substring(end);
@@ -526,10 +570,12 @@ List<String> passengerNamesOnLine(InvoiceItem item) {
 /// [costStatementDetails] for the windows of our own staff. Nothing while
 /// the bill's invoice is not loaded: they then show its own text, which
 /// names the customer, the booking and the traveller.
-List<String> staffCostDetails(FinTxn txn, Iterable<InvoiceDoc> invoices) =>
-    linkedInvoiceOf(txn, invoices) == null
+List<String> staffCostDetails(FinTxn txn, Iterable<InvoiceDoc> invoices,
+        {Iterable<FinTxn> txns = const []}) =>
+    linkedInvoiceOf(txn, invoices, txns: txns) == null &&
+            settledCostBillRef(txn, txns: txns) == null
         ? const []
-        : costStatementDetails(txn, invoices);
+        : costStatementDetails(txn, invoices, txns: txns);
 
 /// The clean vendor-statement narration of a cost bill (owner,
 /// 22 Dec): vendor bill number, linked invoice number, the costed
@@ -542,22 +588,30 @@ List<String> staffCostDetails(FinTxn txn, Iterable<InvoiceDoc> invoices) =>
 /// an older one is told from the bill alone (its number, the service of
 /// its cost account, the cost): its own text names our customer, and the
 /// line's title with a passport or the rate we sell at.
-List<String> costStatementDetails(
-    FinTxn txn, Iterable<InvoiceDoc> invoices) {
-  if (txn.voucher != VoucherType.bill && !txn.refNo.contains('-COST-')) {
-    return const [];
-  }
-  final invoice = linkedInvoiceOf(txn, invoices);
-  final costAt = txn.refNo.lastIndexOf('-COST-');
+List<String> costStatementDetails(FinTxn txn, Iterable<InvoiceDoc> invoices,
+    {Iterable<FinTxn> txns = const []}) {
+  final billRef = settledCostBillRef(txn, txns: txns);
+  if (billRef == null) return const [];
+  final bill = settledCostBill(txn, txns);
+  final invoice = linkedInvoiceOf(txn, invoices, txns: txns);
+  final costAt = billRef.lastIndexOf('-COST-');
   if (invoice == null && costAt <= 0) return const [];
-  final number = invoice?.number ?? txn.refNo.substring(0, costAt);
+  final number = invoice?.number ?? billRef.substring(0, costAt);
   final items = invoice?.items ?? const <InvoiceItem>[];
   final money = MoneyFormat();
-  final indexes = [
-    for (final i in costLineIndexesOf(txn.description))
+  var indexes = [
+    for (final i in costLineIndexesOf(
+        bill?.description.isNotEmpty == true
+            ? bill!.description
+            : txn.description))
       if (i < items.length) i,
   ];
-  final working = costWorkingWords(txn);
+  // No "Line n" tag anywhere: COST-1 is line 1.
+  if (indexes.isEmpty) {
+    final n = int.tryParse(billRef.substring(costAt + 6));
+    if (n != null && n >= 1 && n - 1 < items.length) indexes = [n - 1];
+  }
+  final working = txn.voucher == VoucherType.payment ? '' : costWorkingWords(txn);
   String costLine() {
     if (working.isNotEmpty) return 'Cost: $working';
     // An old total-only bill: derive the per-pax figure from the
@@ -569,22 +623,25 @@ List<String> costStatementDetails(
           ? '${txn.currency} ${money.format(txn.amountFx / persons)} '
               'per person × $persons persons = '
           : '';
-      return 'Cost: $per${txn.currency} ${money.format(txn.amountFx)} '
+      return '${txn.voucher == VoucherType.payment ? 'Paid' : 'Cost'}: $per${txn.currency} ${money.format(txn.amountFx)} '
           'at ${costRateWords(txn.fxRate)} = PKR ${money.format(txn.amountPkr)}';
     }
     final per = persons > 1
         ? 'PKR ${money.format(txn.amountPkr / persons)} per person '
             '× $persons persons = '
         : '';
-    return 'Cost: ${per}PKR ${money.format(txn.amountPkr)}';
+    return '${txn.voucher == VoucherType.payment ? 'Paid' : 'Cost'}: ${per}PKR ${money.format(txn.amountPkr)}';
   }
 
-  final service = kCostServices[costServiceOf(txn)] ?? 'Service';
-  // The entry that takes a bill back is not a bill.
+  final service =
+      kCostServices[costServiceOf(bill ?? txn)] ?? 'Service';
+  // The entry that takes a bill back is not a bill, and a payment
+  // settling one is named as the payment it is.
   final entry = txn.refNo.endsWith('-REV')
-      ? 'Reversal of vendor bill '
-          '${txn.refNo.substring(0, txn.refNo.length - 4)}'
-      : 'Vendor bill ${txn.refNo}';
+      ? 'Reversal of vendor bill $billRef'
+      : txn.voucher == VoucherType.payment
+          ? 'Payment against vendor bill $billRef'
+          : 'Vendor bill $billRef';
   return [
     '$entry · Against invoice $number',
     if (indexes.isEmpty)
