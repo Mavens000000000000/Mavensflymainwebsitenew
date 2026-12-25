@@ -51,6 +51,7 @@ class _State extends ConsumerState<VisaTravelReportScreen> {
   String _bucket = 'all';
   String _search = '';
   String? _agent;
+  String? _vendor;
   String? _visaType;
   String? _status;
   String? _postedBy;
@@ -103,9 +104,11 @@ class _State extends ConsumerState<VisaTravelReportScreen> {
                 r.name.toLowerCase().contains(q) ||
                 r.passportNumber.toLowerCase().contains(q) ||
                 r.agentName.toLowerCase().contains(q) ||
+                r.vendorName.toLowerCase().contains(q) ||
                 r.ref.toLowerCase().contains(q) ||
                 r.invoice.toLowerCase().contains(q)) &&
             (_agent == null || r.agentName == _agent) &&
+            (_vendor == null || r.vendorName == _vendor) &&
             (_visaType == null || r.visaType == _visaType) &&
             (_status == null || r.status == _status) &&
             (_postedBy == null || r.postedBy == _postedBy) &&
@@ -127,6 +130,7 @@ class _State extends ConsumerState<VisaTravelReportScreen> {
       if (_bucket != 'all') kTravelBuckets[_bucket] ?? _bucket,
       if (_search.trim().isNotEmpty) 'search "${_search.trim()}"',
       if (_agent != null) 'agent $_agent',
+      if (_vendor != null) 'vendor/Shirka $_vendor',
       if (_visaType != null) 'visa type $_visaType',
       if (_status != null) 'status $_status',
       if (_postedBy != null) 'posted by $_postedBy',
@@ -138,20 +142,24 @@ class _State extends ConsumerState<VisaTravelReportScreen> {
     return parts.isEmpty ? 'All records' : parts.join('; ');
   }
 
+  // Posting Date is the first date column (owner, 26 Dec), then the
+  // travel dates in sequence.
   static const _headers = [
-    'S.No', 'Posting Reference', 'Agent', 'Passenger', 'Passport No.',
-    'Visa Type', 'Departure', 'Return', 'Planned Stay', 'Days Remaining',
-    'Travel Status', 'Posting Date', 'Posted By',
+    'S.No', 'Posting Date', 'Departure', 'Return', 'Passenger',
+    'Passport No.', 'Visa Type', 'Agent', 'Vendor / Shirka',
+    'Planned Stay', 'Days Remaining', 'Travel Status',
+    'Posting Reference', 'Posted By',
   ];
 
   List<List<String>> _table(List<VisaTraveller> rows) => [
         for (var i = 0; i < rows.length; i++)
           [
-            '${i + 1}', rows[i].ref, rows[i].agentName, rows[i].name,
-            rows[i].passportNumber, rows[i].visaType,
+            '${i + 1}', rows[i].postedDay,
             travelDate(rows[i].departure), travelDate(rows[i].returnDate),
+            rows[i].name, rows[i].passportNumber, rows[i].visaType,
+            rows[i].agentName, rows[i].vendorName,
             rows[i].stayLabel, rows[i].remaining, rows[i].statusLabel,
-            rows[i].postedDay, rows[i].postedBy,
+            rows[i].ref, rows[i].postedBy,
           ],
       ];
 
@@ -241,7 +249,7 @@ class _State extends ConsumerState<VisaTravelReportScreen> {
     final rows = [
       for (final r in base)
         if (inTravelBucket(r, _bucket)) r,
-    ];
+    ]..sort(travelRowOrder);
     int count(String b) => base.where((r) => inTravelBucket(r, b)).length;
     List<String> distinct(String Function(VisaTraveller) f) =>
         ({for (final r in report.rows) f(r)}..remove('')).toList()..sort();
@@ -296,6 +304,7 @@ class _State extends ConsumerState<VisaTravelReportScreen> {
     Widget rangeChip(String label, DateTimeRange? r,
             void Function(DateTimeRange?) set) =>
         InputChip(
+          avatar: const Icon(Icons.calendar_month_outlined, size: 16),
           label: Text(r == null
               ? label
               : '$label: ${travelDate(ymdOf(r.start))} – '
@@ -376,11 +385,13 @@ class _State extends ConsumerState<VisaTravelReportScreen> {
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               ToolbarSearch(
-                  hint: 'Passenger, passport, agent or posting ref…',
+                  hint: 'Passenger, passport, agent, vendor or posting ref…',
                   width: 290,
                   onChanged: (v) => setState(() => _search = v)),
               drop('Agent', _agent, distinct((r) => r.agentName),
                   (v) => _agent = v),
+              drop('Vendor / Shirka', _vendor,
+                  distinct((r) => r.vendorName), (v) => _vendor = v),
               drop('Visa type', _visaType, distinct((r) => r.visaType),
                   (v) => _visaType = v),
               drop(
@@ -413,9 +424,9 @@ class _State extends ConsumerState<VisaTravelReportScreen> {
                           ? 'Today or overdue'
                           : '≤ $v days',
                   onChanged: (v) => setState(() => _maxRemaining = v)),
-              rangeChip('Departure', _departures, (r) => _departures = r),
-              rangeChip('Return', _returns, (r) => _returns = r),
-              rangeChip('Posted', _postings, (r) => _postings = r),
+              rangeChip('Departure dates', _departures, (r) => _departures = r),
+              rangeChip('Return dates', _returns, (r) => _returns = r),
+              rangeChip('Posting dates', _postings, (r) => _postings = r),
             ]),
         const SizedBox(height: AppSpace.smd),
         Expanded(
@@ -446,7 +457,7 @@ class _Table extends StatelessWidget {
   final void Function(VisaTraveller) onOpen;
 
   static const _w = <double>[
-    44, 118, 170, 180, 112, 100, 104, 104, 86, 136, 196, 104, 120
+    44, 104, 104, 104, 180, 112, 100, 170, 170, 86, 136, 196, 118, 120
   ];
 
   @override
@@ -515,21 +526,22 @@ class _Table extends StatelessWidget {
                                   color: cc.line.withValues(alpha: .6)))),
                       child: Row(children: [
                         text(0, '${i + 1}', color: cc.textTertiary),
-                        text(1, r.ref),
-                        text(2, r.agentName),
-                        text(3, r.name, strong: true),
-                        text(4, r.passportNumber),
-                        text(5, r.visaType),
-                        text(6, travelDate(r.departure)),
-                        text(7, travelDate(r.returnDate)),
-                        text(8, r.stayLabel),
-                        text(9, r.remaining,
+                        text(1, r.postedDay),
+                        text(2, travelDate(r.departure)),
+                        text(3, travelDate(r.returnDate)),
+                        text(4, r.name, strong: true),
+                        text(5, r.passportNumber),
+                        text(6, r.visaType),
+                        text(7, r.agentName),
+                        text(8, r.vendorName),
+                        text(9, r.stayLabel),
+                        text(10, r.remaining,
                             strong: true,
                             color: r.status == 'overdue'
                                 ? cc.error
                                 : cc.textPrimary),
                         cell(
-                            10,
+                            11,
                             Align(
                                 alignment: Alignment.centerLeft,
                                 child: inTravelBucket(r, 'missing')
@@ -540,8 +552,8 @@ class _Table extends StatelessWidget {
                                             r.status == 'incomplete')
                                     : StatusPill(r.statusLabel,
                                         travelStatusColor(r.status)))),
-                        text(11, r.postedDay),
-                        text(12, r.postedBy),
+                        text(12, r.ref),
+                        text(13, r.postedBy),
                       ]),
                     ),
                   );
@@ -702,6 +714,8 @@ class _TravellerDialogState extends State<_TravellerDialog> {
             children: [
               DetailRow('Passport number', r.passportNumber),
               DetailRow('Agent', r.agentName),
+              if (r.vendorName.isNotEmpty)
+                DetailRow('Vendor / Shirka', r.vendorName),
               DetailRow('Nationality', r.nationality),
               DetailRow('Passport expiry', r.passportExpiry),
               DetailRow('Visa type',

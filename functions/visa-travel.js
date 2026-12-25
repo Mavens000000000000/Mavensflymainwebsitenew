@@ -198,6 +198,11 @@ function reportRow(id, row, today, invoice) {
     reversedAt: live ? "" : last.at || "",
     reversedReason: live ? "" : last.reason || "",
     agentId: r.agentId || inv.agentId || "", agentName: account,
+    // The visa vendor / Shirka: the costing vendor chosen for the row
+    // wins, then a vendor named on the row itself. Nothing invented.
+    vendorId: (r.cost && r.cost.vendorId) || "",
+    vendorName: String((r.cost && r.cost.vendorName) || f.vendor ||
+      f.supplier || f.shirka || "").trim(),
     name: f.name || "", passportNumber: f.passportNumber || "",
     visaType: f.visaType || "", nationality: f.nationality || "",
     ...travelStatus(t, today, { posted: !!live }),
@@ -229,5 +234,24 @@ function summarise(rows) {
   };
 }
 
+/**
+ * Report sequence (owner, 26 Dec): earliest travel (departure) date at
+ * the top, later dates below; rows without a departure date stand last,
+ * then return date, then posting moment, then name.
+ */
+function sortRows(rows) {
+  const key = (r) => [r.departure || "9999-12-31", r.return || "9999-12-31",
+    r.postedAt || "", String(r.name || "").toLowerCase()];
+  return [...rows].sort((a, b) => {
+    const ka = key(a), kb = key(b);
+    for (let i = 0; i < ka.length; i++) {
+      const c = String(ka[i]).localeCompare(String(kb[i]));
+      if (c) return c;
+    }
+    return 0;
+  });
+}
+
 module.exports = { COMPANY_TZ, STATUS, companyToday, cleanDate, daysBetween,
-  showDate, checkDates, travelStatus, applyTravelOp, reportRow, summarise };
+  showDate, checkDates, travelStatus, applyTravelOp, reportRow, summarise,
+  sortRows };

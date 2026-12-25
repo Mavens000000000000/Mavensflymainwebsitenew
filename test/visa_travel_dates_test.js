@@ -102,3 +102,17 @@ const nowhere = vt.reportRow("n", { service: "visa",
   posting: { invoice: "MF-INV-11", via: "invoice" } }, today, {});
 assert.strictEqual(nowhere.agentName, "");
 console.log("visa_travel_dates_test: PASS");
+
+// Vendor / Shirka + sequence (owner, 26 Dec): costing vendor rides on
+// the report row, earliest departure sorts to the top, undated last.
+const withVendor = vt.reportRow("v1",
+  { ...dated, cost: { vendorId: "v9", vendorName: "Shirka Sample" } }, today);
+assert.strictEqual(withVendor.vendorName, "Shirka Sample");
+assert.strictEqual(withVendor.vendorId, "v9");
+const sorted = vt.sortRows([
+  { name: "Later", departure: "2027-02-10", return: "2027-02-25", postedAt: "2026-12-20" },
+  { name: "Earliest", departure: "2027-01-05", return: "2027-01-20", postedAt: "2026-12-18" },
+  { name: "Undated", departure: "", return: "", postedAt: "2026-12-21" },
+]);
+assert.deepStrictEqual(sorted.map((r) => r.name),
+  ["Earliest", "Later", "Undated"]);

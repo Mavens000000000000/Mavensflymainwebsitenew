@@ -3573,11 +3573,12 @@ function createApp(db, { log, auth = null, FieldValue = null,
         const inv = ((d.data() || {}).posting || {}).invoice || "";
         return vt.reportRow(d.id, d.data(), today, invoices[inv] || null);
       })
-        .filter(Boolean)
-        .sort((a, b) => String(b.postedAt).localeCompare(String(a.postedAt)));
+        .filter(Boolean);
+      // Earliest travel date first (owner, 26 Dec), undated last.
+      const sorted = vt.sortRows(rows);
       res.status(200).json({ ok: true, today, timezone: vt.COMPANY_TZ,
-        generatedAt: new Date().toISOString(), rows,
-        summary: vt.summarise(rows), canEdit: who.canEdit,
+        generatedAt: new Date().toISOString(), rows: sorted,
+        summary: vt.summarise(sorted), canEdit: who.canEdit,
         canSeePosting: who.finance });
     } catch (e) {
       next(e);

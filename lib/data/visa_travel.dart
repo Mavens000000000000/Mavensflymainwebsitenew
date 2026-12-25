@@ -60,6 +60,8 @@ class VisaTraveller {
         reversedReason = '${m['reversedReason'] ?? ''}',
         agentId = '${m['agentId'] ?? ''}',
         agentName = '${m['agentName'] ?? ''}',
+        vendorId = '${m['vendorId'] ?? ''}',
+        vendorName = '${m['vendorName'] ?? ''}',
         name = '${m['name'] ?? ''}',
         passportNumber = '${m['passportNumber'] ?? ''}',
         visaType = '${m['visaType'] ?? ''}',
@@ -98,6 +100,8 @@ class VisaTraveller {
   final String reversedReason;
   final String agentId;
   final String agentName;
+  final String vendorId;
+  final String vendorName;
   final String name;
   final String passportNumber;
   final String visaType;
@@ -164,6 +168,19 @@ const kTravelBuckets = <String, String>{
   'returned': 'Returned',
   'missing': 'Missing Travel Dates',
 };
+
+/// Report sequence (owner, 26 Dec): earliest departure at the top,
+/// later dates below, undated rows last, then return, posting, name.
+int travelRowOrder(VisaTraveller a, VisaTraveller b) {
+  String key(String v) => v.isEmpty ? '9999-12-31' : v;
+  var c = key(a.departure).compareTo(key(b.departure));
+  if (c != 0) return c;
+  c = key(a.returnDate).compareTo(key(b.returnDate));
+  if (c != 0) return c;
+  c = a.postedAt.compareTo(b.postedAt);
+  if (c != 0) return c;
+  return a.name.toLowerCase().compareTo(b.name.toLowerCase());
+}
 
 bool inTravelBucket(VisaTraveller r, String bucket) {
   bool within(int n) =>
