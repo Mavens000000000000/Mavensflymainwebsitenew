@@ -257,7 +257,7 @@ void main() {
           'Pay a vendor',
           'Vendor bills and their bookings',
           'Vendor bill without a sale',
-          'Office expense',
+          'Post expense',
           'Credit note',
           'Debit note',
           'Bank or cash transfer',

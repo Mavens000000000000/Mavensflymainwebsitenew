@@ -209,7 +209,7 @@ class _SingleEntries extends ConsumerWidget {
           ),
           (
             Icons.request_quote_outlined,
-            'Office expense',
+            'Post expense',
             'Rent, salaries, utilities, marketing.',
             () => showVoucherDialog(context, VoucherType.expense)
           ),
