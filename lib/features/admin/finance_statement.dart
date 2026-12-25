@@ -13,6 +13,7 @@ import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../core/utils/export/csv_import.dart';
 import '../../core/utils/export/exporter.dart';
+import '../../core/utils/export/print_columns.dart';
 import '../../core/utils/export/invoice_pdf.dart';
 import '../../core/utils/export/statement_pdf.dart';
 import '../../core/utils/export/voucher_pdf.dart' show printVoucherPdf;
@@ -1068,7 +1069,12 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                 // Download statement is this view's one primary
                 // (§2.19).
                 onPressed: () => runPdfGuarded(
-                  () => openPartyStatementPdfInTab(
+                  () async {
+                    final hidden =
+                        await chooseStatementPrintColumns(context);
+                    if (hidden == null) return;
+                    await openPartyStatementPdfInTab(
+                      hiddenColumns: hidden,
                     party: party,
                     subHead: subHeadNameOf(ref, party),
                     from: range.start,
@@ -1083,7 +1089,8 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                     fx: paperFx,
                     printCurrency: printCur,
                     printRate: printRate,
-                  ),
+                    );
+                  },
                   label: 'statement PDF',
                 ),
                 icon: const Icon(Icons.open_in_new, size: 16),
@@ -1091,7 +1098,12 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
               ),
               FilledButton.icon(
                 onPressed: () => runPdfGuarded(
-                  () => downloadPartyStatementPdf(
+                  () async {
+                    final hidden =
+                        await chooseStatementPrintColumns(context);
+                    if (hidden == null) return;
+                    await downloadPartyStatementPdf(
+                      hiddenColumns: hidden,
                     party: party,
                     subHead: subHeadNameOf(ref, party),
                     from: range.start,
@@ -1106,7 +1118,8 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
                     fx: paperFx,
                     printCurrency: printCur,
                     printRate: printRate,
-                  ),
+                    );
+                  },
                   label: 'statement PDF',
                 ),
                 icon: const Icon(Icons.download_outlined, size: 17),
@@ -2007,7 +2020,7 @@ class _StatementBodyState extends ConsumerState<StatementBody> {
           'INV-1001',
           '32000'
         ],
-      ]);
+      ], chooseColumns: false);
       return;
     }
     if (proceed != 'pick') return;

@@ -17,6 +17,7 @@ import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../core/utils/export/exporter.dart';
 import '../../core/utils/export/ledger_pdf.dart';
+import '../../core/utils/export/print_columns.dart';
 import '../../core/utils/export/pdf_deliver.dart';
 import '../../core/utils/format.dart';
 // `LedgerRow` is the table's row in posting_ui.dart too.
@@ -1454,7 +1455,21 @@ class _State extends ConsumerState<GeneralLedgerScreen> {
                 // Always on: an account with no entries still prints its
                 // opening and closing balance.
                 onSelected: (how) => runPdfGuarded(() async {
+                  final hidden = await showPrintColumnsDialog(
+                    context,
+                    reportTitle: 'General Ledger',
+                    reportKey: 'general-ledger',
+                    headers: const [
+                      'Date', 'Type', 'Reference', 'Account',
+                      'Party / description', 'Debit', 'Credit',
+                      'Balance', 'Status',
+                    ],
+                    lockedIndexes: const {0},
+                    actionLabel: 'Print / PDF',
+                  );
+                  if (hidden == null) return;
                   final bytes = await buildLedgerPdfBytes(
+                    hiddenColumns: hidden,
                     accountName: hasSingle ? singleName : null,
                     accountType: hasSingle ? singleKind : '',
                     accountCode: single?.id ?? party?.code ?? '',

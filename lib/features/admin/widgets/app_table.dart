@@ -45,8 +45,7 @@ import '../../../core/design/console_palette.dart';
 import '../../../core/design/tokens.dart';
 import '../../../core/design/typography.dart';
 import '../../../core/utils/export/exporter.dart';
-import '../../../core/utils/export/file_ready_sheet.dart'
-    show savesThroughSheet;
+import '../../../core/utils/export/print_columns.dart';
 
 /// One column: how to render it, how to sort it, and what it is worth
 /// as plain text (which is what search and export both need).
@@ -226,6 +225,8 @@ class AppTable<T> extends StatefulWidget {
     this.initialAscending = true,
     this.pageSize = 50,
     this.exportName,
+    this.exportAllRows,
+    this.exportTitle,
     this.emptyTitle = 'Nothing here yet',
     this.emptyHint = '',
     this.toolbarExtras = const [],
@@ -284,6 +285,17 @@ class AppTable<T> extends StatefulWidget {
 
   /// Base filename for the CSV. Null hides the export control.
   final String? exportName;
+
+  /// Owner (26 Dec): export/print is the WHOLE filtered set — every
+  /// page, every scroll — never only the rows on screen. When the
+  /// screen itself holds a window of a bigger collection (Booking
+  /// CRM loads the newest 300), this loads the full set the screen's
+  /// own filters apply to, and the table's search/sort then runs
+  /// over all of it for the export alone.
+  final Future<List<T>> Function()? exportAllRows;
+
+  /// Report name on the print-columns chooser and the print title.
+  final String? exportTitle;
 
   final String emptyTitle;
   final String emptyHint;
@@ -478,25 +490,69 @@ class _AppTableState<T> extends State<AppTable<T>> {
         _m.page = 0;
       });
 
+  /// Every column the login may see, in screen order — the chooser
+  /// ticks what prints/exports (owner, 26 Dec). Columns hidden on
+  /// screen start unticked, so the default file is the screen's
+  /// columns; ticking one adds it, Select all shows everything.
+  List<AppColumn<T>> get _exportColumns => [
+        for (final c in widget.columns)
+          if (c.label.trim().isNotEmpty) c,
+      ];
+
+  Set<String> get _initiallyHidden {
+    final cols = _exportColumns;
+    final printCols = printColumnsOf([for (final c in cols) c.label]);
+    return {
+      for (var i = 0; i < cols.length; i++)
+        if (_m.hidden.contains(cols[i].id)) printCols[i].id,
+    };
+  }
+
+  /// The full filtered set for export/print: all pages, and — when
+  /// the screen loads a window — the whole collection behind the
+  /// screen's filters via [AppTable.exportAllRows].
+  Future<List<T>> _exportRows() async {
+    final loader = widget.exportAllRows;
+    if (loader == null) return _filtered;
+    final all = await loader();
+    final searched = appTableFilter(all, widget.columns, _m.search);
+    final col = _m.sortId == null
+        ? null
+        : widget.columns.where((c) => c.id == _m.sortId).firstOrNull;
+    return appTableSort(searched, col, _m.ascending);
+  }
+
   Future<void> _export() async {
     final name = widget.exportName;
     if (name == null) return;
-    final cols = _visible;
-    final rows = _filtered;
+    final cols = _exportColumns;
+    final rows = await _exportRows();
+    if (!mounted) return;
     await exportSheet(
       '$name-${DateTime.now().toIso8601String().substring(0, 10)}.csv',
       [for (final c in cols) c.label],
       appTableCsvRows(cols, rows),
+      title: widget.exportTitle,
+      reportKey: widget.stateKey ?? name,
+      initiallyHidden: _initiallyHidden,
     );
+  }
+
+  Future<void> _print() async {
+    final name = widget.exportName;
+    if (name == null) return;
+    final cols = _exportColumns;
+    final rows = await _exportRows();
     if (!mounted) return;
-    // On a phone the "Your file is ready" sheet speaks; on a computer the
-    // page cannot see whether the browser finishes the download.
-    if (savesThroughSheet) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text('Download started: ${rows.length} '
-            'row${rows.length == 1 ? '' : 's'} and ${cols.length} '
-            'column${cols.length == 1 ? '' : 's'} — exactly what is on '
-            'screen, not the whole list.')));
+    await exportPdf(
+      widget.exportTitle ?? name,
+      [for (final c in cols) c.label],
+      appTableCsvRows(cols, rows),
+      note: '${rows.length} rows — the full filtered list, '
+          'not only the page on screen.',
+      reportKey: widget.stateKey ?? name,
+      initiallyHidden: _initiallyHidden,
+    );
   }
 
   @override
@@ -917,7 +973,26 @@ class _AppTableState<T> extends State<AppTable<T>> {
                 borderRadius: BorderRadius.circular(AppRadius.sm),
               ),
             ),
-            onPressed: filtered.isEmpty ? null : _export,
+            onPressed: filtered.isEmpty && widget.exportAllRows == null
+                ? null
+                : _export,
+          ),
+        if (widget.exportName != null)
+          OutlinedButton.icon(
+            key: const ValueKey('app-table-print'),
+            icon: const Icon(Icons.print_outlined, size: 15),
+            label: const Text('Print'),
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size(0, _control),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              padding: const EdgeInsets.symmetric(horizontal: AppSpace.smd),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(AppRadius.sm),
+              ),
+            ),
+            onPressed: filtered.isEmpty && widget.exportAllRows == null
+                ? null
+                : _print,
           ),
       ];
     if (grid) return _toolbarGrid(items);

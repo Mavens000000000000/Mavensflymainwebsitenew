@@ -254,6 +254,10 @@ Future<void> downloadPartyStatementPdf({
   String subHead = '',
   String printCurrency = 'PKR',
   double printRate = 0,
+  // Print columns (owner, 26 Dec): unticked parts leave the paper —
+  // 'details', 'debit', 'credit', 'balance', 'summary'. Date and the
+  // entry title always show.
+  Set<String> hiddenColumns = const {},
 }) async {
   final bytes = await buildPartyStatementPdfBytes(
     party: party,
@@ -268,6 +272,7 @@ Future<void> downloadPartyStatementPdf({
     printCurrency: printCurrency,
     printRate: printRate,
     docSettings: docSettings,
+    hiddenColumns: hiddenColumns,
   );
   await deliverPdf(bytes, 'statement-${party.name}');
 }
@@ -287,6 +292,10 @@ Future<void> openPartyStatementPdfInTab({
   String subHead = '',
   String printCurrency = 'PKR',
   double printRate = 0,
+  // Print columns (owner, 26 Dec): unticked parts leave the paper —
+  // 'details', 'debit', 'credit', 'balance', 'summary'. Date and the
+  // entry title always show.
+  Set<String> hiddenColumns = const {},
 }) async {
   final bytes = await buildPartyStatementPdfBytes(
     party: party,
@@ -301,6 +310,7 @@ Future<void> openPartyStatementPdfInTab({
     printCurrency: printCurrency,
     printRate: printRate,
     docSettings: docSettings,
+    hiddenColumns: hiddenColumns,
   );
   await previewPdf(bytes, 'statement-${party.name}');
 }
@@ -1085,6 +1095,10 @@ Future<Uint8List> buildPartyStatementPdfBytes({
   String subHead = '',
   String printCurrency = 'PKR',
   double printRate = 0,
+  // Print columns (owner, 26 Dec): unticked parts leave the paper —
+  // 'details', 'debit', 'credit', 'balance', 'summary'. Date and the
+  // entry title always show.
+  Set<String> hiddenColumns = const {},
 }) async {
   // Printed in another currency at a rate the operator gave: every
   // rupee figure is divided by it, so the paper closes as the books do.
@@ -1233,7 +1247,7 @@ Future<Uint8List> buildPartyStatementPdfBytes({
             partyName: party.name,
           );
     final sentences = [
-      if (body.isNotEmpty)
+      if (!hiddenColumns.contains('details') && body.isNotEmpty)
         for (final s in body.split(_sentenceEnd)) ..._rowsOf(s),
     ];
     pw.Widget cell(pw.Widget w,
@@ -1319,7 +1333,9 @@ Future<Uint8List> buildPartyStatementPdfBytes({
               pw.Column(
                 crossAxisAlignment: pw.CrossAxisAlignment.end,
                 children: [
-                  pw.Text(
+                  if (!((amount < 0 && hiddenColumns.contains('credit')) ||
+                      (amount >= 0 && hiddenColumns.contains('debit'))))
+                    pw.Text(
                     amount < 0
                         ? '− $cur ${_rs(-amount)}'
                         : '$cur ${_rs(amount)}',
@@ -1343,6 +1359,7 @@ Future<Uint8List> buildPartyStatementPdfBytes({
                   // second sentence, so one-sentence entries — most
                   // payments — showed no balance at all, and the rest
                   // looked overwritten by the narration.
+                  if (!hiddenColumns.contains('balance')) ...[
                   pw.SizedBox(height: 3),
                   pw.Text(
                     'Balance',
@@ -1369,6 +1386,7 @@ Future<Uint8List> buildPartyStatementPdfBytes({
                       textAlign: pw.TextAlign.right,
                       style: pw.TextStyle(fontSize: 7.8, color: _grey),
                     ),
+                  ],
                 ],
               ),
             ),
@@ -1392,7 +1410,9 @@ Future<Uint8List> buildPartyStatementPdfBytes({
             ]),
           // The invoices a payment went on, a few to a row: the end of a page
           // never cuts a row, and a payment may be on a hundred of them.
-          for (var i = 0; i < l.tags.length; i += _tagsInRow)
+          for (var i = 0;
+              !hiddenColumns.contains('details') && i < l.tags.length;
+              i += _tagsInRow)
             pw.TableRow(children: [
               pw.SizedBox(),
               cell(
@@ -1576,6 +1596,7 @@ Future<Uint8List> buildPartyStatementPdfBytes({
           ),
         ],
         pw.SizedBox(height: 12),
+        if (!hiddenColumns.contains('summary'))
         summaryStrip([
           ('OPENING', '$cur ${_rs(opening)}'),
           (
@@ -1588,7 +1609,7 @@ Future<Uint8List> buildPartyStatementPdfBytes({
           ),
           ('CLOSING', '$cur ${_rs(closing)}'),
         ]),
-        if (fx != null) ...[
+        if (fx != null && !hiddenColumns.contains('summary')) ...[
           pw.SizedBox(height: 10),
           summaryStrip([
             ('OPENING (${fx.currency})', '${fx.currency} ${_rs(fx.opening)}'),

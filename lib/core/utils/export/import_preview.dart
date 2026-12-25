@@ -47,7 +47,8 @@ Future<void> downloadImportTemplate(
     exportSheet(filename, [for (final c in columns) c.header],
         [
           [for (final c in columns) c.example]
-        ]);
+        ],
+        chooseColumns: false);
 
 /// Full import flow. [onImport] receives the validated rows as
 /// header→value maps and returns how many records were written.

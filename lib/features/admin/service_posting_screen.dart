@@ -363,7 +363,7 @@ class _State extends ConsumerState<ServicePostingScreen>
     if (t.length < 2) return;
     await exportSheet(
         _board!.ceoAmounts ? 'ticket-ceo-import-template.xlsx' : '$_service-import-template.xlsx',
-        t[0], [t[1]]);
+        t[0], [t[1]], chooseColumns: false);
   }
 
   Future<void> _import() async {

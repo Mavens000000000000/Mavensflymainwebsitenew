@@ -446,44 +446,12 @@ class _AdminBookingCrmSectionState
     return 'PKR';
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final async = ref.watch(confirmedBookingsProvider);
-    if (!async.hasValue) {
-      return AsyncSection<List<ConfirmedBooking>>(
-        value: async,
-        what: 'the booking list',
-        onRetry: () => ref.invalidate(confirmedBookingsProvider),
-        builder: (_) => const SizedBox.shrink(),
-      );
-    }
-    final me = ref.watch(staffSelfProvider).value;
-    final canManage = staffCan(me, 'bookings.update');
-    // Deleting is the CEO's and the Admin (Manager)'s alone.
-    final canDelete =
-        me != null &&
-        (me.department == Department.superAdmin ||
-            me.role == StaffRole.systemAdmin.id);
-    final mine = ref.watch(myBookingsProvider);
-    final now = DateTime.now().toUtc();
-    // Hoisted above the lens: the unpaid lens reads it too, and this
-    // is the same single in-memory list the Accounts screens already
-    // hold — no per-row read.
-    final invoices = ref.watch(invoicesProvider).value ?? const <InvoiceDoc>[];
-    final staff = ref.watch(staffListProvider).value ?? const <StaffMember>[];
-
-    if (!_lensChosen &&
-        mine.isNotEmpty &&
-        applyLens(
-          mine,
-          BookingLens.attention,
-          now,
-          invoices: invoices,
-        ).isEmpty) {
-      _lens = BookingLens.all;
-    } else if (!_lensChosen) {
-      _lens = BookingLens.attention;
-    }
+  /// The screen's filters, one definition: the board and the
+  /// export/print loader both run this, so the file carries exactly
+  /// the service/tab/filter set the operator chose — all of it, not
+  /// the page on screen (owner, 26 Dec).
+  List<ConfirmedBooking> _applyFilters(
+      List<ConfirmedBooking> mine, DateTime now, List<InvoiceDoc> invoices) {
     var rows = applyLens(mine, _lens, now, invoices: invoices);
     if (_serviceCard != null) {
       rows = [
@@ -587,6 +555,48 @@ class _AdminBookingCrmSectionState
       if (y == null) return -1;
       return x.compareTo(y);
     });
+    return rows;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final async = ref.watch(confirmedBookingsProvider);
+    if (!async.hasValue) {
+      return AsyncSection<List<ConfirmedBooking>>(
+        value: async,
+        what: 'the booking list',
+        onRetry: () => ref.invalidate(confirmedBookingsProvider),
+        builder: (_) => const SizedBox.shrink(),
+      );
+    }
+    final me = ref.watch(staffSelfProvider).value;
+    final canManage = staffCan(me, 'bookings.update');
+    // Deleting is the CEO's and the Admin (Manager)'s alone.
+    final canDelete =
+        me != null &&
+        (me.department == Department.superAdmin ||
+            me.role == StaffRole.systemAdmin.id);
+    final mine = ref.watch(myBookingsProvider);
+    final now = DateTime.now().toUtc();
+    // Hoisted above the lens: the unpaid lens reads it too, and this
+    // is the same single in-memory list the Accounts screens already
+    // hold — no per-row read.
+    final invoices = ref.watch(invoicesProvider).value ?? const <InvoiceDoc>[];
+    final staff = ref.watch(staffListProvider).value ?? const <StaffMember>[];
+
+    if (!_lensChosen &&
+        mine.isNotEmpty &&
+        applyLens(
+          mine,
+          BookingLens.attention,
+          now,
+          invoices: invoices,
+        ).isEmpty) {
+      _lens = BookingLens.all;
+    } else if (!_lensChosen) {
+      _lens = BookingLens.attention;
+    }
+    final rows = _applyFilters(mine, now, invoices);
 
     return Padding(
       padding: const EdgeInsets.all(AppSpace.md),
@@ -853,6 +863,11 @@ class _AdminBookingCrmSectionState
                 }(),
                 searchHint: 'Booking, customer, PNR, invoice…',
                 exportName: 'mavensfly-bookings',
+                exportTitle: 'Booking CRM',
+                exportAllRows: () async => _applyFilters(
+                    await fetchAllVisibleBookings(ref),
+                    DateTime.now().toUtc(),
+                    invoices),
                 pageSize: _pageSize,
                 toolbarExtras: MediaQuery.sizeOf(context).width < 640
                     ? const []

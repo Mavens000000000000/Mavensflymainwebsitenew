@@ -14,6 +14,7 @@ import '../../core/design/typography.dart';
 import '../../core/utils/app_messenger.dart';
 import '../../core/utils/export/exporter.dart';
 import '../../core/utils/export/pdf_deliver.dart';
+import '../../core/utils/export/print_columns.dart';
 import '../../core/utils/export/statement_pdf.dart';
 import '../../core/utils/format.dart';
 import '../../data/agent_statement.dart';
@@ -175,7 +176,14 @@ class _State extends ConsumerState<AgentStatementView> {
 
   DateTime _to() => _range?.end ?? DateTime.now();
 
-  Future<Uint8List> _pdfBytes(AgentStatement s) => buildPartyStatementPdfBytes(
+  Future<Uint8List?> _pdfBytes(AgentStatement s,
+      {bool askColumns = true}) async {
+    final hidden = askColumns
+        ? await chooseStatementPrintColumns(context)
+        : loadHiddenPrintColumns('party-statement');
+    if (hidden == null) return null;
+    return buildPartyStatementPdfBytes(
+        hiddenColumns: hidden,
         party: _party(s),
         subHead: s.account.subHead,
         from: _from(s),
@@ -186,6 +194,7 @@ class _State extends ConsumerState<AgentStatementView> {
         aging: s.aging,
         docSettings: ref.read(docSettingsProvider).value,
       );
+  }
 
   /// The statement PDF handed to WhatsApp. Where the browser cannot
   /// share a file, the PDF is saved and the agent's chat opens with the
@@ -194,6 +203,7 @@ class _State extends ConsumerState<AgentStatementView> {
         final text = statementShareText(s, _d(_from(s)), _d(_to()));
         final title = 'statement-${s.account.name}';
         final bytes = await _pdfBytes(s);
+        if (bytes == null) return;
         final result = await sharePdf(bytes, title, text: text);
         if (result != PdfShareResult.unsupported) return;
         await deliverPdf(bytes, title);
@@ -324,8 +334,12 @@ class _State extends ConsumerState<AgentStatementView> {
                 icon: const Icon(Icons.visibility_outlined, size: 16),
                 label: const Text('Preview'),
                 onPressed: () => runPdfGuarded(
-                    () async => previewPdf(
-                        await _pdfBytes(s), 'statement-${s.account.name}'),
+                    () async {
+                      final bytes = await _pdfBytes(s);
+                      if (bytes != null) {
+                        await previewPdf(bytes, 'statement-${s.account.name}');
+                      }
+                    },
                     label: 'statement PDF'),
               ),
               OutlinedButton.icon(
@@ -333,7 +347,12 @@ class _State extends ConsumerState<AgentStatementView> {
                 icon: const Icon(Icons.picture_as_pdf_outlined, size: 16),
                 label: const Text('PDF'),
                 onPressed: () => runPdfGuarded(
-                  () => downloadPartyStatementPdf(
+                  () async {
+                    final hidden =
+                        await chooseStatementPrintColumns(context);
+                    if (hidden == null) return;
+                    await downloadPartyStatementPdf(
+                      hiddenColumns: hidden,
                     party: _party(s),
                     from: _from(s),
                     to: _to(),
@@ -342,7 +361,8 @@ class _State extends ConsumerState<AgentStatementView> {
                     lines: _pdfLines(s),
                     aging: s.aging,
                     docSettings: ref.read(docSettingsProvider).value,
-                  ),
+                    );
+                  },
                   label: 'statement PDF',
                 ),
               ),
@@ -359,7 +379,8 @@ class _State extends ConsumerState<AgentStatementView> {
                   periodText: '${_d(_from(s))} to ${_d(_to())}',
                   dueText: s.balance > 0 ? moneyPkr(s.balance) : '',
                   fileTitle: 'statement-${s.account.name}',
-                  buildPdf: () => _pdfBytes(s),
+                  buildPdf: () async =>
+                      (await _pdfBytes(s, askColumns: false))!,
                 ),
               ),
               OutlinedButton.icon(

@@ -80,6 +80,7 @@ import '../../core/utils/export/voucher_pdf.dart' show printVoucherPdf;
 import 'widgets/account_picker.dart';
 import 'widgets/payment_tags.dart';
 import 'widgets/pdf_menu_button.dart';
+import 'widgets/print_columns.dart';
 import 'widgets/posting_ui.dart';
 import 'widgets/voucher_pdf_button.dart';
 import 'cost_register.dart';
@@ -7968,10 +7969,11 @@ class _ReportsTab extends ConsumerWidget {
     ];
     _showReport(context, 'Trial Balance',
         const ['Account', 'Type', 'Debit', 'Credit'], rows,
+        reportKey: 'trial-balance',
         note: totalDr == totalCr
             ? 'Balanced (Dr ${_rs(totalDr)} = Cr ${_rs(totalCr)})'
             : 'OUT OF BALANCE — check opening balances',
-        pdf: () {
+        pdf: (hiddenIndexes) {
           final out = <ReportPdfRow>[];
           for (final type in AccountType.values) {
             final list = [
@@ -8017,8 +8019,16 @@ class _ReportsTab extends ConsumerWidget {
                       : 'PKR ${_n.format((totalDr - totalCr).abs())}'
                 ),
               ],
-              headers: const ['Account', 'Code', 'Debit', 'Credit'],
-              rows: out,
+              headers: [
+                for (var i = 0; i < 4; i++)
+                  if (!hiddenIndexes.contains(i))
+                    const ['Account', 'Code', 'Debit', 'Credit'][i],
+              ],
+              rows: [
+                for (final r in out)
+                  ReportPdfRow(
+                      filterPrintRow(r.cells, 4, hiddenIndexes), r.kind),
+              ],
               note: totalDr == totalCr
                   ? 'The books balance: total debits equal total credits.'
                   : 'OUT OF BALANCE. Check opening balances.',
@@ -8038,6 +8048,7 @@ class _ReportsTab extends ConsumerWidget {
         'Profit & Loss (${_d(range.$1)} – ${_d(range.$2)})',
         const ['', 'PKR'],
         rows,
+        reportKey: 'profit-loss',
         note: 'Net profit: ${_rs(pnl.netProfit)}');
   }
 
@@ -8102,6 +8113,7 @@ class _ReportsTab extends ConsumerWidget {
         '(${_d(range.$1)} – ${_d(range.$2)})',
         const ['Date', 'Account', 'Voucher', 'In', 'Out'],
         rows,
+        reportKey: bankOnly ? 'bank-book' : 'cash-book',
         note: 'Net movement: ${_rs(inflow - outflow)}');
   }
 
@@ -8130,6 +8142,7 @@ class _ReportsTab extends ConsumerWidget {
     ];
     _showReport(context, 'Balance Sheet (as of ${_d(DateTime.now())})',
         const ['', 'PKR'], rows,
+        reportKey: 'balance-sheet',
         note: bs.totalAssets == bs.totalLiabilities + bs.totalEquity
             ? 'Balanced — Assets ${_rs(bs.totalAssets)}'
             : 'Assets ${_rs(bs.totalAssets)} vs L+E '
@@ -8155,6 +8168,7 @@ class _ReportsTab extends ConsumerWidget {
         '(${_d(range.$1)} – ${_d(range.$2)})',
         [byMonth ? 'Month' : 'Date', 'Vouchers', 'Sales PKR'],
         rows,
+        reportKey: byMonth ? 'monthly-sales' : 'daily-sales',
         note: 'Total sales: ${_rs(total)}');
   }
 
@@ -8202,6 +8216,7 @@ class _ReportsTab extends ConsumerWidget {
           'Files', 'Sell', 'Cost', 'Margin' //
         ],
         rows,
+        reportKey: byDept ? 'department-profit' : 'service-profit',
         note: 'Total margin: ${_rs(sell - cost)} on ${files.length} '
             'file${files.length == 1 ? '' : 's'}');
   }
@@ -8249,6 +8264,7 @@ class _ReportsTab extends ConsumerWidget {
         'B2B vs B2C Sales (${_d(range.$1)} – ${_d(range.$2)})',
         const ['Channel', 'Vouchers', 'Sales PKR', 'Share'],
         rows,
+        reportKey: 'b2b-b2c-sales',
         note: 'Total sales: ${_rs(total)}');
   }
 
@@ -8273,6 +8289,8 @@ class _ReportsTab extends ConsumerWidget {
         receivable ? 'Outstanding Receivables' : 'Outstanding Payables',
         const ['Party', 'Type', 'Phone', 'Balance PKR'],
         rows,
+        reportKey:
+            receivable ? 'outstanding-receivables' : 'outstanding-payables',
         note: '${entries.length} parties · total ${_rs(total)}');
   }
 
@@ -8308,7 +8326,8 @@ class _ReportsTab extends ConsumerWidget {
         context,
         customers ? 'Receivables Aging' : 'Payables Aging',
         const ['Party', '0–30', '31–60', '61–90', '90+', 'Total'],
-        rows);
+        rows,
+        reportKey: customers ? 'receivables-aging' : 'payables-aging');
   }
 
   Future<void> _deptSales(BuildContext context, WidgetRef ref) async {
@@ -8336,59 +8355,111 @@ class _ReportsTab extends ConsumerWidget {
         context,
         'Sales by Department (${_d(range.$1)} – ${_d(range.$2)})',
         const ['Department', 'Sales PKR', 'Share'],
-        rows);
+        rows,
+        reportKey: 'sales-by-department');
   }
 
+  /// One door for every finance report. Print columns (owner,
+  /// 26 Dec): the Columns button ticks what shows; the preview table,
+  /// the Excel and the PDF all follow the same selection, remembered
+  /// per report on this computer. The first column — account, date,
+  /// party, the label — always shows. Only the columns this login
+  /// was given reach the chooser, so a profit column a staff login
+  /// cannot open cannot be ticked back here.
   void _showReport(BuildContext context, String title,
       List<String> headers, List<List<String>> rows,
-      {String? note, Future<Uint8List> Function()? pdf}) {
+      {required String reportKey,
+      String? note,
+      Future<Uint8List> Function(Set<int> hiddenIndexes)? pdf}) {
+    var hidden = savedHiddenPrintColumns(reportKey, headers,
+        lockedIndexes: const {0});
     showDialog<void>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: Text(title),
-        content: SizedBox(
-          width: dialogWidth(context, 640),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (note != null) ...[
-                Text(note,
-                    style: AppType.bodySmall(color: cc.ink700)
-                        .copyWith(fontWeight: FontWeight.w700)),
-                const SizedBox(height: AppSpace.sm),
-              ],
-              Flexible(child: _ReportTable(headers: headers, rows: rows)),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton.icon(
-            onPressed: () => exportSheet(
-                '${title.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '-')}.csv',
-                headers,
-                rows),
-            icon: const Icon(Icons.grid_on_outlined, size: 16),
-            label: const Text('Excel'),
-          ),
-          // Every statement prints on the same branded sheet, with
-          // download, open and print.
-          PdfMenuButton(
-            key: const ValueKey('report-pdf'),
-            title: title,
-            solid: false,
-            bytes: pdf ??
-                () => buildReportPdfBytes(
-                    title: title,
-                    facts: [('Lines', '${rows.length}')],
+      builder: (context) => StatefulBuilder(
+        builder: (context, setState) {
+          final filtered = filterPrintColumns(headers, rows, hidden,
+              lockedIndexes: const {0});
+          final hiddenIndexes = hiddenPrintColumnIndexes(headers, hidden,
+              lockedIndexes: const {0});
+          return AlertDialog(
+            title: Text(title),
+            content: SizedBox(
+              width: dialogWidth(context, 640),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (note != null) ...[
+                    Text(note,
+                        style: AppType.bodySmall(color: cc.ink700)
+                            .copyWith(fontWeight: FontWeight.w700)),
+                    const SizedBox(height: AppSpace.sm),
+                  ],
+                  if (hidden.isNotEmpty) ...[
+                    Text(
+                        '${filtered.headers.length} of ${headers.length} '
+                        'columns shown — Columns changes what prints.',
+                        key: const ValueKey('report-columns-note'),
+                        style: AppType.bodySmall(color: cc.textSecondary)),
+                    const SizedBox(height: AppSpace.sm),
+                  ],
+                  Flexible(
+                      child: _ReportTable(
+                          headers: filtered.headers, rows: filtered.rows)),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton.icon(
+                key: const ValueKey('report-columns'),
+                onPressed: () async {
+                  final picked = await showPrintColumnsDialog(
+                    context,
+                    reportTitle: title,
+                    reportKey: reportKey,
                     headers: headers,
-                    rows: reportRowsOf(rows),
-                    note: note ?? ''),
-          ),
-          TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Close')),
-        ],
+                    lockedIndexes: const {0},
+                    actionLabel: 'Apply columns',
+                  );
+                  if (picked != null && context.mounted) {
+                    setState(() => hidden = picked);
+                  }
+                },
+                icon: const Icon(Icons.view_column_outlined, size: 16),
+                label: Text(hidden.isEmpty
+                    ? 'Columns'
+                    : 'Columns (${hidden.length} hidden)'),
+              ),
+              TextButton.icon(
+                onPressed: () => exportSheet(
+                    '${title.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '-')}.csv',
+                    filtered.headers,
+                    filtered.rows,
+                    chooseColumns: false),
+                icon: const Icon(Icons.grid_on_outlined, size: 16),
+                label: const Text('Excel'),
+              ),
+              // Every statement prints on the same branded sheet, with
+              // download, open and print.
+              PdfMenuButton(
+                key: const ValueKey('report-pdf'),
+                title: title,
+                solid: false,
+                bytes: pdf != null
+                    ? () => pdf(hiddenIndexes)
+                    : () => buildReportPdfBytes(
+                        title: title,
+                        facts: [('Lines', '${rows.length}')],
+                        headers: filtered.headers,
+                        rows: reportRowsOf(filtered.rows),
+                        note: note ?? ''),
+              ),
+              TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('Close')),
+            ],
+          );
+        },
       ),
     );
   }

@@ -10,6 +10,7 @@ import 'file_ready_sheet.dart';
 import 'pdf_branding.dart';
 import 'pdf_columns.dart';
 import 'pdf_deliver.dart';
+import 'print_columns.dart';
 import 'xlsx.dart';
 
 export 'pdf_deliver.dart' show runPdfGuarded;
@@ -20,6 +21,45 @@ export 'pdf_deliver.dart' show runPdfGuarded;
 /// share (audit N-1). A press that arrives while a sheet is being
 /// built is told to wait; the running export is never disturbed.
 bool _sheetInFlight = false;
+
+/// Owner (26 Dec): EVERY report print/Excel first asks which columns
+/// show — ticked shows, unticked is left out, Select all shows all.
+/// The chooser lives at this choke point so no report door can miss
+/// it; templates/samples opt out with chooseColumns: false because
+/// their columns are the system's, not the operator's. Returns null
+/// when cancelled (nothing prints). A report already filtered by its
+/// own chooser (Visa Tracking, finance reports) passes
+/// chooseColumns: false so the owner is never asked twice.
+Future<({List<String> headers, List<List<String>> rows})?> _chooseColumns(
+  String title,
+  List<String> headers,
+  List<List<String>> rows, {
+  required bool chooseColumns,
+  String? reportKey,
+  Set<String>? initiallyHidden,
+  Set<int> lockedIndexes = const {0},
+}) async {
+  if (!chooseColumns || headers.length < 2) {
+    return (headers: headers, rows: rows);
+  }
+  final context = rootNavigatorKey.currentContext;
+  if (context == null) return (headers: headers, rows: rows);
+  final key = reportKey ??
+      title.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '-');
+  final hidden = await showPrintColumnsDialog(
+    context,
+    reportTitle: title,
+    reportKey: key,
+    headers: headers,
+    lockedIndexes: lockedIndexes,
+    actionLabel: 'Print / Export',
+    initiallyHidden: initiallyHidden,
+  );
+  if (hidden == null) return null;
+  return filterPrintColumns(headers, rows, hidden,
+      lockedIndexes: lockedIndexes);
+}
+
 
 /// The Excel download — a real `.xlsx`.
 ///
@@ -42,7 +82,23 @@ bool _sheetInFlight = false;
 /// that knows better can still pass [types].
 Future<void> exportSheet(
     String filename, List<String> headers, List<List<String>> rows,
-    {String? sheetName, String? title, List<XlsxType>? types}) async {
+    {String? sheetName,
+    String? title,
+    List<XlsxType>? types,
+    bool chooseColumns = true,
+    String? reportKey,
+    Set<String>? initiallyHidden}) async {
+  final chosen = await _chooseColumns(
+    title ?? _sheetNameFrom(filename),
+    headers,
+    rows,
+    chooseColumns: chooseColumns,
+    reportKey: reportKey,
+    initiallyHidden: initiallyHidden,
+  );
+  if (chosen == null) return;
+  headers = chosen.headers;
+  rows = chosen.rows;
   if (_sheetInFlight) {
     showRootSnack('A spreadsheet is already being prepared. '
         'Please wait for it to finish.');
@@ -122,7 +178,17 @@ Future<void> exportPdf(
     String title, List<String> headers, List<List<String>> rows,
     {String? note,
     bool signature = false,
-    Map<String, dynamic>? docSettings}) async {
+    Map<String, dynamic>? docSettings,
+    bool chooseColumns = true,
+    String? reportKey,
+    Set<String>? initiallyHidden}) async {
+  final chosen = await _chooseColumns(title, headers, rows,
+      chooseColumns: chooseColumns,
+      reportKey: reportKey,
+      initiallyHidden: initiallyHidden);
+  if (chosen == null) return;
+  headers = chosen.headers;
+  rows = chosen.rows;
   docSettings ??= await mfDocSettings();
   final theme = await mfDocTheme();
   final doc = pw.Document(theme: theme);

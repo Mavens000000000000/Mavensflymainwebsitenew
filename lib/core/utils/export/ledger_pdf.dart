@@ -68,6 +68,7 @@ Future<Uint8List> buildLedgerPdfBytes({
   required List<LedgerPdfLine> lines,
   String printedBy = '',
   Map<String, dynamic>? docSettings,
+  Set<String> hiddenColumns = const {},
 }) async {
   final logo = await mfLogoImage();
   docSettings ??= await mfDocSettings();
@@ -156,6 +157,19 @@ Future<Uint8List> buildLedgerPdfBytes({
     'Status',
   ];
   bool numeric(int i) => i >= 5 && i <= (single ? 7 : 6);
+  // Print columns (owner, 26 Dec): unticked columns leave the paper.
+  // Date (0) always shows.
+  final show = [
+    for (var i = 0; i < heads.length; i++)
+      if (i == 0 ||
+          !hiddenColumns.contains(heads[i]
+              .toLowerCase()
+              .replaceAll(RegExp(r'[^a-z0-9]+'), '-')
+              .replaceAll(RegExp(r'^-+|-+$'), '')))
+        i,
+  ];
+  List<pw.Widget> pick(List<pw.Widget> cells) =>
+      [for (final i in show) cells[i]];
 
   pw.Widget cell(String s, int i,
           {bool bold = false, PdfColor color = mfInk, double size = 7.5}) =>
@@ -204,7 +218,7 @@ Future<Uint8List> buildLedgerPdfBytes({
 
   pw.TableRow strongRow(String title, List<String> money,
           {PdfColor fill = _band}) =>
-      pw.TableRow(decoration: pw.BoxDecoration(color: fill), children: [
+      pw.TableRow(decoration: pw.BoxDecoration(color: fill), children: pick([
         cell('', 0),
         cell('', 1),
         cell('', 2),
@@ -213,10 +227,10 @@ Future<Uint8List> buildLedgerPdfBytes({
         for (final (j, m) in money.indexed)
           cell(m, 5 + j, bold: true, color: mfNavy, size: 8),
         cell('', single ? 8 : 7),
-      ]);
+      ]));
 
   final table = pw.Table(
-    columnWidths: widths,
+    columnWidths: {for (var j = 0; j < show.length; j++) j: widths[show[j]]!},
     border: const pw.TableBorder(
         horizontalInside: pw.BorderSide(color: mfLine, width: 0.4),
         bottom: pw.BorderSide(color: mfLine, width: 0.4)),
@@ -226,7 +240,7 @@ Future<Uint8List> buildLedgerPdfBytes({
       pw.TableRow(
           repeat: true,
           decoration: const pw.BoxDecoration(color: mfNavy),
-          children: [
+          children: pick([
             for (final (i, h) in heads.indexed)
               pw.Padding(
                 padding:
@@ -240,12 +254,12 @@ Future<Uint8List> buildLedgerPdfBytes({
                         letterSpacing: 0.8,
                         fontWeight: pw.FontWeight.bold)),
               ),
-          ]),
+          ])),
       if (single) strongRow('Opening balance', ['', '', _rs(opening)]),
       for (final (i, l) in lines.indexed) ...[
         pw.TableRow(
             decoration: pw.BoxDecoration(color: i.isOdd ? _zebra : null),
-            children: [
+            children: pick([
               cell(_d(l.date), 0),
               cell(l.type, 1, color: mfMuted),
               whole(l.ref),
@@ -280,16 +294,16 @@ Future<Uint8List> buildLedgerPdfBytes({
                           ? _red
                           : mfMuted,
                   size: 6.8),
-            ]),
+            ])),
         for (var n = tagsInRow; n < l.tags.length; n += tagsInRow)
           pw.TableRow(
               decoration: pw.BoxDecoration(color: i.isOdd ? _zebra : null),
-              children: [
+              children: pick([
                 for (var c = 0; c <= last; c++)
                   c == 4
                       ? tagBoxes(l.tags.skip(n).take(tagsInRow))
                       : pw.SizedBox(),
-              ]),
+              ])),
       ],
       strongRow(single ? 'Totals and closing balance' : 'Totals', [
         _rs(totalDebit),

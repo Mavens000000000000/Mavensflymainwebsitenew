@@ -259,6 +259,44 @@ final myBookingsProvider = Provider<List<ConfirmedBooking>>((ref) {
   return visibleBookings(all, ref.watch(staffSelfProvider).value);
 });
 
+/// Every booking this login may see, with NO window limit — for
+/// export/print only (owner, 26 Dec: the file must carry the whole
+/// filtered set, not the newest 300 the board holds, and not only
+/// the page on screen). Same scope queries as the live stream, read
+/// once; the board's window and read bill stay as they were.
+Future<List<ConfirmedBooking>> fetchAllVisibleBookings(WidgetRef ref) async {
+  if (!FirebaseBootstrap.initialized) return const [];
+  final scope = ref.read(viewScopeProvider);
+  if (scope == null) return const [];
+  final col = FirebaseFirestore.instance.collection('confirmedBookings');
+  List<ConfirmedBooking> read(QuerySnapshot<Map<String, dynamic>> s) => [
+        for (final d in s.docs) ConfirmedBooking.fromMap(d.id, d.data()),
+      ];
+  final List<ConfirmedBooking> all;
+  if (readsEveryBooking(scope)) {
+    all = read(await col.orderBy('updatedAt', descending: true).get());
+  } else {
+    final byNumber = <String, ConfirmedBooking>{};
+    for (final field in [
+      if (scope.dept != 'sales') 'dept',
+      'assignedTo',
+      'createdBy',
+    ]) {
+      final snap = await col
+          .where(field,
+              isEqualTo: field == 'dept' ? scope.dept : scope.email)
+          .get();
+      for (final b in read(snap)) {
+        byNumber[b.number] = b;
+      }
+    }
+    all = byNumber.values.toList()
+      ..sort((a, b) => (b.updatedAt ?? DateTime(2000))
+          .compareTo(a.updatedAt ?? DateTime(2000)));
+  }
+  return visibleBookings(all, ref.read(staffSelfProvider).value);
+}
+
 /// Who may open "Quotations and vendor costs": Accounts, the owner, a
 /// System Admin and the Operations desks that arrange the services.
 /// A selling desk may not (the gateway refuses it too): what a sale

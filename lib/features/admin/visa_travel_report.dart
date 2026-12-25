@@ -19,6 +19,7 @@ import 'documents/document_widgets.dart';
 import 'travel_dates_editor.dart';
 import 'widgets/admin_ui.dart';
 import 'widgets/missing_travel_dates_alert.dart';
+import 'widgets/print_columns.dart';
 
 Color travelStatusColor(String status) => switch (status) {
       'upcoming' => StatusTone.waiting.color,
@@ -171,27 +172,49 @@ class _State extends ConsumerState<VisaTravelReportScreen> {
   }
 
   Future<void> _export(String kind, List<VisaTraveller> rows) async {
+    // Print columns (owner, 26 Dec): tick what shows — agent and
+    // vendor/Shirka included — one selection for print, Excel and
+    // CSV, remembered on this computer. Cancel exports nothing.
+    final hidden = await showPrintColumnsDialog(
+      context,
+      reportTitle: 'Visa Travel & Return Tracking',
+      reportKey: 'visa-travel-tracking',
+      headers: _headers,
+      lockedIds: const {'passenger'},
+      actionLabel: switch (kind) {
+        'xlsx' => 'Export Excel',
+        'csv' => 'Export CSV',
+        _ => 'Print / PDF',
+      },
+      outputsNote: 'print, Excel and CSV',
+    );
+    if (hidden == null || !mounted) return;
     final stamp = DateTime.now().toString().substring(0, 16);
+    final shown = _headers.length - hidden.length;
     final note = 'MavensFLY Travel & Tours · generated $stamp · as of '
         '${travelDate(_report!.today)} · filters: ${_filtersInWords()} · '
-        '${_summaryLine(rows)}';
+        '${_summaryLine(rows)}'
+        '${hidden.isEmpty ? '' : ' · columns: $shown of ${_headers.length} shown'}';
     final name = 'mavensfly-visa-travel-tracking-${_report!.today}';
-    final table = _table(rows);
+    final filtered = filterPrintColumns(_headers, _table(rows), hidden,
+        lockedIds: const {'passenger'});
     try {
       if (kind == 'xlsx') {
-        await exportSheet(name, _headers, table,
-            title: 'Visa Travel & Return Tracking — $note');
+        await exportSheet(name, filtered.headers, filtered.rows,
+            title: 'Visa Travel & Return Tracking — $note',
+            chooseColumns: false);
       } else if (kind == 'csv') {
         String cell(String v) => '"${v.replaceAll('"', '""')}"';
         final csv = [
           cell('Visa Travel & Return Tracking — $note'),
-          _headers.map(cell).join(','),
-          for (final r in table) r.map(cell).join(','),
+          filtered.headers.map(cell).join(','),
+          for (final r in filtered.rows) r.map(cell).join(','),
         ].join('\r\n');
         await downloadTextFile('$name.csv', csv, 'text/csv');
       } else {
-        await exportPdf('Visa Travel & Return Tracking', _headers, table,
-            note: note);
+        await exportPdf(
+            'Visa Travel & Return Tracking', filtered.headers, filtered.rows,
+            note: note, chooseColumns: false);
       }
     } catch (_) {}
   }
