@@ -188,11 +188,11 @@ class _SingleEntries extends ConsumerWidget {
         Icons.north_east,
         [
           (
-            Icons.account_balance_wallet_outlined,
-            'Pay a vendor',
-            'Choose the vendor, tick its unpaid bills and share the '
-                'payment. New invoice records a new vendor bill.',
-            () => showVendorPayment(context)
+            Icons.receipt_long_outlined,
+            'Vendor bill',
+            'Advance payment, a new service bill, or pay unpaid bills. '
+                'Choose the service card inside.',
+            () => showVendorBill(context)
           ),
           (
             Icons.link,
@@ -200,12 +200,6 @@ class _SingleEntries extends ConsumerWidget {
             'Every vendor bill with the bookings it is linked to, and '
                 'what is still not allocated.',
             () => showVendorBillTrail(context)
-          ),
-          (
-            Icons.receipt_long_outlined,
-            'Vendor bill without a sale',
-            'Stock or a bulk bill. A cost of a sale goes on its entry.',
-            () => showVoucherDialog(context, VoucherType.bill)
           ),
           (
             Icons.request_quote_outlined,

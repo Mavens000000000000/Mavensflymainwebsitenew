@@ -228,8 +228,30 @@ Future<void> showVendorInvoiceDialog(
 }) => showDialog<void>(
   context: context,
   barrierDismissible: false,
-  builder: (_) =>
-      ServiceEntryDialog(initialService: service, vendorId: vendorId),
+  builder: (_) => ServiceEntryDialog(
+    initialService: service,
+    vendorId: vendorId,
+    vendorBill: true,
+  ),
+);
+
+/// The one Vendor bill door (owner, 26 Dec): a service card opens this
+/// popup with every invoice field of that service. The agent/customer
+/// account and the margin are optional: with them one save makes the
+/// invoice and the vendor bill together; without them the vendor bill
+/// alone is saved and the sale can be posted later.
+Future<void> showVendorBillDialog(
+  BuildContext context, {
+  String vendorId = '',
+  String service = 'hotel',
+}) => showDialog<void>(
+  context: context,
+  barrierDismissible: false,
+  builder: (_) => ServiceEntryDialog(
+    initialService: service,
+    vendorId: vendorId,
+    vendorBill: true,
+  ),
 );
 
 /// What the pricing basis multiplies by for each built-in service.
@@ -249,7 +271,12 @@ class ServiceEntryDialog extends ConsumerStatefulWidget {
     this.initialService = 'ticket',
     this.airports,
     this.vendorId = '',
+    this.vendorBill = false,
   });
+
+  /// Vendor bill mode: the sale side (agent/customer + margin) is
+  /// optional; the bill alone saves when it is left blank.
+  final bool vendorBill;
 
   /// The vendor whose invoice this is; it cannot be changed here.
   final String vendorId;
@@ -344,6 +371,32 @@ class _EntryState extends ConsumerState<ServiceEntryDialog> {
   final _cost = TextEditingController();
   final _rate = TextEditingController();
 
+  /// Margin over the vendor cost (vendor bill mode): typing it fills
+  /// the sale amount automatic, cost + margin.
+  final _margin = TextEditingController();
+
+  /// The rupee side of a foreign cost, kept in step both ways: PKR
+  /// typed + ROE fills the foreign cost, foreign typed fills PKR.
+  final _costPkrBox = TextEditingController();
+  String _costLastEdited = 'fx';
+
+  void _syncCostPkrBox() {
+    if (_currency == 'PKR') return;
+    final pkr = fxToPkr(_costWhole, _rateValue);
+    if (pkr != null) _costPkrBox.text = pkr.toStringAsFixed(0);
+  }
+
+  void _syncCostFromPkr() {
+    final fx = fxFromPkr(parseAmount(_costPkrBox.text) ?? 0, _rateValue);
+    if (fx != null) _cost.text = fxAmountText(fx);
+  }
+
+  void _applyMargin() {
+    final margin = parseAmount(_margin.text);
+    if (margin == null || _costPkr <= 0) return;
+    _amount.text = money2(_costPkr + margin).toStringAsFixed(0);
+  }
+
   num get _costWhole =>
       parseAmount(_cost.text) ?? 0;
   double get _rateValue => double.tryParse(_rate.text.trim()) ?? 0;
@@ -365,7 +418,7 @@ class _EntryState extends ConsumerState<ServiceEntryDialog> {
 
   @override
   void dispose() {
-    for (final c in [..._c.values, _customer, _amount, _note, _cost, _rate]) {
+    for (final c in [..._c.values, _customer, _amount, _note, _cost, _rate, _margin, _costPkrBox, _extra, _discount, _costUnit]) {
       c.dispose();
     }
     super.dispose();
@@ -403,7 +456,7 @@ class _EntryState extends ConsumerState<ServiceEntryDialog> {
         problem = say;
       }
     }
-    if (problem.isEmpty && amount <= 0) {
+    if (problem.isEmpty && amount <= 0 && !widget.vendorBill) {
       problem = 'Enter the sale amount.';
     }
     final me = ref.read(staffSelfProvider).value;
@@ -413,6 +466,12 @@ class _EntryState extends ConsumerState<ServiceEntryDialog> {
       problem = 'Your login may not enter vendor costs.';
     }
     if (problem.isEmpty && _locked && _costWhole <= 0) {
+      problem = 'Enter what the vendor billed.';
+    }
+    if (problem.isEmpty && widget.vendorBill && _vendorId.isEmpty) {
+      problem = 'Choose the vendor.';
+    }
+    if (problem.isEmpty && widget.vendorBill && _costWhole <= 0) {
       problem = 'Enter what the vendor billed.';
     }
     final costService = type.dept.isEmpty ? _costService : type.dept;
@@ -471,6 +530,7 @@ class _EntryState extends ConsumerState<ServiceEntryDialog> {
   /// True while nothing has been typed for the service in the form.
   bool _blank(EntryType type) =>
       _amount.text.trim().isEmpty &&
+      _margin.text.trim().isEmpty &&
       (_locked || _vendorId.isEmpty) &&
       _cost.text.trim().isEmpty &&
       _values(type).values.every((v) => v.isEmpty);
@@ -494,6 +554,8 @@ class _EntryState extends ConsumerState<ServiceEntryDialog> {
       _extra.clear();
       _discount.clear();
       _costUnit.clear();
+      _margin.clear();
+      _costPkrBox.clear();
     });
   }
 
@@ -539,10 +601,107 @@ class _EntryState extends ConsumerState<ServiceEntryDialog> {
       ) ??
       false;
 
+  /// Vendor bill alone: no agent/customer chosen yet, or the margin
+  /// is not decided. The bill posts to the vendor with every entered
+  /// service detail; the sale can be made later (owner, 26 Dec).
+  Future<void> _saveBillOnly(EntryType type) async {
+    final lines = [..._lines];
+    if (lines.isEmpty || !_blank(type)) {
+      final (line, problem) = _lineOf(type);
+      if (line == null) return setState(() => _error = problem);
+      lines.add(line);
+    }
+    final parties = ref.read(partiesProvider).value ?? const <Party>[];
+    setState(() {
+      _saving = true;
+      _error = '';
+    });
+    try {
+      final perms = ref.read(finPermsProvider);
+      var said = '';
+      for (final l in lines) {
+        final vendor = parties.firstWhere((v) => v.id == l.vendorId);
+        final refNo = docNumber('MF-VB');
+        final bill = FinTxn(
+          voucher: VoucherType.bill,
+          date: _date,
+          debitAccountId: cosAccountFor(l.costService),
+          creditAccountId: kAccountsPayableId,
+          amountPkr: l.costPkr,
+          partyId: vendor.id,
+          dept: l.type.dept.isEmpty ? l.costService : l.type.dept,
+          service: l.type.id,
+          serviceLabel: l.type.label,
+          description: [
+            'Vendor bill',
+            l.item.title,
+            vendor.name,
+            if (_note.text.trim().isNotEmpty) _note.text.trim(),
+          ].join(' — '),
+          details: [
+            for (final d in l.item.details)
+              if (!d.label.startsWith('Priced at') &&
+                  d.label != 'Additional charges' &&
+                  d.label != 'Discount')
+                (l: d.label, v: d.value),
+            (
+              l: 'Cost',
+              v: l.currency == 'PKR'
+                  ? moneyPkr(l.costPkr)
+                  : '${l.currency} ${l.costWhole} at ROE ${l.rate} = '
+                        '${moneyPkr(l.costPkr)}',
+            ),
+          ],
+          refNo: refNo,
+          currency: l.currency,
+          fxRate: l.currency == 'PKR' ? 1 : l.rate,
+          amountFx: l.currency == 'PKR' ? 0 : l.costWhole,
+          createdBy: perms.email,
+          approved: perms.can('approve'),
+        );
+        await ref
+            .read(invoiceCostWriterProvider)
+            .post(
+              bill,
+              logAs:
+                  'Vendor bill $refNo: ${moneyPkr(bill.amountPkr)} to '
+                  '${vendor.name} (${l.item.title})',
+            );
+        said +=
+            'Vendor bill $refNo saved: ${moneyPkr(bill.amountPkr)} owed '
+            'to ${vendor.name}. ';
+      }
+      if (!mounted) return;
+      Navigator.pop(context);
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(said.trim())));
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _error = e is CostPostRefused
+            ? e.message
+            : 'The vendor bill was not saved. Check the connection '
+                  'and try again.';
+      });
+    }
+  }
+
   Future<void> _save(EntryType type) async {
     final name = _customer.text.trim();
+    if (widget.vendorBill && name.length < 2) {
+      return _saveBillOnly(type);
+    }
     if (name.length < 2) {
       return setState(() => _error = 'Enter the customer or agent.');
+    }
+    if (widget.vendorBill && _saleTotal <= 0) {
+      return setState(
+        () => _error =
+            'Write the margin or the sale amount, or clear the '
+            'agent/customer to save the vendor bill alone.',
+      );
     }
     final lines = [..._lines];
     // The service still in the form is part of the sale, unless
@@ -1005,16 +1164,17 @@ class _EntryState extends ConsumerState<ServiceEntryDialog> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          _locked ? 'New vendor invoice' : 'Service entry',
+                          widget.vendorBill ? 'Vendor bill' : 'Service entry',
                           style: AppType.h3().copyWith(fontSize: 18),
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          _locked
-                              ? 'What this vendor billed and the sale it '
-                                    'belongs to. One save posts the bill to '
-                                    'the vendor and the sale to the agent or '
-                                    'customer.'
+                          widget.vendorBill
+                              ? 'What the vendor billed for this service. '
+                                    'Choose the agent or customer and add '
+                                    'the margin to make the invoice in the '
+                                    'same save — or leave them blank and '
+                                    'save the vendor bill alone.'
                               : 'A sale on the customer\'s account, posted '
                                     'as a balanced entry.',
                           maxLines: 2,
@@ -1070,7 +1230,7 @@ class _EntryState extends ConsumerState<ServiceEntryDialog> {
                       Padding(
                         padding: const EdgeInsets.only(left: 2, bottom: 10),
                         child: Text(
-                          'WHAT WAS SOLD',
+                          widget.vendorBill ? 'SERVICE' : 'WHAT WAS SOLD',
                           style: AppType.eyebrow(
                             color: cc.textTertiary,
                           ).copyWith(fontSize: 10.5, letterSpacing: 1.4),
@@ -1154,14 +1314,14 @@ class _EntryState extends ConsumerState<ServiceEntryDialog> {
                                 const SizedBox(height: 16),
                               ],
                               _section(
-                                'CUSTOMER',
+                                widget.vendorBill ? 'AGENT / CUSTOMER · OPTIONAL' : 'CUSTOMER',
                                 Icons.person_outline,
                                 grid([
                                   cell(
                                     SearchPickerField(
                                       key: ValueKey(
                                           'entry-customer-$_newName'),
-                                      label: 'Customer or agent *',
+                                      label: widget.vendorBill ? 'Agent or customer (optional)' : 'Customer or agent *',
                                       hint: 'Choose a customer or agent',
                                       icon: Icons.business_outlined,
                                       value: _customer.text,
@@ -1312,12 +1472,31 @@ class _EntryState extends ConsumerState<ServiceEntryDialog> {
                                           FontFeature.tabularFigures(),
                                         ],
                                       ),
-                                      decoration: const InputDecoration(
-                                        labelText: 'Sale amount *',
+                                      decoration: InputDecoration(
+                                        labelText: widget.vendorBill ? 'Sale amount (optional)' : 'Sale amount *',
                                         prefixText: 'PKR  ',
                                       ),
                                     ),
                                   ),
+                                  if (widget.vendorBill)
+                                    cell(
+                                      TextField(
+                                        key: const ValueKey('entry-margin'),
+                                        controller: _margin,
+                                        keyboardType: TextInputType.number,
+                                        inputFormatters: [_RupeeFormatter()],
+                                        textInputAction: TextInputAction.next,
+                                        onChanged: (_) =>
+                                            setState(_applyMargin),
+                                        decoration: const InputDecoration(
+                                          labelText:
+                                              'Margin (optional)',
+                                          prefixText: 'PKR  ',
+                                          helperText:
+                                              'Sale = cost + margin',
+                                        ),
+                                      ),
+                                    ),
                                   cell(
                                     TextField(
                                       key: const ValueKey('entry-extra'),
@@ -1399,8 +1578,8 @@ class _EntryState extends ConsumerState<ServiceEntryDialog> {
                               ),
                               if (canCost)
                                 _section(
-                                  _locked
-                                      ? 'VENDOR INVOICE  ·  WHAT THE VENDOR BILLED'
+                                  widget.vendorBill
+                                      ? 'VENDOR BILL  ·  WHAT THE VENDOR BILLED'
                                       : 'VENDOR & COST  ·  OPTIONAL, CAN BE ADDED LATER',
                                   Icons.storefront_outlined,
                                   grid([
@@ -1557,7 +1736,11 @@ class _EntryState extends ConsumerState<ServiceEntryDialog> {
                                         controller: _cost,
                                         keyboardType: TextInputType.number,
                                         inputFormatters: [_RupeeFormatter()],
-                                        onChanged: (_) => setState(() {}),
+                                        onChanged: (_) => setState(() {
+                                          _costLastEdited = 'fx';
+                                          _syncCostPkrBox();
+                                          _applyMargin();
+                                        }),
                                         decoration: InputDecoration(
                                           labelText: 'Cost',
                                           prefixText: '$_currency  ',
@@ -1578,10 +1761,39 @@ class _EntryState extends ConsumerState<ServiceEntryDialog> {
                                               RegExp(r'[0-9.]'),
                                             ),
                                           ],
-                                          onChanged: (_) => setState(() {}),
+                                          onChanged: (_) => setState(() {
+                                            if (_costLastEdited == 'pkr') {
+                                              _syncCostFromPkr();
+                                            } else {
+                                              _syncCostPkrBox();
+                                            }
+                                            _applyMargin();
+                                          }),
                                           decoration: InputDecoration(
                                             labelText:
                                                 'Rate of exchange (PKR per 1 $_currency)',
+                                          ),
+                                        ),
+                                      ),
+                                    if (_currency != 'PKR')
+                                      cell(
+                                        TextField(
+                                          key: const ValueKey(
+                                            'entry-cost-pkr-box',
+                                          ),
+                                          controller: _costPkrBox,
+                                          keyboardType: TextInputType.number,
+                                          inputFormatters: [
+                                            _RupeeFormatter(),
+                                          ],
+                                          onChanged: (_) => setState(() {
+                                            _costLastEdited = 'pkr';
+                                            _syncCostFromPkr();
+                                            _applyMargin();
+                                          }),
+                                          decoration: const InputDecoration(
+                                            labelText: 'Cost (PKR)',
+                                            prefixText: 'PKR  ',
                                           ),
                                         ),
                                       ),
@@ -1767,8 +1979,10 @@ class _EntryState extends ConsumerState<ServiceEntryDialog> {
                       label: Text(
                         _saving
                             ? 'Saving…'
-                            : _locked
-                            ? 'Save invoice'
+                            : widget.vendorBill
+                            ? (_customer.text.trim().isEmpty
+                                  ? 'Save vendor bill'
+                                  : 'Save invoice + vendor bill')
                             : 'Save entry',
                       ),
                     ),

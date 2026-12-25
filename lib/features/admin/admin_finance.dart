@@ -58,6 +58,7 @@ import 'excess_allocation_dialog.dart' show refuseIfApplied;
 import 'receipt_edit_dialog.dart' show showReceiptEditor;
 import 'admin_providers.dart';
 import 'combined_receipt_dialog.dart' show otherParts, voidPartNote;
+import 'vendor_payment_dialog.dart' show showVendorBill;
 import 'vendor_spend_report.dart';
 import 'invoice_posting_queue.dart' show canPostLedger;
 import 'admin_journal.dart' show JournalEntryScreen;
@@ -1064,8 +1065,17 @@ class _VouchersTabState extends ConsumerState<_VouchersTab> {
   List<VoucherType> _creatable(FinanceUser perms) => [
         for (final t in widget.only == null
             ? VoucherType.values
-            : [widget.only!])
+            : [
+                // Vendor bill and vendor payment are one door now
+                // (owner, 26 Dec): the payment tab creates through
+                // the same Vendor bill popup.
+                if (widget.only == VoucherType.payment)
+                  VoucherType.bill
+                else
+                  widget.only!,
+              ])
           if (t != VoucherType.sale &&
+              t != VoucherType.payment &&
               (perms.can('post') ||
                   (t == VoucherType.journal && perms.can('journal'))))
             t,
@@ -1144,7 +1154,9 @@ class _VouchersTabState extends ConsumerState<_VouchersTab> {
             if (creatable.isNotEmpty)
               PopupMenuButton<VoucherType>(
                 key: const ValueKey('voucher-new'),
-                onSelected: (t) => showVoucherDialog(context, t),
+                onSelected: (t) => t == VoucherType.bill
+                    ? showVendorBill(context)
+                    : showVoucherDialog(context, t),
                 itemBuilder: (context) => [
                   for (final t in creatable)
                     PopupMenuItem(
@@ -1152,8 +1164,13 @@ class _VouchersTabState extends ConsumerState<_VouchersTab> {
                       child: ListTile(
                         dense: true,
                         contentPadding: EdgeInsets.zero,
-                        title: Text(t.label),
-                        subtitle: Text(t.hint,
+                        title: Text(
+                            t == VoucherType.bill ? 'Vendor bill' : t.label),
+                        subtitle: Text(
+                            t == VoucherType.bill
+                                ? 'Advance payment, a new service bill, '
+                                    'or pay unpaid bills'
+                                : t.hint,
                             style: AppType.bodySmall()
                                 .copyWith(fontSize: 11)),
                       ),

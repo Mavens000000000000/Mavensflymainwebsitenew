@@ -19,7 +19,8 @@ import '../../data/models/cms_models.dart';
 import '../../data/models/finance_models.dart';
 import '../../data/vendor_payables.dart';
 import 'admin_providers.dart';
-import 'service_entry_dialog.dart' show showVendorInvoiceDialog;
+import 'service_entry_dialog.dart'
+    show entryIcon, showVendorBillDialog, showVendorInvoiceDialog;
 import 'widgets/entry_shell.dart';
 
 Future<void> showVendorPayment(BuildContext context, {String vendorId = ''}) =>
@@ -28,6 +29,12 @@ Future<void> showVendorPayment(BuildContext context, {String vendorId = ''}) =>
       barrierDismissible: false,
       builder: (_) => VendorPaymentDialog(vendorId: vendorId),
     );
+
+/// The one Vendor bill door everywhere (owner, 26 Dec): Posting
+/// Center and Vouchers both open this. Advance payment keeps its
+/// layout; the service cards on top open the service popup.
+Future<void> showVendorBill(BuildContext context, {String vendorId = ''}) =>
+    showVendorPayment(context, vendorId: vendorId);
 
 class VendorPaymentRefused implements Exception {
   const VendorPaymentRefused(this.message);
@@ -781,7 +788,7 @@ class _State extends ConsumerState<VendorPaymentDialog> {
 
     return EntryDialogShell(
       icon: Icons.account_balance_wallet_outlined,
-      title: 'Pay a vendor',
+      title: 'Vendor bill',
       subtitle: vendor == null
           ? 'Choose the vendor. Its unpaid bills are listed next.'
           : '${vendor.code.isEmpty ? '' : '${vendor.code} · '}${vendor.name}'
@@ -835,7 +842,7 @@ class _State extends ConsumerState<VendorPaymentDialog> {
                 ? null
                 : () => showVendorInvoiceDialog(context, vendor.id),
             icon: const Icon(Icons.post_add_outlined, size: 18),
-            label: const Text('New invoice'),
+            label: const Text('New bill'),
           ),
         ],
         TextButton(
@@ -851,9 +858,57 @@ class _State extends ConsumerState<VendorPaymentDialog> {
           ),
       ],
       body: SingleChildScrollView(
-        child: vendor == null
-            ? _chooseVendor(vendors, txns)
-            : Column(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Service cards (owner, 26 Dec): advance payment keeps
+            // this layout as it is; a service card opens that
+            // service's popup with every invoice field, where the
+            // agent/customer and margin are optional.
+            Wrap(
+              key: const ValueKey('vpay-service-cards'),
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final (id, label) in const [
+                  ('advance', 'Advance payment'),
+                  ('ticket', 'Air ticket'),
+                  ('visa', 'Visa'),
+                  ('hotel', 'Hotel'),
+                  ('transport', 'Transport'),
+                  ('umrah', 'Umrah package'),
+                  ('hajj', 'Hajj package'),
+                  ('tour', 'International tour'),
+                ])
+                  ChoiceChip(
+                    key: ValueKey('vpay-service-$id'),
+                    avatar: Icon(
+                      id == 'advance'
+                          ? Icons.account_balance_wallet_outlined
+                          : entryIcon(id),
+                      size: 16,
+                    ),
+                    label: Text(label),
+                    selected: id == 'advance',
+                    onSelected: _busy
+                        ? null
+                        : (_) {
+                            if (id == 'advance') return;
+                            showVendorBillDialog(
+                              context,
+                              vendorId: vendor?.id ?? '',
+                              service: id,
+                            );
+                          },
+                  ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            if (vendor == null)
+              _chooseVendor(vendors, txns)
+            else
+              Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   EntrySection(
@@ -873,8 +928,8 @@ class _State extends ConsumerState<VendorPaymentDialog> {
                               ),
                               const SizedBox(height: 4),
                               Text(
-                                'Use New invoice to record what this '
-                                'vendor has billed.',
+                                'Choose a service above to record what '
+                                'this vendor has billed.',
                                 style: AppType.bodySmall(
                                   color: cc.textSecondary,
                                 ),
@@ -1069,6 +1124,8 @@ class _State extends ConsumerState<VendorPaymentDialog> {
                   ],
                 ],
               ),
+          ],
+        ),
       ),
     );
   }
