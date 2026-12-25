@@ -60,6 +60,7 @@ class _State extends ConsumerState<VisaTravelReportScreen> {
   DateTimeRange? _departures;
   DateTimeRange? _returns;
   DateTimeRange? _postings;
+  final _returnBusy = <String>{};
 
   VisaTravelApi get _api => ref.read(visaTravelApiProvider);
 
@@ -237,6 +238,63 @@ class _State extends ConsumerState<VisaTravelReportScreen> {
         generatedAt: r.generatedAt,
         canEdit: r.canEdit,
         canSeePosting: r.canSeePosting));
+  }
+
+  /// Quick return buttons in the Travel Status column (owner, 26 Dec):
+  /// "Returned on date" confirms the entered return date in one tap;
+  /// "Change date" picks the actual return date first. The row dialog
+  /// flow stays exactly as it was.
+  bool _canQuickReturn(VisaTraveller r) =>
+      _report!.canEdit &&
+      r.posted &&
+      !r.returned &&
+      r.departure.isNotEmpty &&
+      r.departure.compareTo(_report!.today) <= 0;
+
+  Future<void> _quickConfirm(VisaTraveller r, String actual) async {
+    if (_returnBusy.contains(r.id)) return;
+    setState(() => _returnBusy.add(r.id));
+    VisaTraveller? next;
+    await runGuarded(context, () async {
+      next = await _api.confirmReturned(r.id, actual);
+    }, success: 'Return confirmed for ${r.name}.');
+    if (!mounted) return;
+    setState(() => _returnBusy.remove(r.id));
+    if (next != null) _replace(next!);
+  }
+
+  Future<void> _returnedOnDate(VisaTraveller r) async {
+    final go = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Confirm passenger returned?'),
+        content: Text('${r.name} returned on ${travelDate(r.returnDate)}, '
+            'the return date entered in the system.'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancel')),
+          FilledButton(
+              key: const ValueKey('travel-quick-confirm'),
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Confirm returned')),
+        ],
+      ),
+    );
+    if (go == true && mounted) await _quickConfirm(r, r.returnDate);
+  }
+
+  Future<void> _returnedChangeDate(VisaTraveller r) async {
+    final today = ymdDate(_report!.today) ?? DateTime.now();
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: today,
+      firstDate: ymdDate(r.departure) ?? DateTime(2020),
+      lastDate: today,
+      helpText: 'Date ${r.name} actually returned',
+      confirmText: 'Confirm returned',
+    );
+    if (picked != null && mounted) await _quickConfirm(r, ymdOf(picked));
   }
 
   Future<void> _open(VisaTraveller row) async {
@@ -466,7 +524,14 @@ class _State extends ConsumerState<VisaTravelReportScreen> {
                                 'account yet.'
                             : 'No traveller matches these filters.',
                         style: AppType.body(color: cc.textTertiary)))
-                : _Table(rows: rows, onOpen: _open),
+                : _Table(
+                        rows: rows,
+                        onOpen: _open,
+                        canQuickReturn: _canQuickReturn,
+                        busyIds: _returnBusy,
+                        today: report.today,
+                        onReturnedOnDate: _returnedOnDate,
+                        onChangeDate: _returnedChangeDate),
           ),
         ),
       ]),
@@ -475,12 +540,24 @@ class _State extends ConsumerState<VisaTravelReportScreen> {
 }
 
 class _Table extends StatelessWidget {
-  const _Table({required this.rows, required this.onOpen});
+  const _Table(
+      {required this.rows,
+      required this.onOpen,
+      required this.canQuickReturn,
+      required this.busyIds,
+      required this.today,
+      required this.onReturnedOnDate,
+      required this.onChangeDate});
   final List<VisaTraveller> rows;
   final void Function(VisaTraveller) onOpen;
+  final bool Function(VisaTraveller) canQuickReturn;
+  final Set<String> busyIds;
+  final String today;
+  final void Function(VisaTraveller) onReturnedOnDate;
+  final void Function(VisaTraveller) onChangeDate;
 
   static const _w = <double>[
-    44, 104, 104, 104, 180, 112, 100, 170, 170, 86, 136, 196, 118, 120
+    44, 104, 104, 104, 180, 112, 100, 170, 170, 86, 136, 272, 118, 120
   ];
 
   @override
@@ -530,7 +607,7 @@ class _Table extends StatelessWidget {
               // screenful of rows.
               child: ListView.builder(
                 itemCount: rows.length,
-                itemExtent: 40,
+                itemExtent: 62,
                 itemBuilder: (context, i) {
                   final r = rows[i];
                   return InkWell(
@@ -567,14 +644,56 @@ class _Table extends StatelessWidget {
                             11,
                             Align(
                                 alignment: Alignment.centerLeft,
-                                child: inTravelBucket(r, 'missing')
-                                    ? MissingTravelDatesBadge(
-                                        key: ValueKey(
-                                            'travel-no-dates-${r.id}'),
-                                        incomplete:
-                                            r.status == 'incomplete')
-                                    : StatusPill(r.statusLabel,
-                                        travelStatusColor(r.status)))),
+                                child: Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.start,
+                                  children: [
+                                    if (inTravelBucket(r, 'missing'))
+                                      MissingTravelDatesBadge(
+                                          key: ValueKey(
+                                              'travel-no-dates-${r.id}'),
+                                          incomplete:
+                                              r.status == 'incomplete')
+                                    else
+                                      StatusPill(r.statusLabel,
+                                          travelStatusColor(r.status)),
+                                    if (canQuickReturn(r)) ...[
+                                      const SizedBox(height: 4),
+                                      Row(children: [
+                                        Flexible(
+                                            child: _QuickReturnButton(
+                                          key: ValueKey(
+                                              'travel-returned-on-date-${r.id}'),
+                                          label: 'Returned on date',
+                                          icon: Icons.flight_land,
+                                          // A future entered date cannot
+                                          // be confirmed as returned yet;
+                                          // "Change date" covers an
+                                          // early return.
+                                          onPressed: busyIds.contains(r.id) ||
+                                                  r.returnDate.isEmpty ||
+                                                  r.returnDate
+                                                          .compareTo(today) >
+                                                      0
+                                              ? null
+                                              : () => onReturnedOnDate(r),
+                                        )),
+                                        const SizedBox(width: 6),
+                                        Flexible(
+                                            child: _QuickReturnButton(
+                                          key: ValueKey(
+                                              'travel-return-change-date-${r.id}'),
+                                          label: 'Change date',
+                                          icon: Icons.edit_calendar_outlined,
+                                          onPressed: busyIds.contains(r.id)
+                                              ? null
+                                              : () => onChangeDate(r),
+                                        )),
+                                      ]),
+                                    ],
+                                  ],
+                                ))),
                         text(12, r.ref),
                         text(13, r.postedBy),
                       ]),
@@ -588,6 +707,38 @@ class _Table extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The two small quick-return buttons under the status pill.
+class _QuickReturnButton extends StatelessWidget {
+  const _QuickReturnButton(
+      {super.key,
+      required this.label,
+      required this.icon,
+      required this.onPressed});
+  final String label;
+  final IconData icon;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+        height: 24,
+        child: OutlinedButton.icon(
+          onPressed: onPressed,
+          icon: Icon(icon, size: 13),
+          label: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+          style: OutlinedButton.styleFrom(
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            minimumSize: Size.zero,
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            textStyle:
+                const TextStyle(
+                fontFamily: 'Inter',
+                fontSize: 11,
+                fontWeight: FontWeight.w600),
+          ),
+        ),
+      );
 }
 
 class _TravellerDialog extends StatefulWidget {
