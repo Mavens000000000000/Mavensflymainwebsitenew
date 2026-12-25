@@ -57,15 +57,22 @@ Future<void> showCostEntrySteps(BuildContext context, InvoiceDoc invoice) =>
     );
 
 class _Row {
-  _Row(this.line, this.service, this.title, this.salePkr, this.units,
-      this.perVehicle, this.travellers,
-      {this.hotelMode,
-      this.rooms = 1,
-      this.roomsStated = 0,
-      this.nights = 1,
-      this.nightsStated = 0,
-      this.persons = 1,
-      this.personsStated = 0});
+  _Row(
+    this.line,
+    this.service,
+    this.title,
+    this.salePkr,
+    this.units,
+    this.perVehicle,
+    this.travellers, {
+    this.hotelMode,
+    this.rooms = 1,
+    this.roomsStated = 0,
+    this.nights = 1,
+    this.nightsStated = 0,
+    this.persons = 1,
+    this.personsStated = 0,
+  });
   final int line;
   final String service;
   final String title;
@@ -89,22 +96,31 @@ class _Row {
   final int rooms, roomsStated, nights, nightsStated, persons, personsStated;
   bool get hotel => hotelMode != null;
   String get stayFacts => hotelStayFacts(
-      rooms: roomsStated, nights: nightsStated, persons: personsStated);
+    rooms: roomsStated,
+    nights: nightsStated,
+    persons: personsStated,
+  );
   String get unitWord => perVehicle ? 'vehicle' : 'person';
   bool on = true;
   String vendorId = '';
   final amount = TextEditingController();
+
+  /// The rupee side of this row's cost, kept in step both ways
+  /// (owner rule, 25 Dec): PKR typed + ROE fills the foreign cost
+  /// automatic, foreign typed fills the rupees.
+  final pkr = TextEditingController();
+  String lastEdited = 'fx';
   num get whole => parseAmount(amount.text) ?? 0;
 }
 
 /// The four hotel bases as the row's dropdown and its amount box say
 /// them: the same words as the invoice form's buttons.
 String _hotelBasisWord(HotelRateMode m) => switch (m) {
-      HotelRateMode.perPerson => 'Per person / night',
-      HotelRateMode.perPersonStay => 'Per person / stay',
-      HotelRateMode.perRoomNight => 'Per room / night',
-      HotelRateMode.total => 'Total for the stay',
-    };
+  HotelRateMode.perPerson => 'Per person / night',
+  HotelRateMode.perPersonStay => 'Per person / stay',
+  HotelRateMode.perRoomNight => 'Per room / night',
+  HotelRateMode.total => 'Total for the stay',
+};
 
 class CostEntrySteps extends ConsumerStatefulWidget {
   const CostEntrySteps({super.key, required this.invoice});
@@ -121,7 +137,11 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
   final _rate = TextEditingController();
   String _allVendor = '';
   final _allAmount = TextEditingController();
+  final _allPkr = TextEditingController();
+  String _allLastEdited = 'fx';
   final _billTotal = TextEditingController();
+  final _billPkr = TextEditingController();
+  String _billLastEdited = 'fx';
   bool _everyVendor = false;
   DateTime _costDate = DateTime.now();
   bool _busy = false;
@@ -179,13 +199,12 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
     };
     final priced = [
       for (final r in _rows)
-        if (match(r) != null && (costs.components[match(r)!.id] ?? 0) > 0)
-          r,
+        if (match(r) != null && (costs.components[match(r)!.id] ?? 0) > 0) r,
     ];
     // One bill is in one currency: the foreign amounts are used only
     // when every cost on the booking was entered in the same one.
-    final cur = fx.length == 1 &&
-            priced.every((r) => costs.fx[match(r)!.id] != null)
+    final cur =
+        fx.length == 1 && priced.every((r) => costs.fx[match(r)!.id] != null)
         ? fx.first
         : 'PKR';
     var filled = 0;
@@ -232,8 +251,12 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
   /// One service on the booking, several lines on the invoice. Its cost
   /// is for all of them together. Written on every line it was posted
   /// once for each: 30,000 for three travellers became 90,000.
-  void _offerOneCost(ConfirmedBooking booking, BookingComponent c,
-      BookingCosts costs, Set<String> vendors) {
+  void _offerOneCost(
+    ConfirmedBooking booking,
+    BookingComponent c,
+    BookingCosts costs,
+    Set<String> vendors,
+  ) {
     final pkr = costs.components[c.id] ?? 0;
     // Nothing entered, or it is a vendor bill already.
     if (pkr <= 0 || costs.links.containsKey(c.id) || !mounted) return;
@@ -260,7 +283,8 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
       _billTotal.text = total == total.roundToDouble()
           ? total.toStringAsFixed(0)
           : total.toStringAsFixed(2);
-      _oneCostNote = 'Booking ${booking.number} has one '
+      _oneCostNote =
+          'Booking ${booking.number} has one '
           '${kCostServices[service]} cost for all these lines together: '
           '$_currency ${MoneyFormat().format(total)}. It stands in "One '
           'bill total". Press "Share it out", check each line, then post.';
@@ -273,22 +297,26 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
     final number = widget.invoice.bookingNumber;
     if (number.isNotEmpty) {
       Future.wait([
-        ref.read(bookingCostsProvider.future),
-        ref.read(confirmedBookingsProvider.future),
-      ]).then((got) {
-        final all = got[0] as Map<String, BookingCosts>;
-        final booking = (got[1] as List<ConfirmedBooking>)
-            .where((b) => b.number == number)
-            .firstOrNull;
-        final costs = all[number];
-        if (mounted && booking != null && costs != null) {
-          _prefill(booking, costs);
-        }
-      }).catchError((_) {});
+            ref.read(bookingCostsProvider.future),
+            ref.read(confirmedBookingsProvider.future),
+          ])
+          .then((got) {
+            final all = got[0] as Map<String, BookingCosts>;
+            final booking = (got[1] as List<ConfirmedBooking>)
+                .where((b) => b.number == number)
+                .firstOrNull;
+            final costs = all[number];
+            if (mounted && booking != null && costs != null) {
+              _prefill(booking, costs);
+            }
+          })
+          .catchError((_) {});
     }
     final inv = widget.invoice;
     final lines = invoiceCostLines(
-        inv.number, ref.read(finTxnsProvider).value ?? const <FinTxn>[]);
+      inv.number,
+      ref.read(finTxnsProvider).value ?? const <FinTxn>[],
+    );
     for (var i = 0; i < inv.items.length; i++) {
       final c = costChoicesForLine(inv.items[i].title, fallback: inv.dept);
       final own = [
@@ -307,17 +335,16 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
         // its name, keeps its own rule.
         final hotel = s == 'hotels' && isHotelLine(item);
         final persons = personsOnInvoiceLine(item);
-        _rows.add(_Row(
+        _rows.add(
+          _Row(
             i,
             s,
             c.services.length == 1
                 ? item.title
                 : '${item.title} · '
-                    '${costChoiceLabel(s, package: c.package)}',
+                      '${costChoiceLabel(s, package: c.package)}',
             item.totalPkr ~/ c.services.length,
-            costUnitsOnInvoiceLine(item) < 1
-                ? 1
-                : costUnitsOnInvoiceLine(item),
+            costUnitsOnInvoiceLine(item) < 1 ? 1 : costUnitsOnInvoiceLine(item),
             isTransportLine(item),
             travellerNamesOnInvoiceLine(item),
             hotelMode: hotel
@@ -328,7 +355,9 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
             nights: hotel ? nightsOnInvoiceLine(item) : 1,
             nightsStated: hotel ? nightsStatedOnInvoiceLine(item) : 0,
             persons: hotel ? (persons < 1 ? 1 : persons) : 1,
-            personsStated: hotel ? persons : 0));
+            personsStated: hotel ? persons : 0,
+          ),
+        );
       }
     }
   }
@@ -337,37 +366,84 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
   void dispose() {
     for (final r in _rows) {
       r.amount.dispose();
+      r.pkr.dispose();
     }
     _rate.dispose();
     _allAmount.dispose();
+    _allPkr.dispose();
     _billTotal.dispose();
+    _billPkr.dispose();
     super.dispose();
   }
 
   double get _fx => double.tryParse(_rate.text.trim()) ?? 0;
 
+  void _syncRow(_Row r) {
+    if (_currency == 'PKR') return;
+    if (r.lastEdited == 'pkr') {
+      final fx = fxFromPkr(parseAmount(r.pkr.text), _fx);
+      if (fx != null) r.amount.text = fxAmountText(fx);
+    } else {
+      final pkr = fxToPkr(r.whole, _fx);
+      if (pkr != null) r.pkr.text = '$pkr';
+    }
+  }
+
+  void _syncPair(
+    TextEditingController fxBox,
+    TextEditingController pkrBox,
+    String lastEdited,
+  ) {
+    if (_currency == 'PKR') return;
+    if (lastEdited == 'pkr') {
+      final fx = fxFromPkr(parseAmount(pkrBox.text), _fx);
+      if (fx != null) fxBox.text = fxAmountText(fx);
+    } else {
+      final pkr = fxToPkr(parseAmount(fxBox.text), _fx);
+      if (pkr != null) pkrBox.text = '$pkr';
+    }
+  }
+
+  /// The ROE changed (typed, or Daily ROE landed): every box moves
+  /// its other side, never the side typed last.
+  void _syncAllFx() {
+    for (final r in _rows) {
+      _syncRow(r);
+    }
+    _syncPair(_allAmount, _allPkr, _allLastEdited);
+    _syncPair(_billTotal, _billPkr, _billLastEdited);
+  }
+
   /// The bill for one row: a hotel by its basis (the line's rooms,
   /// nights and persons), every other row unit cost × units.
   num _billFx(_Row r) => r.hotel
-      ? hotelModeTotal(r.hotelMode!, r.whole,
-          persons: r.persons, rooms: r.rooms, nights: r.nights)
+      ? hotelModeTotal(
+          r.hotelMode!,
+          r.whole,
+          persons: r.persons,
+          rooms: r.rooms,
+          nights: r.nights,
+        )
       : money2(r.whole * r.units);
-  num _pkr(_Row r) =>
-      _currency == 'PKR' ? _billFx(r) : pkrFor(_billFx(r), _fx);
+  num _pkr(_Row r) => _currency == 'PKR' ? _billFx(r) : pkrFor(_billFx(r), _fx);
 
   /// The working written on the row's bill, the same words Costs and
   /// vendors writes: a hotel in its basis, transport per vehicle,
   /// everything else per person.
   String _words(_Row r) {
     if (r.hotel) {
-      return hotelModeCalculation(r.hotelMode!, _currency, r.whole,
-          persons: r.persons,
-          rooms: r.rooms,
-          nights: r.nights,
-          then: _currency == 'PKR'
-              ? ''
-              : ' at ${costRateWords(_fx)} '
-                  '= PKR ${MoneyFormat().format(_pkr(r))}');
+      return hotelModeCalculation(
+        r.hotelMode!,
+        _currency,
+        r.whole,
+        persons: r.persons,
+        rooms: r.rooms,
+        nights: r.nights,
+        then: _currency == 'PKR'
+            ? ''
+            : ' at ${costRateWords(_fx)} '
+                  '= PKR ${MoneyFormat().format(_pkr(r))}',
+      );
     }
     return r.perVehicle
         ? perVehicleCostWords(
@@ -376,19 +452,22 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
             vehicles: r.units,
             fxAmount: _billFx(r),
             fxRate: _fx,
-            amountPkr: _pkr(r))
+            amountPkr: _pkr(r),
+          )
         : perPersonCostWords(
             currency: _currency,
             perPersonFx: r.whole,
             persons: r.units,
             fxAmount: _billFx(r),
             fxRate: _fx,
-            amountPkr: _pkr(r));
+            amountPkr: _pkr(r),
+          );
   }
+
   List<_Row> get _ticked => [
-        for (final r in _rows)
-          if (r.on) r,
-      ];
+    for (final r in _rows)
+      if (r.on) r,
+  ];
   num get _totalPkr => _ticked.fold<num>(0, (a, r) => a + _pkr(r));
 
   Future<void> _pickCurrency(String c) async {
@@ -401,35 +480,54 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
       if (_oneCostNote.isNotEmpty) {
         _oneCostNote = '';
         _billTotal.clear();
+        _billPkr.clear();
+      }
+      // Rupees already typed lead into the new currency.
+      for (final r in _rows) {
+        if (r.whole <= 0 && (parseAmount(r.pkr.text) ?? 0) > 0) {
+          r.lastEdited = 'pkr';
+        }
       }
     });
     if (c == 'PKR') return;
     try {
       final s = await ref.read(fxApiProvider).rate(c);
       if (!mounted || _currency != c || _rate.text.isNotEmpty) return;
-      if (!s.missing && s.value > 0) setState(() => _rate.text = s.rate);
+      if (!s.missing && s.value > 0) {
+        setState(() {
+          _rate.text = s.rate;
+          _syncAllFx();
+        });
+      }
     } catch (_) {
       // No daily rate: the operator types one.
     }
   }
 
   void _applyAll() => setState(() {
-        final amount = _allAmount.text.trim();
-        for (final r in _ticked) {
-          if (_allVendor.isNotEmpty) r.vendorId = _allVendor;
-          if (amount.isNotEmpty) r.amount.text = amount;
-        }
-        _error = null;
-      });
+    final amount = _allAmount.text.trim();
+    for (final r in _ticked) {
+      if (_allVendor.isNotEmpty) r.vendorId = _allVendor;
+      if (amount.isNotEmpty) {
+        r.amount.text = amount;
+        r.lastEdited = 'fx';
+        _syncRow(r);
+      }
+    }
+    _error = null;
+  });
 
   void _split() {
     final total = parseAmount(_billTotal.text) ?? 0;
     final rows = _ticked;
     if (total <= 0 || rows.isEmpty) {
-      return setState(() => _error =
-          'Write the bill total and tick the services it covers.');
+      return setState(
+        () => _error = 'Write the bill total and tick the services it covers.',
+      );
     }
-    final shares = splitCostTotal(total, <num>[for (final r in rows) r.salePkr]);
+    final shares = splitCostTotal(total, <num>[
+      for (final r in rows) r.salePkr,
+    ]);
     setState(() {
       for (var i = 0; i < rows.length; i++) {
         // A hotel row's share is the Total it is; every other box is
@@ -451,10 +549,13 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
       int unitsOf(_Row r) =>
           r.hotel && r.hotelMode == HotelRateMode.total ? 1 : r.units;
       final exact = rows.where((r) => unitsOf(r) == 1 && r.whole > 0);
-      final one =
-          exact.where((r) => !r.hotel).lastOrNull ?? exact.lastOrNull;
+      final one = exact.where((r) => !r.hotel).lastOrNull ?? exact.lastOrNull;
       if (drift != 0 && one != null) {
         one.amount.text = '${money2(one.whole + drift)}';
+      }
+      for (final r in rows) {
+        r.lastEdited = 'fx';
+        _syncRow(r);
       }
       _error = null;
     });
@@ -493,10 +594,16 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
     // A cost sent from here, or from the costs window, without an answer
     // may be in the ledger after all: that is said first, and nothing is
     // posted again.
-    final unanswered =
-        ref.read(unansweredCostsProvider).putIfAbsent(inv.number, () => []);
-    final found = costFoundSince(inv.number, unanswered, txns, nameOf,
-        quietWhenThere: true);
+    final unanswered = ref
+        .read(unansweredCostsProvider)
+        .putIfAbsent(inv.number, () => []);
+    final found = costFoundSince(
+      inv.number,
+      unanswered,
+      txns,
+      nameOf,
+      quietWhenThere: true,
+    );
     if (found != null) return setState(() => _error = found);
     final first = nextCostNumber(inv.number, txns);
     setState(() {
@@ -509,20 +616,26 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
         // Re-check at post time: costed in another tab meanwhile is
         // not duplicated under the next COST number.
         final now = ref.read(finTxnsProvider).value ?? const <FinTxn>[];
-        final standing = costingForLine(inv, r.line, now,
-            service: r.service,
-            vendorNameOf: nameOf,
-            personsOf: costUnitsOnInvoiceLine);
+        final standing = costingForLine(
+          inv,
+          r.line,
+          now,
+          service: r.service,
+          vendorNameOf: nameOf,
+          personsOf: costUnitsOnInvoiceLine,
+        );
         if (standing != null) {
           throw CostPostRefused(
-              'Costing already added for ${r.title}: '
-              '${standing.summary}. Edit that costing instead.');
+            'Costing already added for ${r.title}: '
+            '${standing.summary}. Edit that costing instead.',
+          );
         }
         final vendor = vendors.where((v) => v.id == r.vendorId).firstOrNull;
         if (vendor == null) {
           throw CostPostRefused(
-              'The vendor chosen for ${r.title} is no longer in the list. '
-              'Choose the vendor again.');
+            'The vendor chosen for ${r.title} is no longer in the list. '
+            'Choose the vendor again.',
+          );
         }
         final bill = buildCostBill(
           invoice: inv,
@@ -534,22 +647,30 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
           by: perms.email,
           approved: perms.can('approve'),
           now: _costDate,
-          note: '${costLineTag(r.line, inv.items[r.line].title)} — ${_words(r)}',
+          note:
+              '${costLineTag(r.line, inv.items[r.line].title)} — ${_words(r)}',
           currency: _currency,
           fxAmount: _billFx(r),
           fxRate: _fx,
           // A line whose removal still waits: the new cost takes its place.
           replacesRef:
-              costAwaitingRemovalOn(inv.number, r.line, r.service, now)
-                      ?.refNo ??
-                  '',
+              costAwaitingRemovalOn(
+                inv.number,
+                r.line,
+                r.service,
+                now,
+              )?.refNo ??
+              '',
         );
         // Noted before it goes out: the answer may be lost.
         unanswered.add(bill);
         try {
-          await writer.post(bill,
-              logAs: 'Cost ${bill.refNo}: ${moneyPkr(bill.amountPkr)} to '
-                  '${vendor.name}');
+          await writer.post(
+            bill,
+            logAs:
+                'Cost ${bill.refNo}: ${moneyPkr(bill.amountPkr)} to '
+                '${vendor.name}',
+          );
         } catch (e) {
           if (isCostPostRefusal(e)) unanswered.remove(bill);
           rethrow;
@@ -576,8 +697,8 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
         _error = done > 0 && _error == ledgerRefusedWords(correction: false)
             ? groupRefusedWords(done, rows.length)
             : '$done of ${rows.length} costs were posted, then: $_error'
-                '${_error == _noAnswer ? '' : ' Post the rest again; nothing '
-                    'is entered twice.'}';
+                  '${_error == _noAnswer ? '' : ' Post the rest again; nothing '
+                            'is entered twice.'}';
         _step = 1;
       } else {
         _step = 2;
@@ -587,36 +708,45 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
 
   // The three step chips wrap on a phone (390 px) instead of running
   // off the right of the title.
-  Widget _head() => Wrap(spacing: 6, runSpacing: 6, children: [
-        for (final (i, label) in const [
-          (0, '1 · Enter costs'),
-          (1, '2 · Check'),
-          (2, '3 · Posted'),
-        ])
-          Container(
-            key: ValueKey('cost-step-$i'),
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-            decoration: BoxDecoration(
-              color: _step == i ? cc.gold100 : cc.surface,
-              borderRadius: BorderRadius.circular(AppRadius.sm),
-              border: Border.all(color: _step == i ? cc.gold600 : cc.line),
-            ),
-            child: Text(label,
-                style: AppType.bodySmall(color: cc.textPrimary).copyWith(
-                    fontWeight:
-                        _step == i ? FontWeight.w700 : FontWeight.w400)),
+  Widget _head() => Wrap(
+    spacing: 6,
+    runSpacing: 6,
+    children: [
+      for (final (i, label) in const [
+        (0, '1 · Enter costs'),
+        (1, '2 · Check'),
+        (2, '3 · Posted'),
+      ])
+        Container(
+          key: ValueKey('cost-step-$i'),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+          decoration: BoxDecoration(
+            color: _step == i ? cc.gold100 : cc.surface,
+            borderRadius: BorderRadius.circular(AppRadius.sm),
+            border: Border.all(color: _step == i ? cc.gold600 : cc.line),
           ),
-      ]);
+          child: Text(
+            label,
+            style: AppType.bodySmall(color: cc.textPrimary).copyWith(
+              fontWeight: _step == i ? FontWeight.w700 : FontWeight.w400,
+            ),
+          ),
+        ),
+    ],
+  );
 
   Widget _enter(List<Party> vendors) {
     final digits = [FilteringTextInputFormatter.allow(RegExp(r'[0-9,.]'))];
     List<PickOption> options(String service, String keep) => [
-          for (final v in vendorsForService(vendors, service,
-              servicesOf: (v) => v.services,
-              all: _everyVendor,
-              keep: (v) => v.id == keep))
-            PickOption(v.id, v.name, subtitle: v.phone, tag: v.code),
-        ];
+      for (final v in vendorsForService(
+        vendors,
+        service,
+        servicesOf: (v) => v.services,
+        all: _everyVendor,
+        keep: (v) => v.id == keep,
+      ))
+        PickOption(v.id, v.name, subtitle: v.phone, tag: v.code),
+    ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
@@ -632,7 +762,9 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
                 key: const ValueKey('steps-currency'),
                 initialValue: _currency,
                 decoration: const InputDecoration(
-                    labelText: 'Costs are in', isDense: true),
+                  labelText: 'Costs are in',
+                  isDense: true,
+                ),
                 items: const [
                   DropdownMenuItem(value: 'PKR', child: Text('PKR')),
                   DropdownMenuItem(value: 'SAR', child: Text('SAR')),
@@ -648,12 +780,14 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
                 child: TextField(
                   key: const ValueKey('steps-rate'),
                   controller: _rate,
-                  keyboardType:
-                      const TextInputType.numberWithOptions(decimal: true),
-                  onChanged: (_) => setState(() {}),
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  onChanged: (_) => setState(_syncAllFx),
                   decoration: InputDecoration(
-                      isDense: true,
-                      labelText: 'ROE (PKR per 1 $_currency)'),
+                    isDense: true,
+                    labelText: 'ROE (PKR per 1 $_currency)',
+                  ),
                 ),
               ),
             EntryDateButton(
@@ -681,8 +815,10 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('FILL THE TICKED SERVICES AT ONCE',
-                  style: AppType.eyebrow(color: cc.textTertiary)),
+              Text(
+                'FILL THE TICKED SERVICES AT ONCE',
+                style: AppType.eyebrow(color: cc.textTertiary),
+              ),
               const SizedBox(height: AppSpace.sm),
               Wrap(
                 spacing: AppSpace.sm,
@@ -699,11 +835,14 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
                       value: _allVendor,
                       options: [
                         for (final v in vendors)
-                          PickOption(v.id, v.name,
-                              subtitle: v.phone, tag: v.code),
+                          PickOption(
+                            v.id,
+                            v.name,
+                            subtitle: v.phone,
+                            tag: v.code,
+                          ),
                       ],
-                      onChanged: (v) =>
-                          setState(() => _allVendor = v),
+                      onChanged: (v) => setState(() => _allVendor = v),
                     ),
                   ),
                   SizedBox(
@@ -712,11 +851,36 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
                       key: const ValueKey('steps-all-amount'),
                       controller: _allAmount,
                       inputFormatters: digits,
+                      onChanged: (_) => setState(() {
+                        _allLastEdited = 'fx';
+                        _syncPair(_allAmount, _allPkr, _allLastEdited);
+                      }),
                       decoration: InputDecoration(
-                          isDense: true,
-                          labelText: 'Cost per person ($_currency)'),
+                        isDense: true,
+                        labelText: 'Cost per person ($_currency)',
+                      ),
                     ),
                   ),
+                  if (_currency != 'PKR')
+                    SizedBox(
+                      width: 160,
+                      child: TextField(
+                        key: const ValueKey('steps-all-pkr'),
+                        controller: _allPkr,
+                        inputFormatters: digits,
+                        onChanged: (_) => setState(() {
+                          _allLastEdited = 'pkr';
+                          _syncPair(_allAmount, _allPkr, _allLastEdited);
+                        }),
+                        decoration: const InputDecoration(
+                          isDense: true,
+                          labelText: 'Cost per person (PKR)',
+                          helperText:
+                              'Type rupees — the foreign '
+                              'cost fills in automatic.',
+                        ),
+                      ),
+                    ),
                   OutlinedButton(
                     key: const ValueKey('steps-apply-all'),
                     onPressed: _applyAll,
@@ -728,11 +892,36 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
                       key: const ValueKey('steps-bill-total'),
                       controller: _billTotal,
                       inputFormatters: digits,
+                      onChanged: (_) => setState(() {
+                        _billLastEdited = 'fx';
+                        _syncPair(_billTotal, _billPkr, _billLastEdited);
+                      }),
                       decoration: InputDecoration(
-                          isDense: true,
-                          labelText: 'One bill total ($_currency)'),
+                        isDense: true,
+                        labelText: 'One bill total ($_currency)',
+                      ),
                     ),
                   ),
+                  if (_currency != 'PKR')
+                    SizedBox(
+                      width: 170,
+                      child: TextField(
+                        key: const ValueKey('steps-bill-pkr'),
+                        controller: _billPkr,
+                        inputFormatters: digits,
+                        onChanged: (_) => setState(() {
+                          _billLastEdited = 'pkr';
+                          _syncPair(_billTotal, _billPkr, _billLastEdited);
+                        }),
+                        decoration: const InputDecoration(
+                          isDense: true,
+                          labelText: 'One bill total (PKR)',
+                          helperText:
+                              'Type rupees — the foreign '
+                              'total fills in automatic.',
+                        ),
+                      ),
+                    ),
                   OutlinedButton(
                     key: const ValueKey('steps-split'),
                     onPressed: _split,
@@ -742,11 +931,12 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
               ),
               const SizedBox(height: 4),
               Text(
-                  '"Share it out" divides one supplier bill over the '
-                  'ticked services by their sale price. Every figure can '
-                  'still be changed below. A hotel line reads a figure in '
-                  'the basis shown on its row.',
-                  style: AppType.bodySmall(color: cc.textSecondary)),
+                '"Share it out" divides one supplier bill over the '
+                'ticked services by their sale price. Every figure can '
+                'still be changed below. A hotel line reads a figure in '
+                'the basis shown on its row.',
+                style: AppType.bodySmall(color: cc.textSecondary),
+              ),
             ],
           ),
         ),
@@ -755,162 +945,205 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
           Padding(
             key: ValueKey('steps-row-$n'),
             padding: const EdgeInsets.only(bottom: 6),
-            child: LayoutBuilder(builder: (context, box) {
-              // The rate basis is read whole at any letter size ("Per
-              // person / night" and "/ stay" both read "Per person /"),
-              // and on a phone a finger finds all 48 px of its box.
-              final phone = MediaQuery.sizeOf(context).width < 600;
-              final basisWidth =
-                  max(190.0, MediaQuery.textScalerOf(context).scale(190));
-              final words = Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // A hotel title carries the dates, the nights and the
-                  // rooms: it may take three lines where two cut it short.
-                  Text(r.title,
+            child: LayoutBuilder(
+              builder: (context, box) {
+                // The rate basis is read whole at any letter size ("Per
+                // person / night" and "/ stay" both read "Per person /"),
+                // and on a phone a finger finds all 48 px of its box.
+                final phone = MediaQuery.sizeOf(context).width < 600;
+                final basisWidth = max(
+                  190.0,
+                  MediaQuery.textScalerOf(context).scale(190),
+                );
+                final words = Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // A hotel title carries the dates, the nights and the
+                    // rooms: it may take three lines where two cut it short.
+                    Text(
+                      r.title,
                       key: ValueKey('steps-row-title-$n'),
                       maxLines: r.hotel ? 3 : 2,
                       overflow: TextOverflow.ellipsis,
-                      style: AppType.bodySmall(color: cc.textPrimary)
-                          .copyWith(fontWeight: FontWeight.w600)),
-                  if (r.travellers.isNotEmpty)
-                    Text('Travellers: ${r.travellers.join(', ')}',
+                      style: AppType.bodySmall(
+                        color: cc.textPrimary,
+                      ).copyWith(fontWeight: FontWeight.w600),
+                    ),
+                    if (r.travellers.isNotEmpty)
+                      Text(
+                        'Travellers: ${r.travellers.join(', ')}',
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: AppType.bodySmall(color: cc.textSecondary)),
-                  // A hotel row says the rooms, nights and persons it
-                  // reads from the invoice line; every other row its
-                  // units.
-                  Text(
+                        style: AppType.bodySmall(color: cc.textSecondary),
+                      ),
+                    // A hotel row says the rooms, nights and persons it
+                    // reads from the invoice line; every other row its
+                    // units.
+                    Text(
                       '${kCostServices[r.service]} · sold '
                       '${moneyPkr(r.salePkr)} · '
                       '${r.hotel ? r.stayFacts : '${r.units} ${r.unitWord}${r.units == 1 ? '' : 's'}'}'
                       '${r.whole > 0 ? ' · ${_words(r)}' : ''}',
                       key: ValueKey('steps-row-words-$n'),
-                      style: AppType.bodySmall(color: cc.textSecondary)),
-                ],
-              );
-              final controls = [
-                SizedBox(
-                  width: 230,
-                  child: SearchPickerField(
-                    key: ValueKey('steps-vendor-$n-${r.vendorId}'),
-                    label: 'Vendor *',
-                    hint: 'Choose',
-                    icon: Icons.storefront_outlined,
-                    value: r.vendorId,
-                    options: options(r.service, r.vendorId),
-                    onChanged: (v) => setState(() => r.vendorId = v),
-                  ),
-                ),
-                // The one control this window adds (22 Dec): the
-                // basis a hotel figure is read in, so a vendor's room
-                // rate can be entered here at all. Rooms, nights and
-                // persons stay the invoice line's.
-                if (r.hotel)
+                      style: AppType.bodySmall(color: cc.textSecondary),
+                    ),
+                  ],
+                );
+                final controls = [
                   SizedBox(
-                    width: basisWidth,
-                    // Labelled like the boxes beside it, so the row says
-                    // what the choice is.
-                    child: InputDecorator(
-                      decoration: InputDecoration(
+                    width: 230,
+                    child: SearchPickerField(
+                      key: ValueKey('steps-vendor-$n-${r.vendorId}'),
+                      label: 'Vendor *',
+                      hint: 'Choose',
+                      icon: Icons.storefront_outlined,
+                      value: r.vendorId,
+                      options: options(r.service, r.vendorId),
+                      onChanged: (v) => setState(() => r.vendorId = v),
+                    ),
+                  ),
+                  // The one control this window adds (22 Dec): the
+                  // basis a hotel figure is read in, so a vendor's room
+                  // rate can be entered here at all. Rooms, nights and
+                  // persons stay the invoice line's.
+                  if (r.hotel)
+                    SizedBox(
+                      width: basisWidth,
+                      // Labelled like the boxes beside it, so the row says
+                      // what the choice is.
+                      child: InputDecorator(
+                        decoration: InputDecoration(
                           isDense: true,
                           labelText: 'Rate basis',
                           contentPadding: phone
                               ? const EdgeInsets.symmetric(
-                                  horizontal: AppSpace.smd)
-                              : null),
-                      child: DropdownButtonHideUnderline(
-                        child: DropdownButton<HotelRateMode>(
-                          key: ValueKey('steps-hotel-mode-$n'),
-                          isDense: !phone,
-                          isExpanded: true,
-                          value: r.hotelMode,
-                          style: AppType.bodySmall(color: cc.textPrimary),
-                          selectedItemBuilder: (context) => [
-                            for (final m in HotelRateMode.values)
-                              Align(
+                                  horizontal: AppSpace.smd,
+                                )
+                              : null,
+                        ),
+                        child: DropdownButtonHideUnderline(
+                          child: DropdownButton<HotelRateMode>(
+                            key: ValueKey('steps-hotel-mode-$n'),
+                            isDense: !phone,
+                            isExpanded: true,
+                            value: r.hotelMode,
+                            style: AppType.bodySmall(color: cc.textPrimary),
+                            selectedItemBuilder: (context) => [
+                              for (final m in HotelRateMode.values)
+                                Align(
                                   alignment: Alignment.centerLeft,
                                   child: FittedBox(
-                                      fit: BoxFit.scaleDown,
-                                      child: Text(_hotelBasisWord(m)))),
-                          ],
-                          items: [
-                            for (final m in HotelRateMode.values)
-                              DropdownMenuItem(
+                                    fit: BoxFit.scaleDown,
+                                    child: Text(_hotelBasisWord(m)),
+                                  ),
+                                ),
+                            ],
+                            items: [
+                              for (final m in HotelRateMode.values)
+                                DropdownMenuItem(
                                   value: m,
-                                  child: Text(_hotelBasisWord(m))),
-                          ],
-                          onChanged: r.on
-                              ? (m) => setState(
-                                  () => r.hotelMode = m ?? r.hotelMode)
-                              : null,
+                                  child: Text(_hotelBasisWord(m)),
+                                ),
+                            ],
+                            onChanged: r.on
+                                ? (m) => setState(
+                                    () => r.hotelMode = m ?? r.hotelMode,
+                                  )
+                                : null,
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                SizedBox(
-                  width: r.hotel ? 170 : 130,
-                  child: TextField(
-                    key: ValueKey('steps-amount-$n'),
-                    controller: r.amount,
-                    enabled: r.on,
-                    inputFormatters: digits,
-                    onChanged: (_) => setState(() {}),
-                    decoration: InputDecoration(
+                  SizedBox(
+                    width: r.hotel ? 170 : 130,
+                    child: TextField(
+                      key: ValueKey('steps-amount-$n'),
+                      controller: r.amount,
+                      enabled: r.on,
+                      inputFormatters: digits,
+                      onChanged: (_) => setState(() {
+                        r.lastEdited = 'fx';
+                        _syncRow(r);
+                      }),
+                      decoration: InputDecoration(
                         isDense: true,
                         labelText: r.hotel
                             ? '${_hotelBasisWord(r.hotelMode!)} ($_currency)'
-                            : 'Cost per ${r.unitWord} ($_currency)'),
+                            : 'Cost per ${r.unitWord} ($_currency)',
+                      ),
+                    ),
                   ),
-                ),
-              ];
-              final tick = Checkbox(
-                value: r.on,
-                onChanged: (v) => setState(() => r.on = v ?? false),
-              );
-              // A phone has no room for the words and the boxes side by
-              // side: the boxes go under the words and wrap. So does a
-              // row whose boxes would leave the words less than 360 px:
-              // on a laptop a hotel row's three boxes left them about
-              // 200, and the title was cut before its dates.
-              final boxes = 48.0 +
-                  230 +
-                  (r.hotel ? basisWidth + 170 : 130) +
-                  AppSpace.sm * (r.hotel ? 3 : 2);
-              if (box.maxWidth < 720 || box.maxWidth - boxes < 360) {
-                return Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    tick,
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          words,
-                          const SizedBox(height: AppSpace.xs),
-                          Wrap(
+                  if (_currency != 'PKR')
+                    SizedBox(
+                      width: 150,
+                      child: TextField(
+                        key: ValueKey('steps-pkr-$n'),
+                        controller: r.pkr,
+                        enabled: r.on,
+                        inputFormatters: digits,
+                        onChanged: (_) => setState(() {
+                          r.lastEdited = 'pkr';
+                          _syncRow(r);
+                        }),
+                        decoration: InputDecoration(
+                          isDense: true,
+                          labelText: r.hotel
+                              ? '${_hotelBasisWord(r.hotelMode!)} (PKR)'
+                              : 'Cost per ${r.unitWord} (PKR)',
+                        ),
+                      ),
+                    ),
+                ];
+                final tick = Checkbox(
+                  value: r.on,
+                  onChanged: (v) => setState(() => r.on = v ?? false),
+                );
+                // A phone has no room for the words and the boxes side by
+                // side: the boxes go under the words and wrap. So does a
+                // row whose boxes would leave the words less than 360 px:
+                // on a laptop a hotel row's three boxes left them about
+                // 200, and the title was cut before its dates.
+                final boxes =
+                    48.0 +
+                    230 +
+                    (r.hotel ? basisWidth + 170 : 130) +
+                    (_currency == 'PKR' ? 0 : 150 + AppSpace.sm) +
+                    AppSpace.sm * (r.hotel ? 3 : 2);
+                if (box.maxWidth < 720 || box.maxWidth - boxes < 360) {
+                  return Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      tick,
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            words,
+                            const SizedBox(height: AppSpace.xs),
+                            Wrap(
                               spacing: AppSpace.sm,
                               runSpacing: AppSpace.sm,
                               crossAxisAlignment: WrapCrossAlignment.end,
-                              children: controls),
-                        ],
+                              children: controls,
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
+                    ],
+                  );
+                }
+                return Row(
+                  children: [
+                    tick,
+                    Expanded(child: words),
+                    for (final c in controls) ...[
+                      const SizedBox(width: AppSpace.sm),
+                      c,
+                    ],
                   ],
                 );
-              }
-              return Row(
-                children: [
-                  tick,
-                  Expanded(child: words),
-                  for (final c in controls) ...[
-                    const SizedBox(width: AppSpace.sm),
-                    c,
-                  ],
-                ],
-              );
-            }),
+              },
+            ),
           ),
       ],
     );
@@ -930,10 +1163,13 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
             mainAxisSize: MainAxisSize.min,
             children: [
               Text(label, style: AppType.bodySmall(color: cc.textSecondary)),
-              Text(value,
-                  key: key,
-                  style: AppType.body(color: colour ?? cc.textPrimary)
-                      .copyWith(fontWeight: FontWeight.w700)),
+              Text(
+                value,
+                key: key,
+                style: AppType.body(
+                  color: colour ?? cc.textPrimary,
+                ).copyWith(fontWeight: FontWeight.w700),
+              ),
             ],
           ),
         );
@@ -941,32 +1177,46 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Wrap(runSpacing: AppSpace.sm, children: [
-          fact('Services', '${_ticked.length}'),
-          fact('Sold for', moneyPkr(sale)),
-          fact('Cost to post', moneyPkr(_totalPkr),
-              key: const ValueKey('steps-total')),
-          ProfitOnly(
-            child: fact('Profit on these', moneyPkr(sale - _totalPkr),
+        Wrap(
+          runSpacing: AppSpace.sm,
+          children: [
+            fact('Services', '${_ticked.length}'),
+            fact('Sold for', moneyPkr(sale)),
+            fact(
+              'Cost to post',
+              moneyPkr(_totalPkr),
+              key: const ValueKey('steps-total'),
+            ),
+            ProfitOnly(
+              child: fact(
+                'Profit on these',
+                moneyPkr(sale - _totalPkr),
                 colour: sale - _totalPkr < 0 ? cc.error : cc.success,
-                key: const ValueKey('steps-profit')),
-          ),
-        ]),
+                key: const ValueKey('steps-profit'),
+              ),
+            ),
+          ],
+        ),
         if (_currency != 'PKR')
           Padding(
             padding: const EdgeInsets.only(top: 4),
             child: Text(
-                'Entered in $_currency at Rs ${_rate.text.trim()} per '
-                '$_currency 1. Both amounts are kept on each entry.',
-                style: AppType.bodySmall(color: cc.textSecondary)),
+              'Entered in $_currency at Rs ${_rate.text.trim()} per '
+              '$_currency 1. Both amounts are kept on each entry.',
+              style: AppType.bodySmall(color: cc.textSecondary),
+            ),
           ),
         const SizedBox(height: AppSpace.md),
-        Text('OWED TO EACH VENDOR',
-            style: AppType.eyebrow(color: cc.textTertiary)),
+        Text(
+          'OWED TO EACH VENDOR',
+          style: AppType.eyebrow(color: cc.textTertiary),
+        ),
         const SizedBox(height: 4),
         for (final e in byVendor.entries)
-          Text('${nameOf[e.key] ?? 'Vendor'}  ·  ${moneyPkr(e.value)}',
-              style: AppType.body(color: cc.textPrimary)),
+          Text(
+            '${nameOf[e.key] ?? 'Vendor'}  ·  ${moneyPkr(e.value)}',
+            style: AppType.body(color: cc.textPrimary),
+          ),
         const SizedBox(height: AppSpace.md),
         Text('LINES', style: AppType.eyebrow(color: cc.textTertiary)),
         const SizedBox(height: 4),
@@ -974,17 +1224,19 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
           Padding(
             padding: const EdgeInsets.only(bottom: 2),
             child: Text(
-                '${r.title}  ·  ${nameOf[r.vendorId] ?? ''}  ·  '
-                '${_words(r)} = '
-                '${moneyPkr(_pkr(r))}',
-                style: AppType.bodySmall(color: cc.textPrimary)),
+              '${r.title}  ·  ${nameOf[r.vendorId] ?? ''}  ·  '
+              '${_words(r)} = '
+              '${moneyPkr(_pkr(r))}',
+              style: AppType.bodySmall(color: cc.textPrimary),
+            ),
           ),
         const SizedBox(height: AppSpace.sm),
         Text(
-            'Each line gets its own entry in the vendor ledger, so one '
-            'can be reversed without the others. A posted cost is not '
-            'edited: a mistake is reversed and entered again.',
-            style: AppType.bodySmall(color: cc.textSecondary)),
+          'Each line gets its own entry in the vendor ledger, so one '
+          'can be reversed without the others. A posted cost is not '
+          'edited: a mistake is reversed and entered again.',
+          style: AppType.bodySmall(color: cc.textSecondary),
+        ),
       ],
     );
   }
@@ -1005,8 +1257,10 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
         children: [
           Text('Enter costs', style: AppType.h2Page()),
           const SizedBox(height: AppSpace.xs),
-          Text('Invoice ${inv.number} · ${inv.customerName}',
-              style: AppType.bodySmall(color: cc.textSecondary)),
+          Text(
+            'Invoice ${inv.number} · ${inv.customerName}',
+            style: AppType.bodySmall(color: cc.textSecondary),
+          ),
           const SizedBox(height: AppSpace.sm),
           _head(),
         ],
@@ -1019,45 +1273,56 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
             mainAxisSize: MainAxisSize.min,
             children: [
               if (_rows.isEmpty && _step != 2)
-                Text('Every service on this invoice already has a cost.',
-                    key: const ValueKey('steps-none'),
-                    style: AppType.body(color: cc.textSecondary))
+                Text(
+                  'Every service on this invoice already has a cost.',
+                  key: const ValueKey('steps-none'),
+                  style: AppType.body(color: cc.textSecondary),
+                )
               else if (_step == 0)
                 _enter(vendors)
               else if (_step == 1)
                 _check(nameOf)
               else
                 Text(
-                    '$_posted ${_posted == 1 ? 'cost was' : 'costs were'} '
-                    'posted to the vendor ledger.',
-                    key: const ValueKey('steps-done'),
-                    style: AppType.body(color: cc.textPrimary)
-                        .copyWith(fontWeight: FontWeight.w700)),
+                  '$_posted ${_posted == 1 ? 'cost was' : 'costs were'} '
+                  'posted to the vendor ledger.',
+                  key: const ValueKey('steps-done'),
+                  style: AppType.body(
+                    color: cc.textPrimary,
+                  ).copyWith(fontWeight: FontWeight.w700),
+                ),
               if (_fromBooking.isNotEmpty)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 8),
                   child: Text(
-                      'Vendor and cost are filled from booking '
-                      '$_fromBooking, as entered there. Check them and '
-                      'post: nothing needs typing again.',
-                      key: const ValueKey('steps-from-booking'),
-                      style: AppType.bodySmall(color: cc.success)),
+                    'Vendor and cost are filled from booking '
+                    '$_fromBooking, as entered there. Check them and '
+                    'post: nothing needs typing again.',
+                    key: const ValueKey('steps-from-booking'),
+                    style: AppType.bodySmall(color: cc.success),
+                  ),
                 ),
               if (_oneCostNote.isNotEmpty && _step == 0)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 8),
-                  child: Text(_oneCostNote,
-                      key: const ValueKey('steps-one-cost'),
-                      style: AppType.bodySmall(color: cc.textPrimary)
-                          .copyWith(fontWeight: FontWeight.w600)),
+                  child: Text(
+                    _oneCostNote,
+                    key: const ValueKey('steps-one-cost'),
+                    style: AppType.bodySmall(
+                      color: cc.textPrimary,
+                    ).copyWith(fontWeight: FontWeight.w600),
+                  ),
                 ),
               if (_error != null)
                 Padding(
                   padding: const EdgeInsets.only(top: AppSpace.sm),
-                  child: Text(_error!,
-                      key: const ValueKey('steps-error'),
-                      style: AppType.bodySmall(color: cc.error)
-                          .copyWith(fontWeight: FontWeight.w700)),
+                  child: Text(
+                    _error!,
+                    key: const ValueKey('steps-error'),
+                    style: AppType.bodySmall(
+                      color: cc.error,
+                    ).copyWith(fontWeight: FontWeight.w700),
+                  ),
                 ),
             ],
           ),
@@ -1091,10 +1356,12 @@ class _StepsState extends ConsumerState<CostEntrySteps> {
             onPressed: _busy || _ticked.isEmpty
                 ? null
                 : () => _postAll(vendors),
-            child: Text(_busy
-                ? 'Posting…'
-                : 'Post ${_ticked.length} '
-                    '${_ticked.length == 1 ? 'cost' : 'costs'}'),
+            child: Text(
+              _busy
+                  ? 'Posting…'
+                  : 'Post ${_ticked.length} '
+                        '${_ticked.length == 1 ? 'cost' : 'costs'}',
+            ),
           ),
       ],
     );

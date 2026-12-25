@@ -95,16 +95,14 @@ typedef _RecentQuotation = ({
 /// masters read lands). [UnconnectedQuotationAdapter]
 /// stays for tests / offline use: every call fails honestly — the wizard
 /// never pretends a save happened.
-Future<FxStamp> _liveDailyRate(String currency) =>
-    const FxApi().rate(currency);
+Future<FxStamp> _liveDailyRate(String currency) => const FxApi().rate(currency);
 
 /// How a rate picked from Service Rate Management goes onto a line
 /// (QA-03/QA-04): in [currency] at [factor] times the stored rate, with
 /// a [note] saying so; or not filled in at all, with [warning] saying
 /// why.
 class _PickPrice {
-  const _PickPrice(this.currency, this.factor,
-      {this.note = '', this.warning});
+  const _PickPrice(this.currency, this.factor, {this.note = '', this.warning});
   final String currency;
   final double factor;
   final String note;
@@ -220,6 +218,16 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   bool _roeTouched = false;
   int _roeSeed = 0;
 
+  /// The editable NET TOTAL (PKR) box (owner rule, 25 Dec: currency
+  /// conversion works both ways). Typing rupees here sets the
+  /// discount to "Round To Total" at that figure, so the SAR total
+  /// fills in automatic at the ROE; changing lines, ROE or discount
+  /// fills the rupees back in. Synced only while it is not focused,
+  /// so typing is never fought.
+  final _netPkrCtrl = TextEditingController();
+  final _netPkrFocus = FocusNode();
+  int _discountSeed = 0;
+
   /// A new quotation starts at the SAR rate from Daily ROE: today's, or
   /// the newest one saved before today. That one is named with its day
   /// and comes with a warning, so nobody prices on a 40-day-old rate
@@ -229,8 +237,11 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
       final s = await widget.dailyRate('SAR');
       if (!mounted || _roeTouched) return;
       if (s.missing || s.value <= 0) {
-        setState(() => _roeWarning = 'No Daily ROE is saved for today. '
-            '${_roeText()} is the built-in figure: check it before saving.');
+        setState(
+          () => _roeWarning =
+              'No Daily ROE is saved for today. '
+              '${_roeText()} is the built-in figure: check it before saving.',
+        );
         return;
       }
       setState(() {
@@ -239,14 +250,18 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
         _roeDate = s.rateDate;
         _roeSeed++;
         if (!_roeIsToday) {
-          _roeWarning = 'No Daily ROE is saved for today. The newest one, '
+          _roeWarning =
+              'No Daily ROE is saved for today. The newest one, '
               'of ${_roeDayWords()}, is in the box: check it before saving.';
         }
       });
     } catch (_) {
       if (mounted && !_roeTouched) {
-        setState(() => _roeWarning = 'The Daily ROE could not be read. '
-            '${_roeText()} is the built-in figure: check it before saving.');
+        setState(
+          () => _roeWarning =
+              'The Daily ROE could not be read. '
+              '${_roeText()} is the built-in figure: check it before saving.',
+        );
       }
     }
   }
@@ -273,8 +288,8 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   String get _roeFromWords => !_roeFromDaily || _roeTouched
       ? ''
       : _roeIsToday
-          ? 'Daily ROE of today. '
-          : 'Daily ROE of ${_roeDayWords()}. ';
+      ? 'Daily ROE of today. '
+      : 'Daily ROE of ${_roeDayWords()}. ';
   String _roeText() =>
       _roe == _roe.roundToDouble() ? '${_roe.round()}' : '$_roe';
 
@@ -289,8 +304,8 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   // 4-second tick serialises the draft and writes only on change,
   // so typing is never taxed and an idle tab writes nothing.
   late final QuotationDraftStore _draftStore;
-  late String _draftId = widget.draftId ??
-      'q${DateTime.now().microsecondsSinceEpoch}';
+  late String _draftId =
+      widget.draftId ?? 'q${DateTime.now().microsecondsSinceEpoch}';
   Timer? _autosaveTimer;
   String? _lastAutosaveJson;
   DateTime? _autosavedAt;
@@ -348,8 +363,12 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     if (json == _lastAutosaveJson) return false;
     // Opened and nothing typed yet: no draft to keep.
     if (_lastAutosaveJson == null && json == _baselineJson) return false;
-    if (_draftStore.save(widget.viewer.name, draft,
-        step: _step, id: _draftId)) {
+    if (_draftStore.save(
+      widget.viewer.name,
+      draft,
+      step: _step,
+      id: _draftId,
+    )) {
       _lastAutosaveJson = json;
       _autosaveUnavailable = false;
       // No setState on the dispose path — the element is defunct.
@@ -573,6 +592,8 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     _agentCtrl.dispose();
     _agentCodeCtrl.dispose();
     _docTitleCtrl.dispose();
+    _netPkrCtrl.dispose();
+    _netPkrFocus.dispose();
     _contentScrollCtrl.dispose();
     super.dispose();
   }
@@ -1025,20 +1046,28 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     } catch (_) {}
     final fx = stamp == null || stamp.missing ? 0.0 : stamp.value;
     if (fx <= 0) {
-      return _PickPrice('', 0,
-          warning: 'This rate is in $cur. Daily ROE Management has no '
-              '$cur rate, so the price was not filled in. '
-              '${stamp?.canManage ?? false ? 'Add the $cur rate there, or '
-                  'type the price in SAR or PKR.' : 'Type the price in SAR '
-                  'or PKR, or ask the accounts manager or the CEO to add '
-                  'the $cur rate.'}');
+      return _PickPrice(
+        '',
+        0,
+        warning:
+            'This rate is in $cur. Daily ROE Management has no '
+            '$cur rate, so the price was not filled in. '
+            '${stamp?.canManage ?? false ? 'Add the $cur rate there, or '
+                      'type the price in SAR or PKR.' : 'Type the price in SAR '
+                      'or PKR, or ask the accounts manager or the CEO to add '
+                      'the $cur rate.'}',
+      );
     }
     final which = stamp!.source == 'standing'
         ? 'the standing rate (no daily rate set today)'
         : 'the daily rate';
-    return _PickPrice('PKR', fx,
-        note: 'The rate is in $cur: turned into rupees at $which, '
-            '1 $cur = PKR ${stamp.rate}.');
+    return _PickPrice(
+      'PKR',
+      fx,
+      note:
+          'The rate is in $cur: turned into rupees at $which, '
+          '1 $cur = PKR ${stamp.rate}.',
+    );
   }
 
   /// Calls [apply] with the picked rate's price: at once for a SAR or
@@ -1686,9 +1715,11 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
       try {
         await DocPdfFonts.init(
           (name) => rootBundle
-              .load(name.startsWith('google:')
-                  ? 'assets/google_fonts/${name.substring(7)}'
-                  : 'assets/pdf/$name')
+              .load(
+                name.startsWith('google:')
+                    ? 'assets/google_fonts/${name.substring(7)}'
+                    : 'assets/pdf/$name',
+              )
               .then((d) => d.buffer.asUint8List()),
         );
       } catch (_) {
@@ -1761,11 +1792,13 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
       pricing: pricing,
       sections: sections,
       byAge: ageBreakdown(_visas, _services, pricing.roe),
-      perPersonCount: perPersonTravellers(_header,
-          hotels: _hotels,
-          visas: _visas,
-          transport: _transport,
-          services: _services),
+      perPersonCount: perPersonTravellers(
+        _header,
+        hotels: _hotels,
+        visas: _visas,
+        transport: _transport,
+        services: _services,
+      ),
       terms: loadQuotationTerms(settings, _language),
       included: loadIncluded(settings),
       excluded: loadExcluded(settings),
@@ -3436,13 +3469,18 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     var open = true;
 
     Future<void> applyPick(
-        MasterRow m, void Function(VoidCallback) setDlg) async {
+      MasterRow m,
+      void Function(VoidCallback) setDlg,
+    ) async {
       // QA-05: a rate per person prices by travellers, a rate per room
       // by rooms; a rate naming no basis asks, as on the invoice.
       final said = m.basis.trim().isNotEmpty
           ? m.basis
-          : await askHotelBasis(context, m.name,
-              '${rateCurrencyOf(m.currency)} ${_masterRate(m)}');
+          : await askHotelBasis(
+              context,
+              m.name,
+              '${rateCurrencyOf(m.currency)} ${_masterRate(m)}',
+            );
       if (said == null || !mounted || !open) return;
       final basis = hotelBasisOf(said);
       final stay = said.toLowerCase().contains('stay');
@@ -3461,8 +3499,9 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
           if (price.filled) {
             draft = draft.copyWith(
               rateSar: money2(rate * price.factor).toDouble(),
-              extraBedRatePerNightSar:
-                  money2(m.extraBedRateSar * price.factor).toDouble(),
+              extraBedRatePerNightSar: money2(
+                m.extraBedRateSar * price.factor,
+              ).toDouble(),
               currency: price.currency,
             );
             dlgInvalid.remove('hotel-$k-rate');
@@ -3529,7 +3568,8 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
             setDlg: setDlg,
             epoch: roomsEpoch,
             onChanged: (v) => draft = draft.copyWith(rooms: v),
-            helper: 'Rooms booked. Prices the line when the basis is '
+            helper:
+                'Rooms booked. Prices the line when the basis is '
                 'Per Room.',
           );
           Widget paxField() => _dlgIntField(
@@ -3546,9 +3586,10 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
           // by itself, and quiet once Rooms is enough or the type says
           // nothing about sharing.
           Widget roomsHelper() {
-            final type = draft.roomType
-                .trim()
-                .replaceAll(RegExp(r'\s+rooms?$', caseSensitive: false), '');
+            final type = draft.roomType.trim().replaceAll(
+              RegExp(r'\s+rooms?$', caseSensitive: false),
+              '',
+            );
             final needed = roomsNeeded(draft.pax, type);
             if (needed == null || draft.rooms >= needed) {
               return const SizedBox.shrink();
@@ -3581,6 +3622,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
               ),
             );
           }
+
           return _lineDialogShell(
             dlgCtx: dlgCtx,
             title: isNew ? 'Add hotel line' : 'Edit hotel line',
@@ -4285,8 +4327,10 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
           },
         ),
         if (!ok)
-          _errorText('This line is in $cur. A quotation is priced in SAR '
-              'or PKR: choose one and type the price in it.'),
+          _errorText(
+            'This line is in $cur. A quotation is priced in SAR '
+            'or PKR: choose one and type the price in it.',
+          ),
       ],
     );
   }
@@ -5523,7 +5567,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                       height: 52,
                       child: TextFormField(
                         style: AppType.body(color: cc.textPrimary),
-                        key: const ValueKey('discount-value'),
+                        key: ValueKey('discount-value-$_discountSeed'),
                         // Blank (null) shows an empty field — never a
                         // fake 0 (V-19 D1).
                         initialValue: _discountValue == null
@@ -5577,6 +5621,72 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                     'below Rs 0, so the discount has been limited.',
                   ),
                 _helperText(_discountValueHelp()),
+                const SizedBox(height: 12),
+                // Two-way total (owner rule, 25 Dec): the PKR total
+                // is editable, the SAR total fills in automatic.
+                Builder(
+                  builder: (context) {
+                    if (!_netPkrFocus.hasFocus) {
+                      final want = _fmtNum(p.netTotalPkr.round().toDouble());
+                      if (_netPkrCtrl.text != want) {
+                        WidgetsBinding.instance.addPostFrameCallback((_) {
+                          if (mounted && !_netPkrFocus.hasFocus) {
+                            _netPkrCtrl.text = want;
+                          }
+                        });
+                      }
+                    }
+                    return Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'NET TOTAL (PKR) — type rupees',
+                            style: AppType.body(color: cc.textPrimary),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        SizedBox(
+                          width: 170,
+                          child: TextField(
+                            key: const ValueKey('quotation-net-pkr'),
+                            controller: _netPkrCtrl,
+                            focusNode: _netPkrFocus,
+                            keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true,
+                            ),
+                            style: AppType.body(
+                              color: cc.textPrimary,
+                            ).copyWith(fontWeight: FontWeight.w700),
+                            decoration: _inputDecoration(hint: 'e.g. 250,000'),
+                            onChanged: (v) {
+                              final r = _parseDecimalInput(v);
+                              setState(() {
+                                if (v.trim().isEmpty) {
+                                  _discountType = DiscountType.none;
+                                  _discountValue = null;
+                                  _discountInvalid = false;
+                                  _discountSeed++;
+                                } else if (r.value != null && r.value! > 0) {
+                                  _discountType = DiscountType.roundToTotal;
+                                  _discountValue = r.value;
+                                  _discountInvalid = false;
+                                  _discountSeed++;
+                                }
+                              });
+                            },
+                          ),
+                        ),
+                      ],
+                    );
+                  },
+                ),
+                _helperText(
+                  'Type the PKR total and the SAR total fills in '
+                  'automatic at the ROE (NET SAR '
+                  '${_grouped(p.netTotalSar)}). Typing here sets '
+                  'the discount to reach this total.',
+                ),
                 _moneyRow('Discount (PKR)', p.discountPkr, 'PKR'),
                 const SizedBox(height: 12),
                 // NET TOTAL hero band — the single most important number

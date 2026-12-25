@@ -150,7 +150,9 @@ void main() {
     await t.tap(find.text('open'));
     await t.pumpAndSettle();
     expect(find.text('Fee per traveller SAR'), findsOneWidget);
-    expect(find.textContaining('PKR'), findsNothing);
+    // PKR boxes stand beside the SAR ones (owner rule, 25 Dec:
+    // type rupees and the SAR amount fills in automatic).
+    expect(find.byKey(const ValueKey('svc-fee-pkr')), findsOneWidget);
     await t.enterText(find.byKey(const ValueKey('svc-visaType')), 'Umrah');
     await t.enterText(find.byKey(const ValueKey('svc-travellers')), '2');
     // Cost in SAR: no rate is asked.

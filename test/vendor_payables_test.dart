@@ -302,7 +302,14 @@ void main() {
     await t.enterText(find.byKey(const ValueKey('vpay-amount')), '1500');
     await t.pump();
     expect(text('vpay-sel-left'), 'SAR 700');
-    expect(text('vpay-pkr'), 'PKR 112,500');
+    // The PKR side is an editable box now (owner rule, 25 Dec:
+    // conversion both ways): SAR 1,500 at ROE 75 fills PKR 112,500.
+    expect(
+        t
+            .widget<TextField>(find.byKey(const ValueKey('vpay-pkr')))
+            .controller!
+            .text,
+        '112500');
     await t.tap(find.byKey(const ValueKey('vpay-post')));
     await t.pumpAndSettle();
     await t.tap(find.byKey(const ValueKey('vpay-confirm')));
