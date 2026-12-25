@@ -6553,19 +6553,34 @@ class _FileDialogState extends ConsumerState<_FileDialog> {
 // Chart of accounts
 // ---------------------------------------------------------------------------
 
-class _AccountsTab extends ConsumerWidget {
+class _AccountsTab extends ConsumerStatefulWidget {
   const _AccountsTab();
 
   static bool _seedTried = false;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_AccountsTab> createState() => _AccountsTabState();
+}
+
+class _AccountsTabState extends ConsumerState<_AccountsTab> {
+  final _search = TextEditingController();
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final accountsAsync = ref.watch(finAccountsProvider);
     final accounts = accountsAsync.value ?? const [];
     // Opened before the Finance Dashboard ever was: the default chart
     // is created here too, as the empty state promises.
-    if (!_seedTried && accountsAsync.hasValue && accounts.isEmpty) {
-      _seedTried = true;
+    if (!_AccountsTab._seedTried &&
+        accountsAsync.hasValue &&
+        accounts.isEmpty) {
+      _AccountsTab._seedTried = true;
       Future.microtask(() async {
         try {
           await seedDefaultAccounts();
@@ -6582,8 +6597,24 @@ class _AccountsTab extends ConsumerWidget {
           builder: (_) => const SizedBox.shrink());
     }
     final txns = txnsAsync.value!;
+    // Search keeps a head when it or any sub-head under it matches.
+    final q = _search.text.trim().toLowerCase();
+    bool matches(FinAccount a) =>
+        q.isEmpty ||
+        '${a.name} ${a.id} ${a.group} ${a.type.label}'
+            .toLowerCase()
+            .contains(q);
+    final visible = accounts.where((a) => a.enabled).toList();
+    final shownIds = <String>{
+      for (final a in visible)
+        if (matches(a)) ...[
+          a.id,
+          if (a.parentId.isNotEmpty) a.parentId,
+        ],
+    };
     // How many agents, customers and vendors sit under each sub-head.
-    final tree = accountTree(accounts.where((a) => a.enabled));
+    final tree = accountTree(
+        visible.where((a) => q.isEmpty || shownIds.contains(a.id)));
     final filed = <String, int>{
       for (final a in accounts)
         if (a.id.contains('_') &&
@@ -6671,6 +6702,17 @@ class _AccountsTab extends ConsumerWidget {
             ],
           ),
           const SizedBox(height: AppSpace.md),
+          TextField(
+            key: const ValueKey('coa-search'),
+            controller: _search,
+            onChanged: (_) => setState(() {}),
+            decoration: const InputDecoration(
+              hintText: 'Search accounts by name, code or group…',
+              prefixIcon: Icon(Icons.search, size: 18),
+              isDense: true,
+            ),
+          ),
+          const SizedBox(height: AppSpace.sm),
           Expanded(
             child: accounts.where((a) => a.enabled).isEmpty
                 ? const EmptyState.noneExist(
@@ -6732,6 +6774,31 @@ class _AccountsTab extends ConsumerWidget {
                             .where((n) => n.account.type == type)
                             .indexed) ...[
                           if (i > 0) Divider(height: 1, color: cc.line),
+                          // Group heading where a new group starts:
+                          // Cash & Bank, Receivables, Operating
+                          // Expenses… the chart reads in proper
+                          // accounting order.
+                          if (n.depth == 0 &&
+                              n.account.group.isNotEmpty &&
+                              (i == 0 ||
+                                  tree
+                                          .where((x) =>
+                                              x.account.type == type)
+                                          .elementAt(i - 1)
+                                          .account
+                                          .group !=
+                                      n.account.group))
+                            Container(
+                              width: double.infinity,
+                              color: cc.mist.withValues(alpha: 0.35),
+                              padding: const EdgeInsets.fromLTRB(
+                                  16, 7, 16, 7),
+                              child: Text(
+                                  n.account.group.toUpperCase(),
+                                  style: AppType.eyebrow(
+                                          color: cc.textTertiary)
+                                      .copyWith(fontSize: 10.5)),
+                            ),
                           _accountRow(context, ref, n.account, txns,
                               depth: n.depth,
                               kids: n.kids,
@@ -6833,6 +6900,7 @@ class _AccountsTab extends ConsumerWidget {
                         [
                           if (head)
                             'Head · $kids sub-head${kids == 1 ? '' : 's'}'
+                                ' · balance includes sub-heads'
                           else if (depth > 0)
                             'Sub-head'
                           else if (a.group.isNotEmpty)
@@ -6857,6 +6925,14 @@ class _AccountsTab extends ConsumerWidget {
                     fontFeatures: const [FontFeature.tabularFigures()])),
             const SizedBox(width: 8),
             RowActions([
+              if (depth == 0)
+                RowAction(
+                    'Add sub-head under this head',
+                    Icons.add_circle_outline,
+                    () => _showAccountDialog(context, ref, null,
+                        presetParentId: a.id),
+                    id: 'account-add-subhead-${a.id}',
+                    iconSize: 17),
               RowAction(
                   'Open ledger',
                   Icons.receipt_long_outlined,
@@ -6955,15 +7031,34 @@ class _AccountsTab extends ConsumerWidget {
   }
 
   Future<void> _showAccountDialog(
-      BuildContext context, WidgetRef ref, FinAccount? existing) async {
+      BuildContext context, WidgetRef ref, FinAccount? existing,
+      {String presetParentId = ''}) async {
     final name = TextEditingController(text: existing?.name);
-    final group = TextEditingController(text: existing?.group);
+    var groupName = existing?.group ?? '';
     final opening =
         TextEditingController(text: '${existing?.openingPkr ?? 0}');
     var type = existing?.type ?? AccountType.expense;
     var isCash = existing?.isCash ?? false;
-    // New accounts only: '' | 'ar' | 'ap'.
-    var subHeadOf = '';
+    // The head this account sits under; '' for a top-level account.
+    // Owner, 25 Dec: every head A to Z, not only customers/vendors —
+    // a salary account for each person sits under Salaries & Staff.
+    var subHeadOf = existing?.parentId ?? presetParentId;
+    final allAccounts =
+        ref.read(finAccountsProvider).value ?? const <FinAccount>[];
+    // The chart's heads plus the standard heads not in it yet, A to Z.
+    final heads =
+        offeredHeadAccounts(allAccounts, excludeId: existing?.id ?? '');
+    // Keep the current head listed even if it was since disabled, so
+    // editing never silently un-files the account.
+    if (subHeadOf.isNotEmpty && !heads.any((h) => h.id == subHeadOf)) {
+      final current =
+          allAccounts.where((a) => a.id == subHeadOf).firstOrNull;
+      if (current != null) heads.insert(0, current);
+    }
+    // An account with sub-heads of its own stays a head: moving it
+    // under another head would hide its sub-heads (two levels only).
+    final hasKids = existing != null &&
+        allAccounts.any((a) => a.parentId == existing.id);
     String? nameError;
     String? openingError;
     var saving = false;
@@ -6976,10 +7071,13 @@ class _AccountsTab extends ConsumerWidget {
         builder: (context, setDialogState) => PopScope(
           canPop: !saving,
           child: AlertDialog(
-          title:
-              Text(existing == null ? 'New Account' : 'Edit Account'),
+          title: Text(existing != null
+              ? 'Edit Account'
+              : presetParentId.isEmpty
+                  ? 'New Account'
+                  : 'New Sub-head'),
           content: SingleChildScrollView(child: SizedBox(
-            width: dialogWidth(context, 420),
+            width: dialogWidth(context, 480),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -6989,53 +7087,92 @@ class _AccountsTab extends ConsumerWidget {
                         labelText: 'Account name *',
                         errorText: nameError)),
                 const SizedBox(height: AppSpace.smd),
-                if (existing == null) ...[
-                  DropdownButtonFormField<String>(
-                    key: const ValueKey('account-subhead-of'),
-                    // As wide as the dialog, not as its longest item:
-                    // "Customers and travel agents" overflowed a phone.
+                SearchPickerField(
+                  key: const ValueKey('account-subhead-of'),
+                  label: 'Head account (sub-head under)',
+                  hint: 'Not a sub-head — top-level account',
+                  searchHint: 'Search heads: salary, rent, sales…',
+                  icon: Icons.account_tree_outlined,
+                  noneLabel: 'Not a sub-head — top-level account',
+                  value: subHeadOf,
+                  options: [
+                    for (final h in heads)
+                      PickOption(h.id, h.name,
+                          subtitle: [
+                            h.type.label,
+                            if (h.group.isNotEmpty) h.group,
+                            'Code ${h.id}',
+                          ].join(' · '),
+                          tag: h.type.label,
+                          search: headSearchWords(h)),
+                  ],
+                  onChanged: hasKids
+                      ? null
+                      : (v) => setDialogState(() => subHeadOf = v),
+                ),
+                const SizedBox(height: AppSpace.sm),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                      hasKids
+                          ? 'This account has sub-heads of its own, '
+                              'so it stays a head account.'
+                          : subHeadOf.isEmpty
+                              ? 'Choose a head to file this account '
+                                  'under it — for a salary account, '
+                                  'choose Salaries & Staff.'
+                              : 'Filed under '
+                                  '${heads.where((h) => h.id == subHeadOf).firstOrNull?.name ?? subHeadOf}'
+                                  ' — it takes that head\'s type and '
+                                  'group.',
+                      style: AppType.bodySmall(color: cc.textTertiary)
+                          .copyWith(fontSize: 11.5)),
+                ),
+                const SizedBox(height: AppSpace.smd),
+                if (subHeadOf.isEmpty) ...[
+                  DropdownButtonFormField<AccountType>(
                     isExpanded: true,
-                    initialValue: subHeadOf,
-                    decoration: const InputDecoration(
-                        labelText: 'Sub-head for',
-                        helperText: 'A sub-head can be chosen on agent, '
-                            'customer or vendor accounts.'),
-                    items: const [
-                      DropdownMenuItem(
-                          value: '', child: Text('Not a sub-head')),
-                      DropdownMenuItem(
-                          value: kAccountsReceivableId,
-                          child: Text('Customers and travel agents')),
-                      DropdownMenuItem(
-                          value: kAccountsPayableId, child: Text('Vendors')),
+                    initialValue: type,
+                    decoration:
+                        const InputDecoration(labelText: 'Type'),
+                    items: [
+                      for (final t in AccountType.values)
+                        DropdownMenuItem(
+                            value: t, child: Text(t.label)),
+                    ],
+                    onChanged: (v) => setDialogState(() {
+                      type = v ?? AccountType.expense;
+                      if (!standardGroupsFor(type).contains(groupName)) {
+                        groupName = standardGroupsFor(type).first;
+                      }
+                    }),
+                  ),
+                  const SizedBox(height: AppSpace.smd),
+                  DropdownButtonFormField<String>(
+                    key: ValueKey('account-group-$type'),
+                    isExpanded: true,
+                    initialValue: [
+                      ...standardGroupsFor(type),
+                      if (groupName.isNotEmpty &&
+                          !standardGroupsFor(type).contains(groupName))
+                        groupName,
+                    ].contains(groupName)
+                        ? groupName
+                        : standardGroupsFor(type).first,
+                    decoration:
+                        const InputDecoration(labelText: 'Group'),
+                    items: [
+                      for (final g in {
+                        ...standardGroupsFor(type),
+                        if (groupName.isNotEmpty) groupName,
+                      })
+                        DropdownMenuItem(value: g, child: Text(g)),
                     ],
                     onChanged: (v) =>
-                        setDialogState(() => subHeadOf = v ?? ''),
+                        setDialogState(() => groupName = v ?? groupName),
                   ),
                   const SizedBox(height: AppSpace.smd),
                 ],
-                if (subHeadOf.isEmpty)
-                DropdownButtonFormField<AccountType>(
-                  isExpanded: true,
-                  initialValue: type,
-                  decoration:
-                      const InputDecoration(labelText: 'Type'),
-                  items: [
-                    for (final t in AccountType.values)
-                      DropdownMenuItem(
-                          value: t, child: Text(t.label)),
-                  ],
-                  onChanged: (v) => setDialogState(
-                      () => type = v ?? AccountType.expense),
-                ),
-                const SizedBox(height: AppSpace.smd),
-                TextField(
-                    controller: group,
-                    decoration: const InputDecoration(
-                        labelText:
-                            'Group (Sales / Cost of Sales / Operating '
-                            'Expenses…)')),
-                const SizedBox(height: AppSpace.smd),
                 // The shared money field: an unreadable opening
                 // blocks the save instead of silently becoming
                 // Rs 0 (audit M-8).
@@ -7080,6 +7217,20 @@ class _AccountsTab extends ConsumerWidget {
                       () => nameError = 'Enter the account name.');
                   return;
                 }
+                // One account per name: a second "Test Salary
+                // Account" is a duplicate, not a new account.
+                final duplicate = allAccounts.where((a) =>
+                    a.enabled &&
+                    a.id != existing?.id &&
+                    a.name.trim().toLowerCase() ==
+                        name.text.trim().toLowerCase()).firstOrNull;
+                if (duplicate != null) {
+                  setDialogState(() => nameError =
+                      'An account with this name already exists '
+                      '(Code ${duplicate.id}). Open it from the chart '
+                      'instead of creating it again.');
+                  return;
+                }
                 final openingParsed = parseMoneyInput(opening.text,
                     allowNegative: true);
                 if (!openingParsed.isValid) {
@@ -7092,32 +7243,40 @@ class _AccountsTab extends ConsumerWidget {
                   openingError = null;
                   saving = true;
                 });
+                final parent =
+                    heads.where((h) => h.id == subHeadOf).firstOrNull;
                 final saved = await runGuarded(
                     context,
-                    () => ref.read(adminRepoProvider).saveDoc(
+                    () async {
+                    final repo = ref.read(adminRepoProvider);
+                    // A standard head chosen for the first time is
+                    // created first, then the sub-head under it.
+                    if (parent != null &&
+                        !allAccounts.any((a) => a.id == parent.id)) {
+                      await repo.saveDoc('finAccounts', parent.id,
+                          parent.toMap(),
+                          logAs: 'Account "${parent.name}"');
+                    }
+                    await repo.saveDoc(
                     'finAccounts',
                     existing?.id ??
-                        (subHeadOf.isEmpty
-                            ? null
-                            : '${subHeadOf}_'
-                                '${DateTime.now().millisecondsSinceEpoch}'),
+                        accountIdFor(name.text.trim(), subHeadOf,
+                            {for (final a in allAccounts) a.id}),
                     FinAccount(
                       name: name.text.trim(),
-                      type: subHeadOf == kAccountsReceivableId
-                          ? AccountType.asset
-                          : subHeadOf == kAccountsPayableId
-                              ? AccountType.liability
-                              : type,
-                      group: subHeadOf == kAccountsReceivableId
-                          ? 'Receivables'
-                          : subHeadOf == kAccountsPayableId
-                              ? 'Payables'
-                              : group.text.trim(),
+                      // A sub-head takes its head's type and group:
+                      // Salaries & Staff makes it an Operating
+                      // Expense, Accounts Receivable a Receivable.
+                      type: parent?.type ?? type,
+                      group: parent?.group ??
+                          (groupName.isEmpty
+                              ? standardGroupsFor(type).first
+                              : groupName),
                       // Fields the dialog does not SHOW ride through
                       // unchanged — rebuilding from the visible fields
-                      // alone silently wiped parentId/currency/notes
-                      // back to defaults on every edit.
-                      parentId: existing?.parentId ?? subHeadOf,
+                      // alone silently wiped currency/notes back to
+                      // defaults on every edit.
+                      parentId: subHeadOf,
                       currency: existing?.currency ?? 'PKR',
                       notes: existing?.notes ?? '',
                       openingPkr: openingParsed.value ?? 0,
@@ -7125,7 +7284,8 @@ class _AccountsTab extends ConsumerWidget {
                       order: existing?.order ?? 99,
                       enabled: existing?.enabled ?? true,
                     ).toMap(),
-                    logAs: 'Account "${name.text.trim()}"'),
+                    logAs: 'Account "${name.text.trim()}"');
+                    },
                     success: 'Account saved.');
                 if (context.mounted) {
                   setDialogState(() => saving = false);
@@ -7141,7 +7301,6 @@ class _AccountsTab extends ConsumerWidget {
       );
     } finally {
       name.dispose();
-      group.dispose();
       opening.dispose();
     }
   }

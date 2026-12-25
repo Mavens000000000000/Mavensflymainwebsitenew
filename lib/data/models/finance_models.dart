@@ -131,6 +131,212 @@ List<({FinAccount account, int depth, int kids})> accountTree(
   return out;
 }
 
+/// Every head a new sub-head can sit under, A to Z: all top-level
+/// accounts (Asset, Liability, Equity, Income, Expense), not only the
+/// customer/vendor control accounts. Owner, 25 Dec: a salary account
+/// for each person must sit under Salaries & Staff, so the expense
+/// heads have to be offered too. Sub-heads themselves are not offered
+/// (the chart is two levels deep; a third level would vanish from
+/// [accountTree]), nor disabled accounts, nor [excludeId] itself.
+List<FinAccount> headAccounts(Iterable<FinAccount> accounts,
+    {String excludeId = ''}) {
+  final ids = {for (final a in accounts) a.id};
+  bool isKid(FinAccount a) =>
+      a.parentId.isNotEmpty && a.parentId != a.id && ids.contains(a.parentId);
+  final heads = [
+    for (final a in accounts)
+      if (a.enabled && a.id != excludeId && !isKid(a)) a,
+  ]..sort((a, b) {
+      if (a.type != b.type) return a.type.index.compareTo(b.type.index);
+      final g = a.group.toLowerCase().compareTo(b.group.toLowerCase());
+      if (g != 0) return g;
+      return a.name.toLowerCase().compareTo(b.name.toLowerCase());
+    });
+  return heads;
+}
+
+int _headOrder(FinAccount a, FinAccount b) {
+  if (a.type != b.type) return a.type.index.compareTo(b.type.index);
+  final g = a.group.toLowerCase().compareTo(b.group.toLowerCase());
+  if (g != 0) return g;
+  return a.name.toLowerCase().compareTo(b.name.toLowerCase());
+}
+
+/// The standard travel-agency heads, offered in the picker even
+/// before they exist in the chart and created only when first used,
+/// so tomorrow's new account always has its proper head and today's
+/// chart is not cluttered with zero-balance accounts nobody asked
+/// for. Owner, 25 Dec: full proper structure A to Z.
+const kStandardAccountHeads = <FinAccount>[
+  FinAccount(
+      id: 'prepaid_expenses',
+      name: 'Prepaid Expenses & Deposits',
+      type: AccountType.asset,
+      group: 'Prepaid & Deposits',
+      order: 20),
+  FinAccount(
+      id: 'furniture_equipment',
+      name: 'Furniture & Equipment',
+      type: AccountType.asset,
+      group: 'Fixed Assets',
+      order: 21),
+  FinAccount(
+      id: 'salaries_payable',
+      name: 'Salaries Payable',
+      type: AccountType.liability,
+      group: 'Payables',
+      order: 20),
+  FinAccount(
+      id: 'accrued_expenses',
+      name: 'Accrued Expenses',
+      type: AccountType.liability,
+      group: 'Payables',
+      order: 21),
+  FinAccount(
+      id: 'loans_payable',
+      name: 'Loans Payable',
+      type: AccountType.liability,
+      group: 'Loans',
+      order: 22),
+  FinAccount(
+      id: 'depreciation',
+      name: 'Depreciation',
+      type: AccountType.expense,
+      group: 'Operating Expenses',
+      order: 20),
+  FinAccount(
+      id: 'insurance',
+      name: 'Insurance',
+      type: AccountType.expense,
+      group: 'Operating Expenses',
+      order: 21),
+  FinAccount(
+      id: 'office_supplies',
+      name: 'Office Supplies & Printing',
+      type: AccountType.expense,
+      group: 'Operating Expenses',
+      order: 22),
+  FinAccount(
+      id: 'professional_fees',
+      name: 'Professional & Legal Fees',
+      type: AccountType.expense,
+      group: 'Operating Expenses',
+      order: 23),
+  FinAccount(
+      id: 'repairs_maintenance',
+      name: 'Repairs & Maintenance',
+      type: AccountType.expense,
+      group: 'Operating Expenses',
+      order: 24),
+  FinAccount(
+      id: 'software_subscriptions',
+      name: 'Software & Subscriptions',
+      type: AccountType.expense,
+      group: 'Operating Expenses',
+      order: 25),
+  FinAccount(
+      id: 'staff_welfare',
+      name: 'Staff Welfare & Training',
+      type: AccountType.expense,
+      group: 'Operating Expenses',
+      order: 26),
+  FinAccount(
+      id: 'travel_conveyance',
+      name: 'Travel & Conveyance',
+      type: AccountType.expense,
+      group: 'Operating Expenses',
+      order: 27),
+];
+
+/// Heads to offer: the chart's own heads plus any standard head not
+/// in the chart yet, A to Z.
+List<FinAccount> offeredHeadAccounts(Iterable<FinAccount> accounts,
+    {String excludeId = ''}) {
+  final heads = headAccounts(accounts, excludeId: excludeId);
+  final have = {for (final a in accounts) a.id};
+  return [
+    ...heads,
+    for (final h in kStandardAccountHeads)
+      if (!have.contains(h.id) && h.id != excludeId) h,
+  ]..sort(_headOrder);
+}
+
+/// Extra words the head search matches: typing "salary" must find
+/// Salaries & Staff, "vendor" Accounts Payable, and so on.
+String headSearchWords(FinAccount h) => [
+      h.group,
+      h.type.label,
+      h.id.replaceAll('_', ' '),
+      if (h.name.toLowerCase().contains('salaries')) 'salary wages staff',
+      if (h.id == 'ar') 'customer agent receivable',
+      if (h.id == 'ap') 'vendor payable supplier',
+      if (h.id == 'cash' || h.id == 'bank') 'cash bank money',
+    ].join(' ');
+
+/// The proper report groups for a top-level account of each type,
+/// so a new head is filed the same way every time instead of
+/// free-typed variants of the same group.
+List<String> standardGroupsFor(AccountType type) => switch (type) {
+      AccountType.asset => const [
+          'Cash & Bank',
+          'Receivables',
+          'Prepaid & Deposits',
+          'Fixed Assets',
+          'Other Assets',
+        ],
+      AccountType.liability => const [
+          'Payables',
+          'Loans',
+          'Other Liabilities',
+        ],
+      AccountType.equity => const ['Equity'],
+      AccountType.income => const ['Sales', 'Other Income'],
+      AccountType.expense => const [
+          'Cost of Sales',
+          'Operating Expenses',
+          'Other Expenses',
+        ],
+    };
+
+/// A readable code for a new account: the head's code plus the
+/// account's own name, e.g. `salaries_test_person_salary_account`.
+/// The head prefix keeps the receivable/payable filing rules working.
+String accountIdFor(String name, String parentId, Set<String> taken) {
+  var slug = name
+      .toLowerCase()
+      .replaceAll(RegExp(r'[^a-z0-9]+'), '_')
+      .replaceAll(RegExp(r'^_+|_+$'), '');
+  if (slug.isEmpty) slug = 'account';
+  if (slug.length > 48) slug = slug.substring(0, 48);
+  final base = parentId.isEmpty ? slug : '${parentId}_$slug';
+  var id = base;
+  var n = 2;
+  while (taken.contains(id)) {
+    id = '${base}_${n++}';
+  }
+  return id;
+}
+
+/// A sub-head under [parent]: it takes the head's type and group, so
+/// a salary account under Salaries & Staff is an Operating Expense
+/// in every report without anyone typing that in.
+FinAccount subHeadAccount({
+  required String name,
+  required FinAccount parent,
+  num openingPkr = 0,
+  bool isCash = false,
+  int order = 99,
+}) =>
+    FinAccount(
+      name: name,
+      type: parent.type,
+      group: parent.group,
+      parentId: parent.id,
+      openingPkr: openingPkr,
+      isCash: isCash,
+      order: order,
+    );
+
 /// A head that has sub-heads drops its bracketed qualifier, so
 /// "Accounts Receivable (Customers)" does not read as a second
 /// "Receivable - Customers".
