@@ -1020,6 +1020,39 @@ class _State extends ConsumerState<ServicePostingScreen>
                           icon: const Icon(Icons.delete_outline, size: 18),
                           label: const Text('Delete'),
                         ),
+                      OutlinedButton.icon(
+                        key: const ValueKey('posting-full-print'),
+                        onPressed: shown.isEmpty ? null : () async {
+                          final scope = picked.isNotEmpty ? picked : shown;
+                          final t = postingExportTable(b, scope);
+                          await exportPdf(
+                            'Travellers — ${kPostingServices[_service] ?? _service}',
+                            t.headers, t.rows,
+                            note: picked.isNotEmpty
+                                ? '${scope.length} selected rows'
+                                : '${scope.length} rows shown (filtered view)');
+                        },
+                        icon: const Icon(Icons.print_outlined, size: 18),
+                        label: Text(picked.isNotEmpty
+                            ? 'Print selected (${picked.length})'
+                            : 'Print (${shown.length})'),
+                      ),
+                      OutlinedButton.icon(
+                        key: const ValueKey('posting-full-excel'),
+                        onPressed: shown.isEmpty ? null : () async {
+                          final scope = picked.isNotEmpty ? picked : shown;
+                          final t = postingExportTable(b, scope);
+                          await exportSheet(
+                            'travellers-$_service-${picked.isNotEmpty ? 'selected' : 'shown'}.xlsx',
+                            t.headers, t.rows,
+                            title: 'Travellers — ${kPostingServices[_service] ?? _service} · '
+                                '${scope.length} ${picked.isNotEmpty ? 'selected' : 'shown'} rows');
+                        },
+                        icon: const Icon(Icons.table_view_outlined, size: 18),
+                        label: Text(picked.isNotEmpty
+                            ? 'Export Excel — selected (${picked.length})'
+                            : 'Export Excel (${shown.length})'),
+                      ),
                     ],
                   ),
                   const SizedBox(height: AppSpace.sm),
@@ -1721,6 +1754,60 @@ List<PostingField> keyFields(PostingBoard board) {
     if (f.required && !out.contains(f)) out.add(f);
   }
   return out;
+}
+
+
+/// Print / Excel table for the full-screen travellers page (owner,
+/// 26 Dec): print the data and work on it by hand, or take it into
+/// Excel. CEO amounts (fare, taxes, cost, refunds, margin) appear
+/// only for the CEO login — staff exports never carry them, even if
+/// a row somehow holds them.
+@visibleForTesting
+({List<String> headers, List<List<String>> rows}) postingExportTable(
+    PostingBoard board, List<PostingRow> rows) {
+  const ceoKeys = {'farePkr','taxesPkr','costPkr','airlineRefundPkr','refundToCustomerPkr'};
+  final fields = [
+    for (final f in keyFields(board))
+      if (!ceoKeys.contains(f.key) && f.key != 'salePkr') f,
+  ];
+  String amt(num v) => v == 0 ? '' : '${v.round()}';
+  final headers = <String>[
+    'Row',
+    for (final f in fields) f.label,
+    'Agent / customer',
+    if (board.ceoAmounts) ...[
+      'Fare (PKR)','Taxes (PKR)','Cost (PKR)','Selling (PKR)','Margin (PKR)',
+      'Refund from airline (PKR)','Refund to customer (PKR)','Vendor',
+    ] else
+      'Sale (PKR)',
+    'Reason for not posting','Status','Invoice','Posting reference',
+    'Manual notes',
+  ];
+  return (
+    headers: headers,
+    rows: [
+      for (final r in rows)
+        [
+          '${r.line}',
+          for (final f in fields) r.text(f.key),
+          r.agentName,
+          if (board.ceoAmounts) ...[
+            amt(r.farePkr), amt(r.taxesPkr),
+            amt(r.importedCostPkr > 0 ? r.importedCostPkr : r.costPkr),
+            amt(r.salePkr),
+            (r.salePkr > 0 && (r.importedCostPkr > 0 || r.costPkr > 0))
+                ? amt(r.salePkr - (r.importedCostPkr > 0 ? r.importedCostPkr : r.costPkr))
+                : '',
+            amt(r.airlineRefundPkr), amt(r.refundToCustomerPkr),
+            r.costVendor.isNotEmpty ? r.costVendor : r.text('vendor'),
+          ] else
+            amt(r.salePkr),
+          r.posted ? '' : r.reasons.join(', '),
+          [r.allocation, r.posting, r.payment].where((x)=>x.isNotEmpty).join(' · '),
+          r.invoice, r.postingRef, '',
+        ],
+    ],
+  );
 }
 
 class _Table extends StatelessWidget {
