@@ -528,6 +528,7 @@ class BookingCancellation {
     this.penaltyPkr = 0,
     this.refundDuePkr = 0,
     this.refundPaidAt,
+    this.stageBeforeCancel = '',
   });
 
   final DateTime? at;
@@ -548,6 +549,14 @@ class BookingCancellation {
   /// column, and staff learned the list was stale.
   final DateTime? refundPaidAt;
 
+  /// The stage the booking stood at when it was cancelled, so a
+  /// revert (owner, 25 Dec 2026: a cancellation made by mistake must
+  /// be undoable by the CEO and the Accounts Manager) restores that
+  /// exact stage. '' on a cancellation recorded before this field
+  /// existed — a revert of one of those returns to Confirmed, the
+  /// entry state, and the stage picker can move it on.
+  final String stageBeforeCancel;
+
   BookingCancellation copyWith({DateTime? refundPaidAt}) =>
       BookingCancellation(
         at: at,
@@ -556,6 +565,7 @@ class BookingCancellation {
         penaltyPkr: penaltyPkr,
         refundDuePkr: refundDuePkr,
         refundPaidAt: refundPaidAt ?? this.refundPaidAt,
+        stageBeforeCancel: stageBeforeCancel,
       );
 
   bool get isCancelled => at != null;
@@ -564,14 +574,18 @@ class BookingCancellation {
   bool get refundOutstanding =>
       isCancelled && refundDuePkr > 0 && refundPaidAt == null;
 
+  // Every key written, nulls included: the save merges, so a key
+  // left out would leave the old value standing — after a revert
+  // cleared this object, a merge that omitted `at` would keep the
+  // cancellation (and its refund chase) alive on a live booking.
   Map<String, dynamic> toMap() => {
-        if (at != null) 'at': at!.toUtc().toIso8601String(),
+        'at': at?.toUtc().toIso8601String(),
         'by': by,
         'reason': reason,
         'penaltyPkr': money2(penaltyPkr),
         'refundDuePkr': money2(refundDuePkr),
-        if (refundPaidAt != null)
-          'refundPaidAt': refundPaidAt!.toUtc().toIso8601String(),
+        'refundPaidAt': refundPaidAt?.toUtc().toIso8601String(),
+        'stageBeforeCancel': stageBeforeCancel,
       };
 
   factory BookingCancellation.fromMap(Map<dynamic, dynamic> m) =>
@@ -583,6 +597,7 @@ class BookingCancellation {
         refundDuePkr: (m['refundDuePkr'] as num?) ?? 0,
         refundPaidAt:
             DateTime.tryParse('${m['refundPaidAt'] ?? ''}')?.toUtc(),
+        stageBeforeCancel: m['stageBeforeCancel'] as String? ?? '',
       );
 }
 

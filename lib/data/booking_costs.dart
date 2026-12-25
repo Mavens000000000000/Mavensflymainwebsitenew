@@ -465,3 +465,46 @@ final bookingDeleterProvider = Provider<
             ],
           );
         });
+
+/// Reverts a booking cancellation (owner, 25 Dec 2026): a booking
+/// cancelled by mistake comes back, by the CEO and the Accounts
+/// Manager alone — the server re-checks who is asking, reads the
+/// booking fresh, restores the stage it stood at when cancelled and
+/// clears the live cancellation so the refund chase stops. No money
+/// moves: booking cancel never touched the invoice or the ledger.
+/// Answers the restored stage id.
+final bookingRevertProvider = Provider<
+    Future<String> Function(String number, {required String reason})>(
+    (ref) => (number, {required reason}) async {
+          final user = FirebaseAuth.instance.currentUser;
+          if (user == null) throw const BookingCostsFailure('Sign in again.');
+          http.Response r;
+          try {
+            r = await http
+                .post(
+                    Uri.parse(
+                        '$kApiBase/admin/bookings/revert-cancellation'),
+                    headers: {
+                      'Authorization': 'Bearer ${await user.getIdToken() ?? ''}',
+                      'Content-Type': 'application/json',
+                    },
+                    body: json.encode({
+                      'number': number,
+                      'reason': reason,
+                    }))
+                .timeout(const Duration(seconds: 30));
+          } catch (_) {
+            throw const BookingCostsFailure(
+                'Could not reach the server. Nothing was changed.');
+          }
+          Map<String, dynamic> m = const {};
+          try {
+            m = Map<String, dynamic>.from(json.decode(r.body) as Map);
+          } catch (_) {}
+          if (r.statusCode != 200) {
+            throw BookingCostsFailure(r.statusCode == 404
+                ? 'This needs the latest server. Nothing was changed.'
+                : '${m['error'] ?? 'Nothing was changed. Try again.'}');
+          }
+          return '${m['stage'] ?? ''}';
+        });

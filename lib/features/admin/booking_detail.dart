@@ -12,7 +12,8 @@ import 'widgets/profit_gate.dart';
 import '../../data/pricing_basis.dart';
 import 'invoice_costs_dialog.dart' show canAllocateCosts;
 import '../../data/invoice_costs.dart' show ledgerCostByInvoice;
-import '../../data/models/finance_models.dart' show FinTxn;
+import '../../data/models/finance_models.dart'
+    show FinTxn, canEditStatementEntries;
 import '../../data/finance_providers.dart' show finTxnsProvider;
 import 'ops/ops_desk_status.dart';
 import 'widgets/fx_convert.dart';
@@ -130,6 +131,24 @@ class BookingDetailDialog extends ConsumerWidget {
     }
     final me = ref.watch(staffSelfProvider).value;
     final canManage = staffCan(me, 'bookings.update');
+    // Reverting a cancellation is the CEO's and the Accounts
+    // Manager's alone (owner, 25 Dec 2026) — the same seat
+    // definition statement entry editing already uses, so the two
+    // can never drift apart. The server re-checks it.
+    final canRevert = me != null &&
+        canEditStatementEntries(
+          isCeo: me.department == Department.superAdmin,
+          worksAccounts: me.worksAccounts,
+          staffRole: me.role,
+          finance: ref.watch(finPermsProvider),
+        );
+    // A linked invoice cancelled separately in accounts is not
+    // revived by reverting the booking; the dialog says so.
+    final linkedInvoice = (ref.watch(invoicesProvider).value ??
+            const <InvoiceDoc>[])
+        .where(
+            (i) => i.number == stored.invoiceNumber && i.kind == 'invoice')
+        .firstOrNull;
     final showCosts = canSeeBookingCosts(me);
     // The costs come from the server, for the logins that may see them.
     final b = showCosts ? watchCostedBooking(ref, stored) : stored;
@@ -199,6 +218,17 @@ class BookingDetailDialog extends ConsumerWidget {
             child: Text('Cancel booking',
                 style: TextStyle(color: cc.error)),
           ),
+        // The way back from a cancellation made by mistake (owner,
+        // 25 Dec 2026): the CEO and the Accounts Manager alone, and
+        // nobody else sees the button.
+        if (canRevert && b.stage == BookingStage.cancelled)
+          FilledButton.icon(
+            key: const ValueKey('booking-revert-cancellation'),
+            icon: const Icon(Icons.undo, size: 16),
+            label: const Text('Revert cancellation'),
+            onPressed: () => _revert(context, ref, b,
+                invoiceCancelled: linkedInvoice?.status == 'cancelled'),
+          ),
         TextButton(
             onPressed: () => Navigator.pop(context),
             child: const Text('Close')),
@@ -241,8 +271,10 @@ class BookingDetailDialog extends ConsumerWidget {
         // on the same bookings.update right as every other edit here.
         // Cancelled is deliberately NOT in the list: cancelling takes
         // bookings.cancel and records reason/penalty/refund through
-        // repo.cancel, and a cancelled booking gets no picker at all
-        // (un-cancelling here would orphan that record).
+        // repo.cancel, and a cancelled booking gets no picker at all.
+        // The way back is the Revert cancellation button below —
+        // CEO and Accounts Manager alone, reason recorded, the
+        // cancellation kept in history (owner, 25 Dec 2026).
         if (canManage && b.stage != BookingStage.cancelled)
           PopupMenuButton<BookingStage>(
             tooltip: 'Change status',
@@ -1006,7 +1038,177 @@ class BookingDetailDialog extends ConsumerWidget {
       success: 'Booking ${b.number} cancelled.',
     );
   }
+
+  Future<void> _revert(BuildContext context, WidgetRef ref,
+      ConfirmedBooking b,
+      {required bool invoiceCancelled}) async {
+    final reason = await showRevertCancellationDialog(context, b,
+        invoiceCancelled: invoiceCancelled);
+    if (reason == null || !context.mounted) return;
+    final revert = ref.read(bookingRevertProvider);
+    await runGuarded(
+      context,
+      () async {
+        await revert(b.number, reason: reason);
+      },
+      success: 'Cancellation reverted. Booking ${b.number} is live again.',
+    );
+  }
 }
+
+/// The revert confirmation (owner, 25 Dec 2026), in English like the
+/// rest of the system: who cancelled it, when, why, the penalty and
+/// the refund; what reverting does and does not do; the two warnings
+/// that matter — a refund already paid back does not return, and an
+/// invoice cancelled separately in accounts is not restored. The
+/// reason is required and recorded against the operator's name.
+/// Answers the reason, or null when the operator backs out.
+Future<String?> showRevertCancellationDialog(
+    BuildContext context, ConfirmedBooking b,
+    {required bool invoiceCancelled}) async {
+  final c = b.cancellation;
+  // The stage it returns to, by the same pure change the tests
+  // assert; the server applies it to the fresh document.
+  final restored = switch (withRevertCancellation(b, allowed: true)) {
+    FreshNext(:final next) => next.stage,
+    FreshRefused() => BookingStage.confirmed,
+  };
+  final refundPaid = c.refundDuePkr > 0 && c.refundPaidAt != null;
+  final reason = TextEditingController();
+  String? error;
+  final go = await showDialog<bool>(
+    context: context,
+    barrierDismissible: false,
+    builder: (context) => StatefulBuilder(
+      builder: (context, setLocal) => AlertDialog(
+        title: const Text('Revert this cancellation?'),
+        content: SingleChildScrollView(
+          child: SizedBox(
+            width: dialogWidth(context, 440),
+            child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    [
+                      'Cancelled'
+                          '${c.by.isEmpty ? '' : ' by ${c.by}'}'
+                          '${c.at == null ? '' : ' on ${DateFormat('d MMM yyyy').format(c.at!.toLocal())}'}'
+                          '${c.reason.isEmpty ? '' : ' — ${c.reason}'}.',
+                      if (c.penaltyPkr > 0)
+                        'Supplier penalty ${rs(c.penaltyPkr)}.',
+                      if (c.refundDuePkr > 0)
+                        'Refund due ${rs(c.refundDuePkr)}'
+                            '${refundPaid ? ', already paid back' : ''}.',
+                    ].join(' '),
+                    style: AppType.bodySmall(),
+                  ),
+                  const SizedBox(height: AppSpace.sm),
+                  Text(
+                    'The booking returns to ${restored.label}. Its '
+                    'alerts and tasks go live again and the refund '
+                    'chase stops. The invoice and the ledger are not '
+                    'changed — cancelling never touched them, and '
+                    'neither does reverting. The cancellation stays '
+                    'in the booking history.',
+                    style: AppType.bodySmall(),
+                  ),
+                  if (refundPaid) ...[
+                    const SizedBox(height: AppSpace.sm),
+                    _revertWarning(
+                        'The refund of ${rs(c.refundDuePkr)} was '
+                        'already paid back. Reverting does not bring '
+                        'that money back — accounts must collect it '
+                        'again.'),
+                  ],
+                  if (invoiceCancelled) ...[
+                    const SizedBox(height: AppSpace.sm),
+                    _revertWarning(
+                        'Invoice ${b.invoiceNumber} is cancelled in '
+                        'accounts. Reverting this booking does not '
+                        'restore it.'),
+                  ],
+                  const SizedBox(height: AppSpace.md),
+                  TextField(
+                    key: const ValueKey('revert-reason'),
+                    controller: reason,
+                    decoration: const InputDecoration(
+                        labelText: 'Reason for reverting', isDense: true),
+                  ),
+                  if (error != null)
+                    Container(
+                      width: double.infinity,
+                      margin: const EdgeInsets.only(top: AppSpace.sm),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpace.sm, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: cc.error.withValues(alpha: .08),
+                        border: Border.all(
+                            color: cc.error.withValues(alpha: .45)),
+                        borderRadius: BorderRadius.circular(AppRadius.sm),
+                      ),
+                      child: Row(children: [
+                        Icon(Icons.error_outline,
+                            size: 16, color: cc.error),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(error!,
+                              style: AppType.bodySmall(color: cc.error)
+                                  .copyWith(fontWeight: FontWeight.w700)),
+                        ),
+                      ]),
+                    ),
+                ]),
+          ),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Keep it cancelled')),
+          FilledButton.icon(
+            key: const ValueKey('revert-confirm'),
+            icon: const Icon(Icons.undo, size: 16),
+            label: const Text('Revert cancellation'),
+            onPressed: () {
+              if (reason.text.trim().isEmpty) {
+                setLocal(() => error =
+                    'Say why this cancellation is being reverted. '
+                    'It is recorded against your name.');
+                return;
+              }
+              Navigator.pop(context, true);
+            },
+          ),
+        ],
+      ),
+    ),
+  );
+  final reasonText = reason.text.trim();
+  // After the exit animation: disposing now leaves the closing
+  // dialog building a TextField on a dead controller.
+  Future<void>.delayed(const Duration(milliseconds: 400), reason.dispose);
+  return go == true ? reasonText : null;
+}
+
+Widget _revertWarning(String text) => Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(
+          horizontal: AppSpace.sm, vertical: 8),
+      decoration: BoxDecoration(
+        color: cc.error.withValues(alpha: .08),
+        border: Border.all(color: cc.error.withValues(alpha: .45)),
+        borderRadius: BorderRadius.circular(AppRadius.sm),
+      ),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Icon(Icons.warning_amber_outlined, size: 16, color: cc.error),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(text,
+              style: AppType.bodySmall(color: cc.error)
+                  .copyWith(fontWeight: FontWeight.w700)),
+        ),
+      ]),
+    );
 
 Color _stageColour(BookingStage s) => switch (s) {
       BookingStage.cancelled => cc.error,

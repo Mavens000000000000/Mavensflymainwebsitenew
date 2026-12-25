@@ -119,8 +119,56 @@ FreshChange withCancellation(ConfirmedBooking fresh, BookingCancellation c) {
     return FreshRefused('This booking was already cancelled by '
         '${shortName('', fresh.cancellation.by)}$on. Nothing was saved.');
   }
-  return FreshNext(
-      fresh.copyWith(stage: BookingStage.cancelled, cancellation: c));
+  return FreshNext(fresh.copyWith(
+    stage: BookingStage.cancelled,
+    // The stage it stood at, remembered on the cancellation itself
+    // so a revert restores exactly that stage (owner, 25 Dec 2026).
+    cancellation: BookingCancellation(
+      at: c.at,
+      by: c.by,
+      reason: c.reason,
+      penaltyPkr: c.penaltyPkr,
+      refundDuePkr: c.refundDuePkr,
+      refundPaidAt: c.refundPaidAt,
+      stageBeforeCancel: fresh.stage.id,
+    ),
+  ));
+}
+
+/// Reverts the cancellation of [fresh] (owner, 25 Dec 2026: a booking
+/// cancelled by mistake must be undoable — by the CEO and the Accounts
+/// Manager alone, which is what [allowed] carries).
+///
+/// Booking cancel never moved money — invoice, receipts, ledger,
+/// vendor bills and Posting Center rows were left exactly as they
+/// were — so reverting moves none either and no balance changes. The
+/// booking returns to the stage it stood at when cancelled
+/// ([BookingCancellation.stageBeforeCancel]; Confirmed for a
+/// cancellation recorded before that was stored), the live
+/// cancellation object clears so the refund chase and the dormant
+/// alerts stop, and the record itself is kept by the caller in the
+/// timeline ("Cancellation reverted", quoting the original reason,
+/// penalty and refund). The write itself goes through the server
+/// (`/admin/bookings/revert-cancellation`), which re-checks who is
+/// asking and applies this same change to the fresh document; this
+/// pure form is what the dialog previews and the tests assert.
+FreshChange withRevertCancellation(ConfirmedBooking fresh,
+    {required bool allowed}) {
+  if (!allowed) {
+    return FreshRefused('Only the CEO or the Accounts Manager can '
+        'revert a cancellation. Nothing was saved.');
+  }
+  if (fresh.stage != BookingStage.cancelled) {
+    return FreshRefused(
+        'This booking is no longer cancelled. Nothing was saved.');
+  }
+  final before = BookingStage.byId(fresh.cancellation.stageBeforeCancel);
+  return FreshNext(fresh.copyWith(
+    stage: before == BookingStage.cancelled
+        ? BookingStage.confirmed
+        : before,
+    cancellation: const BookingCancellation(),
+  ));
 }
 
 /// Ticks, blocks, waives or reopens the task [code] of [fresh], as

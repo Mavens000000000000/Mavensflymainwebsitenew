@@ -2450,6 +2450,85 @@ function createApp(db, { log, auth = null, FieldValue = null,
     }
   });
 
+  // Revert a booking cancellation (owner, 25 Dec 2026): a booking
+  // cancelled by mistake comes back — by the CEO and the Accounts
+  // Manager alone. On the server, like the delete above, so the
+  // Accounts Manager's write does not depend on booking permissions
+  // that seat does not carry in the database rules. Booking cancel
+  // never moved money, so this moves none either: the stage returns
+  // to what it stood at when cancelled, the live cancellation clears
+  // (refund chase stops), and the record stays in the timeline.
+  app.post("/admin/bookings/revert-cancellation", async (req, res, next) => {
+    try {
+      const gate = await requireStaffAny(req,
+        ["accounts.view", "bookings.view"]);
+      if (!gate.ok) {
+        res.status(gate.status).json({ error: gate.error });
+        return;
+      }
+      const number = String((req.body || {}).number || "").trim();
+      const reason = String((req.body || {}).reason || "").trim();
+      if (!number || number.length > 80 || number.includes("/")) {
+        res.status(400).json({ error: "Name the booking to revert." });
+        return;
+      }
+      if (!reason) {
+        res.status(400).json({ error:
+          "Say why this cancellation is being reverted. " +
+          "It is recorded against your name." });
+        return;
+      }
+      // eslint-disable-next-line global-require
+      const br = require("../functions/booking-revert.js");
+      const isCeo = SUPER_ADMINS.includes(gate.email);
+      const staff = isCeo ? null
+        : (await db.collection("staff").doc(gate.email).get()).data();
+      const finance = isCeo ? null
+        : (await db.collection("financeUsers").doc(gate.email).get())
+          .data();
+      const ceoSeat = isCeo || (!!staff && staff.enabled === true &&
+        ["super", "superAdmin"].includes(staff.department));
+      if (!br.canRevertCancellation(
+          { isCeo: ceoSeat, staff, finance })) {
+        res.status(403).json({ error:
+          "Only the CEO or the Accounts Manager can revert a " +
+          "cancellation." });
+        return;
+      }
+      const ref = db.collection("confirmedBookings").doc(number);
+      const at = new Date().toISOString();
+      let plan = null;
+      let customerName = "";
+      await db.runTransaction(async (tx) => {
+        const snap = await tx.get(ref);
+        if (!snap.exists) {
+          plan = { ok: false,
+            error: `Booking ${number} no longer exists. ` +
+              "Nothing was saved." };
+          return;
+        }
+        customerName = String((snap.data() || {}).customerName || "");
+        plan = br.planRevertCancellation(snap.data() || {},
+          { reason, by: gate.email, at });
+        if (!plan.ok) return;
+        tx.set(ref, plan.update, { merge: true });
+        tx.set(ref.collection("timeline").doc(), plan.timeline);
+      });
+      if (!plan.ok) {
+        res.status(409).json({ error: plan.error });
+        return;
+      }
+      await db.collection("activity").add({ user: gate.email,
+        action: "booking cancellation reverted", module: "bookings",
+        detail: `${number} · ${customerName} · back to ${plan.stage} · ` +
+          reason,
+        at });
+      res.status(200).json({ ok: true, number, stage: plan.stage });
+    } catch (e) {
+      next(e);
+    }
+  });
+
   app.get("/admin/booking-costs", async (req, res, next) => {
     try {
       const gate = await costingGate(req);
