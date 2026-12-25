@@ -361,7 +361,9 @@ class _State extends ConsumerState<ServicePostingScreen>
   Future<void> _template() async {
     final t = _board?.template ?? const [];
     if (t.length < 2) return;
-    await exportSheet('$_service-import-template.xlsx', t[0], [t[1]]);
+    await exportSheet(
+        _board!.ceoAmounts ? 'ticket-ceo-import-template.xlsx' : '$_service-import-template.xlsx',
+        t[0], [t[1]]);
   }
 
   Future<void> _import() async {
@@ -3619,6 +3621,15 @@ class _PreviewDialog extends StatelessWidget {
                 key: const ValueKey('posting-preview-count'),
                 style: AppType.body().copyWith(fontWeight: FontWeight.w600)),
             const SizedBox(height: 4),
+            if (r.rows.any((x) => '${x.fields['status'] ?? ''}'.isNotEmpty))
+              Text(
+                  'Issued ${r.rows.where((x) => x.fields['status'] == 'issued').length} · '
+                  'Void ${r.rows.where((x) => x.fields['status'] == 'void').length} · '
+                  'Refund ${r.rows.where((x) => x.fields['status'] == 'refund').length}. '
+                  'A missing amount still imports; write it manually when posting.',
+                  key: const ValueKey('posting-preview-status'),
+                  style: AppType.bodySmall(color: cc.textSecondary)
+                      .copyWith(fontWeight: FontWeight.w600)),
             Text(
                 'Rows with problems are imported as Failed so they can be '
                 'corrected; rows already imported are skipped.',

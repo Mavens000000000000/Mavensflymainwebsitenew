@@ -260,6 +260,15 @@ class PostingRow {
   bool get failed => state != 'imported';
   bool get posted => invoice.isNotEmpty;
   bool get ready => !failed && !posted && block.isEmpty;
+  String get ticketStatus => text('status').isEmpty ? 'issued' : text('status');
+  bool get voidRefund => ticketStatus == 'void' || ticketStatus == 'refund';
+  num get farePkr => (fields['farePkr'] as num?) ?? 0;
+  num get taxesPkr => (fields['taxesPkr'] as num?) ?? 0;
+  num get importedCostPkr => (fields['costPkr'] as num?) ?? 0;
+  num get airlineRefundPkr => (fields['airlineRefundPkr'] as num?) ?? 0;
+  num get refundToCustomerPkr =>
+      (fields['refundToCustomerPkr'] as num?) ?? 0;
+  bool get sellingPending => !voidRefund && salePkr <= 0 && importedCostPkr > 0;
   num get salePkr => (fields['salePkr'] as num?) ?? 0;
   String text(String key) => '${fields[key] ?? ''}';
 
@@ -404,6 +413,7 @@ class PostingBoard {
     required this.canImport,
     required this.canPost,
     this.canDelete = false,
+    this.ceoAmounts = false,
     this.reversals = const [],
     this.vendors = const [],
     this.customers = const [],
@@ -412,6 +422,9 @@ class PostingBoard {
   /// Delete (owner, 22 Dec): only the CEO removes traveller rows from
   /// the Posting Center; everyone else can only set a row aside.
   final bool canDelete;
+
+  /// CEO ticket import: cost/selling/refund amounts (owner, 25 Dec).
+  final bool ceoAmounts;
 
   /// Direct customers (B2C / cash sale); empty for a login that may
   /// not post.
@@ -444,6 +457,7 @@ class PostingBoard {
       canImport: canImport,
       canPost: false,
       canDelete: canDelete,
+      ceoAmounts: ceoAmounts,
       reversals: reversals,
       customers: customers);
 }
@@ -737,6 +751,7 @@ class HttpServicePostingApi implements ServicePostingApi {
       canImport: m['canImport'] == true,
       canPost: m['canPost'] == true,
       canDelete: m['canDelete'] == true,
+      ceoAmounts: m['ceoAmounts'] == true,
       vendors: [
         for (final a in (m['vendors'] as List? ?? const []))
           PostingAgent('${a['id']}', '${a['name']}',

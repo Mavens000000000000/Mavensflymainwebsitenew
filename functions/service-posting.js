@@ -72,9 +72,19 @@ const F = (key, label, type, aliases, required = false) =>
 
 const AGENT = F("agent", "Agent", "text", ["agentname", "agency", "account",
   "b2bagent", "party"]);
-const SALE = F("salePkr", "Sale amount (PKR)", "money", ["sale", "saleamount",
-  "amount", "price", "sellingprice", "salepkr", "fare", "total", "rate"]);
+const SALE = F("salePkr", "Selling amount (PKR)", "money", ["sale", "saleamount",
+  "amount", "price", "sellingprice", "sellingamount", "salepkr", "fare", "total", "rate"]);
 const NOTE = F("note", "Note", "text", ["notes", "remarks", "remark"]);
+
+/** "issued", "void" or "refund" from the ways a sheet writes it. */
+function ticketStatus(f) {
+  const t = String((f && f.status) || "").trim().toLowerCase();
+  if (/^void/.test(t) || t === "cancelled" || t === "canceled") return "void";
+  if (/^refund/.test(t)) return "refund";
+  return "issued";
+}
+const isVoidRefund = (row) => row && row.service === "ticket" &&
+  ticketStatus(row.fields) !== "issued";
 
 /** Each service: its ledger department, its columns, what makes a row unique. */
 const SERVICES = {
@@ -131,20 +141,48 @@ const SERVICES = {
       F("ticketNumber", "Ticket number", "text", ["ticketno", "eticket",
         "eticketnumber"]),
       F("airline", "Airline", "text", ["carrier"]),
-      F("sector", "Route", "text", ["sector", "segments", "routing",
+      F("sector", "Sectors", "text", ["sector", "route", "segments", "routing",
         "fromto"]),
       F("travelDate", "Travel date", "date", ["departure", "departuredate",
         "date", "flightdate"]),
       F("returnDate", "Return date", "date", ["return", "arrivaldate"]),
       F("flightNumber", "Flight number", "text", ["flight", "flightno"]),
       F("baggage", "Baggage", "text", ["luggage"]),
+      // CEO ticket import (owner, 25 Dec): status and the amounts are
+      // the CEO's alone; the server strips them from a staff import
+      // and the normal template never carries them.
+      F("status", "Status", "text", ["ticketstatus", "type"]),
+      F("farePkr", "Fare (PKR)", "money", ["fare", "basefare"]),
+      F("taxesPkr", "Taxes (PKR)", "money", ["taxes", "tax", "taxamount"]),
+      F("costPkr", "Cost amount (PKR)", "money", ["costamount", "cost",
+        "netamount", "netticketamount", "airlinecost"]),
+      F("vendor", "Vendor", "text", ["supplier", "vendorname"]),
+      F("refundDate", "Void/Refund date", "date", ["voiddate",
+        "refunddate", "voidrefunddate"]),
+      F("airlineRefundPkr", "Refund from airline (PKR)", "money",
+        ["airlinerefund", "refundfromairline", "airlinerefundamount"]),
+      F("refundToCustomerPkr", "Refund to customer (PKR)", "money",
+        ["refundtocustomer", "refundtoagent", "refundtoagentcustomer",
+          "customerrefund", "agentrefund"]),
+      F("refundReason", "Refund reason", "text", ["reason",
+        "voidreason", "refundreason"]),
       AGENT, SALE, NOTE,
     ],
     template: ["name", "passportNumber", "pnr", "ticketNumber", "sector"],
+    // CEO template: ticket information simple (status, name, ticket
+    // number, sectors, date), then the amounts, then the void/refund
+    // section. Selling may stay blank; it is added at posting.
+    ceoTemplate: ["status", "name", "ticketNumber", "sector", "travelDate",
+      "pnr", "airline", "passportNumber", "returnDate", "agent", "vendor",
+      "farePkr", "taxesPkr", "costPkr", "salePkr", "refundDate",
+      "airlineRefundPkr", "refundToCustomerPkr", "refundReason", "note"],
     need: ["pnr", "airline", "sector", "travelDate"],
-    key: (f) => f.ticketNumber
+    // Status is part of the key: the issued ticket and its void or
+    // refund are separate rows, both shown (owner, 25 Dec).
+    key: (f) => (f.ticketNumber
       ? `t:${f.ticketNumber.replace(/\s/g, "")}`
-      : `${f.pnr.toUpperCase()}|${f.name.toLowerCase()}|${f.travelDate}`,
+      : `${f.pnr.toUpperCase()}|${f.name.toLowerCase()}|${f.travelDate}`) +
+      `|${ticketStatus(f)}`,
     title: (f) => `Air ticket ${f.sector} — ${f.name}`,
   },
   hotel: {
@@ -251,6 +289,9 @@ const EXAMPLE_NAME = "Muhammad Ali (example)";
 const EXAMPLE = {
   name: EXAMPLE_NAME, visaType: "Umrah", gender: "Male",
   pnr: "ABC123", ticketNumber: "1572345678901", sector: "LHE-JED",
+  status: "Issued", farePkr: "90000", taxesPkr: "30000",
+  costPkr: "120000", salePkr: "", refundDate: "",
+  airlineRefundPkr: "", refundToCustomerPkr: "",
   hotel: "Hilton Makkah", confirmationNumber: "HCN123456",
   checkIn: "2027-01-15", checkOut: "2027-01-20",
   pickup: "Jeddah Airport", dropoff: "Makkah hotel",
@@ -268,10 +309,10 @@ const exampleOf = (f) => EXAMPLE[f.key] != null ? EXAMPLE[f.key]
  * columns is still read. The example row is never imported (see
  * [isExampleRow]), so a sheet that keeps it imports only its own rows.
  */
-function template(service) {
+function template(service, ceo = false) {
   const s = serviceOf(service);
   if (!s) return [];
-  const cols = s.template.map((k) => s.fields.find((f) => f.key === k));
+  const cols = (ceo && s.ceoTemplate ? s.ceoTemplate : s.template).map((k) => s.fields.find((f) => f.key === k));
   return [cols.map((f) => f.label), cols.map(exampleOf)];
 }
 
@@ -371,6 +412,15 @@ function cleanRow(service, values) {
       errors.push(`${what} is before ${a === "checkIn" ? "check-in" : "the travel date"}.`);
     }
   }
+  if (service === "ticket") {
+    fields.status = ticketStatus(fields);
+    // Cost is the airline net: fare + taxes when the sheet left the
+    // cost itself blank. A missing amount never holds the import
+    // back (owner, 25 Dec); it is completed at posting.
+    if (!(fields.costPkr > 0) && (fields.farePkr > 0 || fields.taxesPkr > 0)) {
+      fields.costPkr = Math.round((fields.farePkr + fields.taxesPkr) * 100) / 100;
+    }
+  }
   return { fields, errors };
 }
 
@@ -379,7 +429,7 @@ function cleanRow(service, values) {
  * comes back, valid or not, with its sheet row number and its errors;
  * a row repeated inside the file is marked `duplicate`.
  */
-function parseTable(service, table) {
+function parseTable(service, table, opts = {}) {
   const s = serviceOf(service);
   if (!s) return { ok: false, error: "Unknown service." };
   const t = Array.isArray(table) ? table : [];
@@ -394,7 +444,12 @@ function parseTable(service, table) {
   (Array.isArray(t[0]) ? t[0] : []).forEach((h, i) => {
     const n = norm(h);
     for (const f of s.fields) {
-      if (at[f.key] == null && f.aliases.includes(n)) at[f.key] = i;
+      // CEO ticket sheet: "Fare" is the fare, never the selling
+      // amount; the old sale aliases fare/total/rate do not apply.
+      const aliases = opts.ceo && service === "ticket" && f.key === "salePkr"
+        ? f.aliases.filter((a) => !["fare", "total", "rate", "amount"].includes(a))
+        : f.aliases;
+      if (at[f.key] == null && aliases.includes(n)) at[f.key] = i;
     }
   });
   const missing = s.fields.filter((f) => f.required && at[f.key] == null);
@@ -412,7 +467,13 @@ function parseTable(service, table) {
     for (const f of s.fields) {
       values[f.key] = at[f.key] == null ? "" : line[at[f.key]];
     }
-    const { fields, errors } = cleanRow(service, values);
+    const cleaned = cleanRow(service, values);
+    const fields = cleaned.fields;
+    // A CEO ticket row imports even when an amount is missing or
+    // unreadable; the amount is written manually at posting.
+    const errors = opts.ceo && service === "ticket"
+      ? cleaned.errors.filter((e) => !/is not an amount/.test(e))
+      : cleaned.errors;
     if (isExampleRow(service, fields)) {
       examples++;
       continue;
@@ -492,7 +553,22 @@ function postReasons(row) {
   // in later. Owner decision 2026-12-17.
   const out = [];
   if (!row.agentId) out.push("Agent not selected");
-  if (!(Number(row.fields && row.fields.salePkr) > 0)) out.push("Rate required");
+  if (isVoidRefund(row)) {
+    if (!(Number(row.fields && row.fields.refundToCustomerPkr) > 0)) {
+      out.push("Refund to customer required");
+    }
+    const c = row.cost || {};
+    if ((Number(row.fields && row.fields.airlineRefundPkr) > 0) !== !!c.vendorId &&
+        (Number(row.fields && row.fields.airlineRefundPkr) > 0 || c.vendorId)) {
+      out.push(c.vendorId ? "Refund from airline required" : "Vendor missing");
+    }
+    return out;
+  }
+  if (!(Number(row.fields && row.fields.salePkr) > 0)) {
+    out.push(row.service === "ticket" &&
+      Number(row.fields && row.fields.costPkr) > 0
+      ? "Selling pending" : "Rate required");
+  }
   const c = row.cost || {};
   if ((Number(c.costPkr) > 0) !== !!c.vendorId) {
     out.push(c.vendorId ? "Cost missing" : "Vendor missing");
@@ -567,7 +643,7 @@ function summarise(rows) {
       if (r.state !== "imported") t.invalid++;
       if (missingOf(r.service, r.fields).length) t.incomplete++;
       if (why.includes("Agent not selected")) t.noAgent++;
-      if (why.includes("Rate required")) t.noRate++;
+      if (why.includes("Rate required") || why.includes("Selling pending")) t.noRate++;
       if (!(r.cost && r.cost.vendorId)) t.noVendor++;
       if (!(Number((r.cost || {}).costPkr) > 0)) t.noCost++;
       if (r.postError && r.postError.reason) t.failed++;
@@ -602,7 +678,8 @@ function invoiceItem(service, row, rowId, description) {
   const s = serviceOf(service);
   const f = row.fields || {};
   const details = s.fields
-    .filter((x) => !["agent", "salePkr", "note", "gender"].includes(x.key))
+    .filter((x) => !["agent", "salePkr", "note", "gender", "farePkr", "taxesPkr", "costPkr",
+        "airlineRefundPkr", "refundToCustomerPkr", "vendor"].includes(x.key))
     .map((x) => ({ l: x.label, v: String(f[x.key] == null ? "" : f[x.key]) }))
     .filter((d) => d.v && d.v !== "0");
   const priced = fxNote(row.saleFx);
@@ -894,7 +971,8 @@ function publicRow(id, d, invoice, submittedPkr) {
     missing: missingOf(r.service, r.fields), reasons: postReasons(r),
     postError: r.postError && !(r.posting && r.posting.invoice)
       ? String(r.postError.reason || "") : "",
-    cost: r.cost && r.cost.vendorId ? {
+    ticketStatus: r.service === "ticket" ? ticketStatus(r.fields) : "",
+    cost: r.cost && (r.cost.vendorId || Number(r.cost.costPkr) > 0) ? {
       vendorId: r.cost.vendorId, vendorName: r.cost.vendorName || "",
       costPkr: Number(r.cost.costPkr) || 0, bill: r.cost.bill || "" } : null,
     paidPkr: invoice ? Number(invoice.paidPkr) || 0 : 0,
@@ -933,4 +1011,4 @@ module.exports = { MAX_ROWS, MAX_POST, SERVICES, serviceOf, template,
   invoiceItem, invoiceTotal, publicRow, clip, missingOf, postReasons,
   isExampleRow, statusForInvoice, lineIndexForRow,
   withOverrides, summarise, cleanFx, fxNote, syncDecisions, lineForRow,
-  invoiceFingerprint, deleteDecisions };
+  invoiceFingerprint, deleteDecisions, ticketStatus, isVoidRefund };

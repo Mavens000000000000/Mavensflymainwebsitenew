@@ -3460,6 +3460,16 @@ function createApp(db, { log, auth = null, FieldValue = null,
         const pub = sp.publicRow(d.id, d.data(), invoices[inv] || null,
           waiting[inv] || 0);
         if (!who.canPost) pub.cost = null;
+        // CEO ticket amounts (cost, fare, taxes, refunds) are the
+        // CEO's alone (owner, 25 Dec): a staff login never receives
+        // them, whatever the sheet carried.
+        if (!who.owner && service === "ticket") {
+          for (const k of ["farePkr", "taxesPkr", "costPkr",
+            "airlineRefundPkr", "refundToCustomerPkr", "vendor"]) {
+            delete pub.fields[k];
+          }
+          if (pub.cost && !pub.cost.vendorId) pub.cost = null;
+        }
         return pub;
       }).sort((a, b) => (b.importedAt || "").localeCompare(a.importedAt || "") ||
         a.line - b.line);
@@ -3471,7 +3481,8 @@ function createApp(db, { log, auth = null, FieldValue = null,
         fields: s.fields.map((f) => ({ key: f.key, label: f.label,
           type: f.type, required: f.required,
           need: s.need.includes(f.key) })),
-        template: sp.template(service), rows, agents, customers, vendors, batches,
+        template: sp.template(service, who.owner && service === "ticket"),
+        ceoAmounts: who.owner && service === "ticket", rows, agents, customers, vendors, batches,
         reversals, summary: sp.summarise(rowSnap.docs.map((d) => d.data() || {})).all,
         services: who.services, canImport: who.canImport,
         canPost: who.canPost, canDelete: who.canDelete === true });
@@ -3651,14 +3662,16 @@ function createApp(db, { log, auth = null, FieldValue = null,
       if (!service) return;
       // eslint-disable-next-line global-require
       const sp = require("../functions/service-posting.js");
-      const parsed = sp.parseTable(service, body.table);
+      const ceoTicket = who.owner && service === "ticket";
+      const parsed = sp.parseTable(service, body.table, { ceo: ceoTicket });
       if (!parsed.ok) {
         res.status(400).json({ error: parsed.error });
         return;
       }
       const [existing, agents] = await Promise.all([
         db.collection("postingRows").where("service", "==", service).get(),
-        postingAgents()]);
+        (async () => [...await postingAgents(),
+          ...await postingCustomers()])()]);
       const have = new Map(existing.docs.map((d) => [d.id, d.data() || {}]));
       const agentByName = new Map(agents.map((a) => [a.name.toLowerCase(), a]));
       const at = new Date().toISOString();
@@ -3670,6 +3683,16 @@ function createApp(db, { log, auth = null, FieldValue = null,
       const count = { total: parsed.rows.length, valid: 0, invalid: 0,
         duplicates: 0 };
       for (const r of parsed.rows) {
+        if (service === "ticket" && !ceoTicket) {
+          // Amounts are CEO-only: a staff sheet's cost/refund columns
+          // are dropped on the server, never stored.
+          for (const k of ["farePkr", "taxesPkr", "costPkr",
+            "airlineRefundPkr", "refundToCustomerPkr", "vendor"]) {
+            r.fields[k] = k === "vendor" ? "" : 0;
+          }
+          r.fields.status = "issued";
+          r.key = sp.serviceOf(service).key(r.fields);
+        }
         const errors = [...r.errors];
         if (r.duplicate) errors.push("This row is in the file twice.");
         let already = "";
@@ -3700,7 +3723,13 @@ function createApp(db, { log, auth = null, FieldValue = null,
           agentName: agent && state === "imported" ? agent.name : "",
           ...(agent && state === "imported"
             ? { allocatedBy: who.email, allocatedAt: at } : {}),
-          importedBy: who.email, importedAt: at, posting: null }]);
+          importedBy: who.email, importedAt: at, posting: null,
+          // CEO cost import: the airline cost stands on the row,
+          // selling pending until the CEO adds margin at posting.
+          ...(ceoTicket && sp.ticketStatus(r.fields) === "issued" &&
+              Number(r.fields.costPkr) > 0
+            ? { cost: { vendorId: "", vendorName: r.fields.vendor || "",
+              costPkr: Number(r.fields.costPkr) } } : {}) }]);
       }
       if (body.dryRun === true) {
         res.status(200).json({ ok: true, dryRun: true, count, rows: preview });
@@ -4077,6 +4106,19 @@ function createApp(db, { log, auth = null, FieldValue = null,
         }
         return o;
       };
+      // Void/refund rows post as a credit note: the rate box carries
+      // refund to agent/customer, the cost box refund from airline,
+      // both written manually at posting when the sheet missed them.
+      const applyRefund = (row, id) => {
+        if (!sp.isVoidRefund(row)) return row;
+        if (rates[id] !== undefined) {
+          row.fields.refundToCustomerPkr = sp.money(rates[id]) || 0;
+        }
+        if (row.cost && Number(row.cost.costPkr) > 0) {
+          row.fields.airlineRefundPkr = Number(row.cost.costPkr);
+        }
+        return row;
+      };
       const col = db.collection("postingRows");
       const snaps = await Promise.all(ids.map((id) => col.doc(id).get()));
       let already = 0;
@@ -4090,7 +4132,7 @@ function createApp(db, { log, auth = null, FieldValue = null,
           already++;
           continue;
         }
-        const row = sp.withOverrides(stored, overridesOf(s.id));
+        const row = applyRefund(sp.withOverrides(stored, overridesOf(s.id)), s.id);
         const block = sp.postBlock(row);
         if (block) {
           // Named, never skipped in silence; the rest still post.
@@ -4098,13 +4140,13 @@ function createApp(db, { log, auth = null, FieldValue = null,
             name: String((row.fields || {}).name || ""), reason: block });
           continue;
         }
-        const k = `${row.service}|${row.agentId}`;
+        const k = `${row.service}|${row.agentId}|${sp.isVoidRefund(row) ? "refund" : "sale"}`;
         if (!groups.has(k)) groups.set(k, []);
         groups.get(k).push(s.id);
       }
       const postings = [];
       for (const [k, groupIds] of groups) {
-        const [service, agentId] = k.split("|");
+        const [service, agentId, kind] = k.split("|");
         const agent = agents.get(agentId);
         if (!agent) {
           for (const id of groupIds) {
@@ -4118,7 +4160,9 @@ function createApp(db, { log, auth = null, FieldValue = null,
         try {
           // eslint-disable-next-line no-await-in-loop
           const [number, ref] = await Promise.all([
-            nextInvoiceNumber(db),
+            kind === "refund"
+              ? nextDocNumber(db, { prefix: "MF-CN", counter: "creditNotes" })
+              : nextInvoiceNumber(db),
             nextDocNumber(db, { prefix: "MF-PST", counter: "postings" })]);
           // eslint-disable-next-line no-await-in-loop
           const result = await db.runTransaction(async (tx) => {
@@ -4128,12 +4172,75 @@ function createApp(db, { log, auth = null, FieldValue = null,
               const snap = await tx.get(col.doc(id));
               const stored = snap.exists ? snap.data() || {} : null;
               if (!stored || (stored.posting && stored.posting.invoice)) continue;
-              const row = sp.withOverrides(stored, overridesOf(id));
+              const row = applyRefund(sp.withOverrides(stored, overridesOf(id)), id);
               if (row.agentId === agentId && !sp.postBlock(row)) {
                 fresh.push({ id, row });
               }
             }
             if (!fresh.length) return null;
+            if (kind === "refund") {
+              // Credit note (owner, 25 Dec): refund to agent/customer
+              // lowers what they owe (Dr Sales / Cr Receivable);
+              // refund from airline lowers what we owe the vendor
+              // (Dr Payable / Cr Cost of Sales). The gap between the
+              // two is the margin kept on the refund. Both the issued
+              // ticket and its void/refund stay visible; nothing is
+              // deleted or netted away in silence.
+              let total = 0;
+              let airlineTotal = 0;
+              for (const { id, row } of fresh) {
+                const toCustomer = Number(row.fields.refundToCustomerPkr) || 0;
+                const fromAirline = Number(row.fields.airlineRefundPkr) || 0;
+                const c = row.cost && row.cost.vendorId ? row.cost : null;
+                total += toCustomer;
+                airlineTotal += fromAirline;
+                tx.create(db.collection("finTxns").doc(
+                  `credit_${number}_${id.slice(0, 8)}`), {
+                  voucher: "journal", date: at,
+                  debitAccountId: `sales_${s.dept}`,
+                  creditAccountId: "ar", amountPkr: toCustomer,
+                  partyId: agentId, dept: s.dept, invoiceId: number,
+                  description: `Credit note ${number} — ${agent.name} — ` +
+                    `${sp.ticketStatus(row.fields)} ticket ` +
+                    `${row.fields.ticketNumber || ""} ${row.fields.name || ""}` +
+                    `${row.fields.refundReason ? ` — ${row.fields.refundReason}` : ""} (${ref})`,
+                  refNo: number, createdBy: who.email, createdAt: at,
+                  voided: false, approved: true, reconciled: false,
+                  attachmentData: "", attachmentName: "" });
+                if (c && fromAirline > 0) {
+                  tx.create(db.collection("finTxns").doc(
+                    `credit_${number}_${id.slice(0, 8)}_vendor`), {
+                    voucher: "journal", date: at,
+                    debitAccountId: "ap",
+                    creditAccountId: `cos_${s.dept}`,
+                    amountPkr: fromAirline, partyId: c.vendorId,
+                    dept: s.dept, invoiceId: number,
+                    description: `Airline refund ${number} — ticket ` +
+                      `${row.fields.ticketNumber || ""} — ${c.vendorName} (${ref})`,
+                    refNo: number, createdBy: who.email, createdAt: at,
+                    voided: false, approved: true, reconciled: false,
+                    attachmentData: "", attachmentName: "" });
+                }
+                tx.update(col.doc(id), {
+                  agentId: row.agentId, agentName: row.agentName,
+                  fields: row.fields,
+                  cost: c ? { ...c, bill: number } : null,
+                  postError: null,
+                  posting: { ref, invoice: number, kind: "credit-note",
+                    txn: `credit_${number}_${id.slice(0, 8)}`,
+                    amountPkr: toCustomer, by: who.email,
+                    byName: who.name, at } });
+              }
+              tx.set(db.collection("activity").doc(), { user: who.email,
+                action: "Ticket void/refund posted as credit note",
+                detail: `${fresh.length} to ${agent.name}, refund PKR ` +
+                  `${total}, airline refund PKR ${airlineTotal}, ` +
+                  `credit note ${number} (${ref})`,
+                at, module: "posting" });
+              return { ref, invoice: number, agent: agent.name, service,
+                rows: fresh.length, totalPkr: total,
+                costPkr: airlineTotal, costRows: fresh.length };
+            }
             // The number must be free: no invoice and no sale entry
             // may carry it. Nothing is ever written over.
             const invRef = db.collection("invoices").doc(number);

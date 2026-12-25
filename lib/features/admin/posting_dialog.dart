@@ -78,13 +78,28 @@ class PostToAccountDialog extends StatefulWidget {
 }
 
 class _State extends State<PostToAccountDialog> {
+  // CEO tickets: the rate box is selling (or refund to customer on a
+  // void/refund row), the cost box is airline cost (or refund from
+  // airline). A missing sheet amount is written here manually.
   late final Map<String, TextEditingController> _rate = {
     for (final r in widget.rows)
-      r.id: TextEditingController(text: r.salePkr > 0 ? '${r.salePkr}' : ''),
+      r.id: TextEditingController(
+          text: r.voidRefund
+              ? (r.refundToCustomerPkr > 0 ? '${r.refundToCustomerPkr}' : '')
+              : (r.salePkr > 0 ? '${r.salePkr}' : '')),
   };
   late final Map<String, TextEditingController> _cost = {
     for (final r in widget.rows)
-      r.id: TextEditingController(text: r.costPkr > 0 ? '${r.costPkr}' : ''),
+      r.id: TextEditingController(
+          text: r.voidRefund
+              ? (r.airlineRefundPkr > 0 ? '${r.airlineRefundPkr}' : '')
+              : (r.costPkr > 0
+                  ? '${r.costPkr}'
+                  : (r.importedCostPkr > 0 ? '${r.importedCostPkr}' : ''))),
+  };
+  // Margin added on the imported cost makes the selling amount.
+  late final Map<String, TextEditingController> _margin = {
+    for (final r in widget.rows) r.id: TextEditingController(),
   };
   late final Map<String, String> _vendor = {
     for (final r in widget.rows) r.id: r.costVendorId,
@@ -254,7 +269,7 @@ class _State extends State<PostToAccountDialog> {
 
   @override
   void dispose() {
-    for (final c in [..._rate.values, ..._cost.values, _allRate, _allCost, _description]) {
+    for (final c in [..._rate.values, ..._cost.values, ..._margin.values, _allRate, _allCost, _description]) {
       c.dispose();
     }
     super.dispose();
@@ -295,7 +310,8 @@ class _State extends State<PostToAccountDialog> {
       if (r.failed) 'Validation required',
       if (_agentOf(r).isEmpty)
         _b2c ? 'Customer not selected' : 'Agent not selected',
-      if (_pkr(_rate[r.id]!.text) <= 0) 'Rate required',
+      if (_pkr(_rate[r.id]!.text) <= 0)
+        r.voidRefund ? 'Refund to customer required' : widget.board.ceoAmounts ? 'Selling amount required' : 'Rate required',
       if (_costs &&
           (_pkr(_cost[r.id]!.text) > 0) != (_vendor[r.id] ?? '').isNotEmpty)
         (_vendor[r.id] ?? '').isEmpty ? 'Vendor missing' : 'Cost missing',
@@ -704,6 +720,18 @@ class _State extends State<PostToAccountDialog> {
                                               overflow: TextOverflow.ellipsis,
                                               style: AppType.bodySmall(
                                                   color: cc.textSecondary)),
+                                          if (widget.board.ceoAmounts)
+                                            Text(
+                                                r.voidRefund
+                                                    ? '${r.ticketStatus == 'void' ? 'Void' : 'Refund'} · '
+                                                        'Refund from airline ${moneyPkr(r.airlineRefundPkr)} · '
+                                                        'Refund to customer ${moneyPkr(r.refundToCustomerPkr)}'
+                                                    : 'Cost ${moneyPkr(r.importedCostPkr > 0 ? r.importedCostPkr : r.costPkr)}'
+                                                        '${r.sellingPending ? ' · Selling pending — add margin or selling amount' : ''}',
+                                                key: ValueKey('post-ceo-${r.id}'),
+                                                overflow: TextOverflow.ellipsis,
+                                                style: AppType.bodySmall(
+                                                    color: cc.textSecondary)),
                                           if (r.missing.isNotEmpty)
                                             Text(
                                                 'To fill in later: '
@@ -731,7 +759,7 @@ class _State extends State<PostToAccountDialog> {
                                       textInputAction: TextInputAction.next,
                                       decoration: InputDecoration(
                                           isDense: true,
-                                          labelText: 'Rate (PKR)',
+                                          labelText: r.voidRefund ? 'Refund to customer (PKR)' : widget.board.ceoAmounts ? 'Selling amount (PKR)' : 'Rate (PKR)',
                                           errorText: _tried &&
                                                   _pkr(_rate[r.id]!.text) <= 0
                                               ? 'Required'
@@ -739,6 +767,30 @@ class _State extends State<PostToAccountDialog> {
                                       onChanged: (_) => setState(() {}),
                                     ),
                                   ),
+                                  if (widget.board.ceoAmounts &&
+                                      !r.voidRefund) ...[
+                                    const SizedBox(width: 8),
+                                    SizedBox(
+                                      width: 110,
+                                      child: TextField(
+                                        key: ValueKey('post-margin-${r.id}'),
+                                        controller: _margin[r.id],
+                                        inputFormatters: money,
+                                        textAlign: TextAlign.right,
+                                        textInputAction: TextInputAction.next,
+                                        decoration: const InputDecoration(
+                                            isDense: true,
+                                            labelText: 'Margin (PKR)'),
+                                        onChanged: (v) => setState(() {
+                                          final m = _pkr(v);
+                                          final c = _pkr(_cost[r.id]!.text);
+                                          if (m > 0 && c > 0) {
+                                            _rate[r.id]!.text = '${c + m}';
+                                          }
+                                        }),
+                                      ),
+                                    ),
+                                  ],
                                   if (_costs) ...[
                                     const SizedBox(width: 8),
                                     SizedBox(
@@ -769,8 +821,8 @@ class _State extends State<PostToAccountDialog> {
                                         inputFormatters: money,
                                         textAlign: TextAlign.right,
                                         textInputAction: TextInputAction.next,
-                                        decoration: const InputDecoration(
-                                            isDense: true, labelText: 'Cost (PKR)'),
+                                        decoration: InputDecoration(
+                                            isDense: true, labelText: r.voidRefund ? 'Refund from airline (PKR)' : widget.board.ceoAmounts ? 'Cost amount (PKR)' : 'Cost (PKR)'),
                                         onChanged: (_) => setState(() {}),
                                       ),
                                     ),
