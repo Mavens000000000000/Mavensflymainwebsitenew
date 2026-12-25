@@ -301,6 +301,59 @@ class PnlResult {
   num get totalIncome => income.values.fold<num>(0, (a, b) => a + b);
   num get totalExpenses => expenses.values.fold<num>(0, (a, b) => a + b);
   num get netProfit => totalIncome - totalExpenses;
+
+  /// The three expense families, by the account's report group.
+  /// Cost of Sales is the direct vendor cost of what was sold;
+  /// Operating Expenses is running the office; anything else (the
+  /// Other Expenses group, or an older free-typed group) stands
+  /// apart so it never hides inside either. The three always add
+  /// up to [totalExpenses].
+  List<MapEntry<FinAccount, num>> get costOfSales => expenses.entries
+      .where((e) => e.key.group == 'Cost of Sales')
+      .toList();
+  List<MapEntry<FinAccount, num>> get operatingExpenses => expenses.entries
+      .where((e) => e.key.group == 'Operating Expenses')
+      .toList();
+  List<MapEntry<FinAccount, num>> get otherExpenses => expenses.entries
+      .where((e) =>
+          e.key.group != 'Cost of Sales' &&
+          e.key.group != 'Operating Expenses')
+      .toList();
+
+  num get totalCostOfSales =>
+      costOfSales.fold<num>(0, (a, e) => a + e.value);
+  num get totalOperatingExpenses =>
+      operatingExpenses.fold<num>(0, (a, e) => a + e.value);
+  num get totalOtherExpenses =>
+      otherExpenses.fold<num>(0, (a, e) => a + e.value);
+  num get grossProfit => totalIncome - totalCostOfSales;
+}
+
+/// The Profit & Loss report rows: Income, Cost of Sales, Gross
+/// Profit, Operating Expenses, then Other Expenses in its own
+/// section (only when there is any) before Net Profit.
+List<List<String>> pnlReportRows(
+    PnlResult pnl, String Function(num) format) {
+  List<List<String>> section(
+          String title, List<MapEntry<FinAccount, num>> entries) =>
+      [
+        [title, ''],
+        for (final e in entries) ['  ${e.key.name}', format(e.value)],
+        ['Total ${title.toLowerCase()}', format(
+            entries.fold<num>(0, (s, e) => s + e.value))],
+      ];
+  return [
+    ['INCOME', ''],
+    for (final e in pnl.income.entries)
+      ['  ${e.key.name}', format(e.value)],
+    ['Total Income', format(pnl.totalIncome)],
+    ...section('COST OF SALES', pnl.costOfSales),
+    ['Gross Profit', format(pnl.grossProfit)],
+    ...section('OPERATING EXPENSES', pnl.operatingExpenses),
+    if (pnl.otherExpenses.isNotEmpty)
+      ...section('OTHER EXPENSES', pnl.otherExpenses),
+    ['NET PROFIT', format(pnl.netProfit)],
+  ];
 }
 
 PnlResult profitAndLoss(List<FinAccount> accounts, List<FinTxn> txns,

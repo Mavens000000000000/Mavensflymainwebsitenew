@@ -847,7 +847,7 @@ class _OverviewTab extends ConsumerWidget {
             const AccountsQueue(),
           ],
           const SizedBox(height: AppSpace.xl),
-          // The remaining six figures as the shared StatCard strip
+          // The remaining figures as the shared StatCard strip
           // (the private _Kpi is deleted). StatCard still carries
           // its own fixed 190px width, so each tile is wrapped in a
           // parent-computed SizedBox — the dashboard's pattern —
@@ -855,10 +855,6 @@ class _OverviewTab extends ConsumerWidget {
           // tile to parent width.
           LayoutBuilder(builder: (context, constraints) {
             final w = constraints.maxWidth;
-            final columns = w >= 1180 ? 6 : w >= 640 ? 3 : 2;
-            final width =
-                ((w - (columns - 1) * AppSpace.md) / columns)
-                    .clamp(0.0, double.infinity);
             final cards = <Widget>[
               // Short labels + captions: the tile label is one line
               // with ellipsis, and "RECEIVABLE (CUSTOMERS OWE…"
@@ -876,7 +872,7 @@ class _OverviewTab extends ConsumerWidget {
                   value: _rs(payable),
                   icon: Icons.call_made,
                   color: cc.error),
-              // Every tile carries a caption, so the six are one
+              // Every tile carries a caption, so they are one
               // height and no label is cut short on a phone
               // ("INCOME · TH…").
               StatCard(
@@ -885,10 +881,20 @@ class _OverviewTab extends ConsumerWidget {
                   value: _rs(pnl.totalIncome),
                   icon: Icons.trending_up,
                   color: cc.success),
+              // Cost of Sales (what vendors charge for what we
+              // sold) and Operating Expenses (running the office)
+              // stand apart: one merged "Expenses" tile read as
+              // office spending alone.
               StatCard(
-                  label: 'Expenses',
+                  label: 'Cost of sales',
                   caption: 'this month',
-                  value: _rs(pnl.totalExpenses),
+                  value: _rs(pnl.totalCostOfSales),
+                  icon: Icons.trending_down,
+                  color: cc.error),
+              StatCard(
+                  label: 'Operating expenses',
+                  caption: 'this month',
+                  value: _rs(pnl.totalOperatingExpenses),
                   icon: Icons.trending_down,
                   color: cc.error),
               StatCard(
@@ -907,6 +913,11 @@ class _OverviewTab extends ConsumerWidget {
                   // negative margin.
                   color: fileProfit >= 0 ? cc.success : cc.error),
             ];
+            final columns =
+                w >= 1180 ? cards.length : w >= 640 ? 3 : 2;
+            final width =
+                ((w - (columns - 1) * AppSpace.md) / columns)
+                    .clamp(0.0, double.infinity);
             return Wrap(
               spacing: AppSpace.md,
               runSpacing: AppSpace.md,
@@ -7744,26 +7755,7 @@ class _ReportsTab extends ConsumerWidget {
     final accounts = ref.read(finAccountsProvider).value ?? const [];
     final txns = ref.read(finTxnsProvider).value ?? const [];
     final pnl = profitAndLoss(accounts, txns, range.$1, range.$2);
-    final cos = pnl.expenses.entries
-        .where((e) => e.key.group == 'Cost of Sales')
-        .toList();
-    final opex = pnl.expenses.entries
-        .where((e) => e.key.group != 'Cost of Sales')
-        .toList();
-    final cosTotal = cos.fold<num>(0, (s, e) => s + e.value);
-    final grossProfit = pnl.totalIncome - cosTotal;
-    final rows = <List<String>>[
-      ['INCOME', ''],
-      for (final e in pnl.income.entries)
-        ['  ${e.key.name}', _n.format(e.value)],
-      ['Total Income', _n.format(pnl.totalIncome)],
-      ['COST OF SALES', ''],
-      for (final e in cos) ['  ${e.key.name}', _n.format(e.value)],
-      ['Gross Profit', _n.format(grossProfit)],
-      ['OPERATING EXPENSES', ''],
-      for (final e in opex) ['  ${e.key.name}', _n.format(e.value)],
-      ['NET PROFIT', _n.format(pnl.netProfit)],
-    ];
+    final rows = pnlReportRows(pnl, _n.format);
     _showReport(
         context,
         'Profit & Loss (${_d(range.$1)} – ${_d(range.$2)})',
