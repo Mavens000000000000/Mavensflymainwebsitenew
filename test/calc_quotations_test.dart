@@ -628,7 +628,10 @@ void main() {
       final words = await _pdfWords(_savedDoc(d), 'qa08');
       if (words == null) return markTestSkipped('pdftotext is not installed');
       expect(words, isNot(contains('25,667')));
-      expect(words, isNot(contains('per person')));
+      // The two adults pay one price, and it is theirs alone.
+      expect(words,
+          contains('Total per person (2 travellers, infants not counted)'));
+      expect(words, contains('PKR 38,500'));
     });
 
     test('infants nobody charges are not counted per person', () async {

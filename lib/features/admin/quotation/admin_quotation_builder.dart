@@ -2500,10 +2500,11 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
   /// The Summary at the foot of a narrow window, pinned above the action
   /// bar so the figures are in sight while the lines are priced. Two by
   /// two on a tablet. A small phone starts with the total alone, to leave
-  /// the form its room; the last two steps, and any window tall enough,
-  /// start with every figure, unless large letters need the room. A tap
-  /// changes it, and it stays as it was left. While the keyboard is open
-  /// the total stands alone.
+  /// the form its room; a window tall enough starts with every figure, and
+  /// at the price and the review a phone with the bars of its browser (an
+  /// iPhone leaves the page about 660 pixels) is tall enough. A tap changes
+  /// it, and it stays as it was left. While the keyboard is open the total
+  /// stands alone.
   Widget _summaryFoot({required Size window, required int steps}) {
     final wide = window.width >= 600;
     final typing = MediaQuery.viewInsetsOf(context).bottom > 0;
@@ -2511,7 +2512,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
     final tall = window.height / MediaQuery.textScalerOf(context).scale(1);
     final open =
         _footOpen ??
-        (tall >= (wide ? 560 : 700) || (tall >= 600 && _step >= steps - 2));
+        (tall >= (wide ? 560 : 700) || (tall >= 650 && _step >= steps - 2));
     return Container(
       width: double.infinity,
       // Large letters on a small window: the figures scroll in their
@@ -2736,6 +2737,7 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                       // same in both shapes.
                       final wide = constraints.maxWidth >= 1150;
                       final phone = constraints.maxWidth < 600;
+                      final short = MediaQuery.sizeOf(context).height < 640;
                       final contentScroll = SingleChildScrollView(
                         controller: _contentScrollCtrl,
                         padding: EdgeInsets.all(phone ? 8 : AppSpace.md),
@@ -2951,11 +2953,15 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                             ),
                           ),
                           Padding(
-                            padding: const EdgeInsets.fromLTRB(
+                            // A laptop with the bars of its browser is
+                            // short: there the panel takes the air above
+                            // and below it, so that the rate under the
+                            // figures stands whole.
+                            padding: EdgeInsets.fromLTRB(
                               0,
+                              short ? AppSpace.md : AppSpace.lg,
                               AppSpace.lg,
-                              AppSpace.lg,
-                              AppSpace.lg,
+                              short ? AppSpace.md : AppSpace.lg,
                             ),
                             // Slice-09 §2.3 change 1: no independent
                             // scroll around the summary: its figures
@@ -5918,14 +5924,6 @@ class _AdminQuotationBuilderState extends State<AdminQuotationBuilder> {
                   onCopyShareLink: () => quotationShareLink(
                     _saved?.quotationNo ?? _header.quotationNo,
                   ),
-                  // The words of the e-mail: what the SAVED paper says.
-                  summaryWords: () async {
-                    final saved = await widget.adapter.getQuotation(
-                      _saved?.quotationNo ?? _header.quotationNo,
-                    );
-                    final d = saved?.draft;
-                    return d == null ? '' : summaryOfDraft(d).words;
-                  },
                 ),
                 const SizedBox(height: AppSpace.sm),
                 Text(

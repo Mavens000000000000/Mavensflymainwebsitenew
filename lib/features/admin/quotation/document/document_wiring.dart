@@ -368,14 +368,20 @@ List<DocumentSection> buildQuotationSections({
         ),
       );
     }
-    // Nights in each city, in the order the stay runs.
-    final stay = <String, int>{};
+    // Nights in each city, in the order the stay runs. A night counts once,
+    // however many rooms the group sleeps in: a double, a triple and a quad
+    // for the same five nights are five nights, not fifteen.
+    final stay = <String, Set<DateTime>>{};
     for (final h in hotels) {
       final city = h.city.trim().toUpperCase();
       if (city.isEmpty || (h.nights ?? 0) <= 0) continue;
-      stay[city] = (stay[city] ?? 0) + h.nights!;
+      final from = h.checkIn!;
+      (stay[city] ??= {}).addAll([
+        for (var n = 0; n < h.nights!; n++)
+          DateTime.utc(from.year, from.month, from.day + n),
+      ]);
     }
-    final allNights = stay.values.fold(0, (a, b) => a + b);
+    final allNights = {for (final nights in stay.values) ...nights}.length;
     sections.add(
       DocumentSection(
         number: num(),
@@ -387,9 +393,10 @@ List<DocumentSection> buildQuotationSections({
         subtotalLabel: 'ACCOMMODATION SUBTOTAL',
         layout: 'cards',
         highlights: [
-          for (final e in stay.entries) '${e.key} · ${e.value} NIGHTS',
+          for (final e in stay.entries) '${e.key} · ${e.value.length} NIGHTS',
           if (stay.length > 1) '$allNights NIGHTS TOTAL',
         ],
+        roomsDiffer: roomsDifferInSize(hotels),
       ),
     );
   }
@@ -833,6 +840,26 @@ List<AgePrice> ageBreakdown(
   return out;
 }
 
+/// True when the age groups of [byAge] do not all pay one price: then no
+/// one price per person can be given.
+///
+/// Two lines are not two prices. The children of a family often pay what
+/// the adults pay ("Same as adult" in the visa list), on a line of their
+/// own. When every head of every group that pays, pays the same to the
+/// paisa, and those heads are all the travellers the total is shared over
+/// ([sharedBy]), there is one price per person after all. A child without
+/// a visa, or an extra that one adult of two takes, and there is none.
+bool pricesDifferByAge(List<AgePrice> byAge, int sharedBy) {
+  final paying = [
+    for (final a in byAge)
+      if (!a.isFree) a,
+  ];
+  if (paying.isEmpty) return false;
+  final each = paying.first.ratePkr;
+  return paying.fold<int>(0, (n, a) => n + a.qty) != sharedBy ||
+      paying.any((a) => !a.uniform || (a.ratePkr - each).abs() >= 0.005);
+}
+
 /// QA-08: true when a priced line charges the infants of the trip:
 ///  * an infant visa, or a Per Infant line, with a price; or
 ///  * QR-1: a line priced per traveller that covers more travellers
@@ -869,6 +896,43 @@ bool infantsCharged(
           hotelLineTotal(h) > 0 &&
           h.basis == RateBasis.perPerson &&
           h.pax > others);
+}
+
+/// How many people a room of this type is for: 4 for "Quad", "quad room"
+/// and "Quad sea view". A type that does not say how many ("Suite", "4 bed")
+/// is a size of its own, by its name; null when none is typed.
+Object? _roomSize(String roomType) {
+  final t = roomType.trim().toLowerCase();
+  if (t.isEmpty) return null;
+  const sizes = {
+    'sing': 1,
+    'doub': 2,
+    'twin': 2,
+    'trip': 3,
+    'quad': 4,
+    'quin': 5,
+  };
+  for (final e in sizes.entries) {
+    if (t.startsWith(e.key)) return e.value;
+  }
+  return t.replaceFirst(RegExp(r'\s+rooms?$'), '');
+}
+
+/// True when the group sleeps in rooms of different sizes on one and the
+/// same night: the couple in the double pays more than each of the four in
+/// the quad, so the total shared out is an average and says so. A quad in
+/// Makkah and then two doubles in Madinah is no such thing: everybody
+/// moves, and everybody pays the same.
+bool roomsDifferInSize(List<HotelLine> hotels) {
+  final priced = [
+    for (final h in hotels)
+      if (hotelLineTotal(h) > 0 && _roomSize(h.roomType) != null) h,
+  ];
+  bool sameNight(HotelLine a, HotelLine b) =>
+      calendarDaysBetween(a.checkIn!, b.checkOut!) > 0 &&
+      calendarDaysBetween(b.checkIn!, a.checkOut!) > 0;
+  return priced.any((a) => priced.any((b) =>
+      _roomSize(a.roomType) != _roomSize(b.roomType) && sameNight(a, b)));
 }
 
 /// How many travellers a "per person" figure is shared over: everyone

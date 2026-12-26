@@ -27,8 +27,13 @@ import 'quotation_summary_pdf.dart';
 
 /// Builds the simple [pw.Document] (sync - lets tests count pages).
 ///
-/// The pages flow, so whatever a quotation holds is printed.
-pw.Document buildSimpleQuotationDocument(QuotationDocument doc) {
+/// The pages flow, so whatever a quotation holds is printed. One that is a
+/// few lines too long is set with less air where that saves a page
+/// ([inFewerPages]).
+pw.Document buildSimpleQuotationDocument(QuotationDocument doc) =>
+    inFewerPages((tight) => _build(doc, tight: tight));
+
+pw.Document _build(QuotationDocument doc, {required bool tight}) {
   final L = DocStrings(doc.language);
   final pdf = pw.Document(
     title: 'Quotation ${doc.quotationNo}',
@@ -38,6 +43,8 @@ pw.Document buildSimpleQuotationDocument(QuotationDocument doc) {
 
   const format = PdfPageFormat.a4;
   final margin = L.rtl ? 14.0 : 20.0;
+  pw.Widget air(double height) =>
+      pw.SizedBox(height: tight ? height * .5 : height);
 
   // Flowing pages (owner 20 Dec: important information readable size, never
   // squeezed tiny to force one page). In both languages: Urdu had two fixed
@@ -104,38 +111,42 @@ pw.Document buildSimpleQuotationDocument(QuotationDocument doc) {
 
         return [
           sampleBanner(L, show: doc.isSample),
-          pw.SizedBox(height: 4),
+          air(4),
           _topMetaRow(doc, L),
-          pw.SizedBox(height: 3),
+          air(3),
           _contactStrip(doc.company, L),
-          pw.SizedBox(height: 5),
+          air(5),
           ...together(
-            () => [navyBar(L.customerTripDetails, L), _customerGrid(doc, L)],
+            () => [
+              navyBar(L.customerTripDetails, L),
+              _customerGrid(doc, L, tight: tight),
+            ],
           ),
-          pw.SizedBox(height: 5),
-          for (final s in doc.sections) ...[
-            ...section(s),
-            pw.SizedBox(height: 4),
-          ],
+          air(5),
+          for (final s in doc.sections) ...[...section(s), air(4)],
           // The whole calculation, never cut in two; only a long list of
           // payments goes over the pages, under the prices.
           ...together(
             () => [
-              _calculationHead(doc, L),
-              pw.SizedBox(height: 5),
-              summaryBars(QuotationSummary.ofDocument(doc), L),
+              _calculationHead(doc, L, tight: tight),
+              air(5),
+              summaryBars(QuotationSummary.ofDocument(doc), L, tight: tight),
             ],
             long: () => [
-              _priceSummary(doc, L),
-              pw.SizedBox(height: 5),
+              _priceSummary(doc, L, tight: tight),
+              air(5),
               ..._payments(doc, L),
-              pw.SizedBox(height: 5),
+              air(5),
               pw.Inseparable(
-                child: summaryBars(QuotationSummary.ofDocument(doc), L),
+                child: summaryBars(
+                  QuotationSummary.ofDocument(doc),
+                  L,
+                  tight: tight,
+                ),
               ),
             ],
           ),
-          pw.SizedBox(height: 5),
+          air(5),
           ...together(
             () => [
               navyBar(L.importantNotes, L),
@@ -256,9 +267,16 @@ String _docNo(QuotationDocument doc, DocStrings l) =>
     doc.quotationNo.isEmpty ? l.issuedOnSave : doc.quotationNo;
 
 /// Dense labeled grid of customer + trip fields.
-pw.Widget _customerGrid(QuotationDocument doc, DocStrings l) {
+///
+/// [tight]: the travellers' cell gets the width its words need, so that the
+/// row is not four lines high.
+pw.Widget _customerGrid(
+  QuotationDocument doc,
+  DocStrings l, {
+  bool tight = false,
+}) {
   final cross = l.rtl ? pw.CrossAxisAlignment.end : pw.CrossAxisAlignment.start;
-  pw.Widget cell(String label, String value, {int flex = 1}) => pw.Expanded(
+  pw.Widget cell(String label, String value, {int flex = 2}) => pw.Expanded(
     flex: flex,
     child: pw.Padding(
       padding: const pw.EdgeInsets.fromLTRB(6, 2.5, 6, 2.5),
@@ -302,6 +320,7 @@ pw.Widget _customerGrid(QuotationDocument doc, DocStrings l) {
           cell(
             l.pick('Adults / Children / Infants', 'بڑے / بچے / شیر خوار'),
             l.paxLineText(doc.adults, doc.children, doc.infants),
+            flex: tight ? 3 : 2,
           ),
           cell(l.takeoff, l.dateFmt(doc.takeOff)),
           cell(l.ret, l.dateFmt(doc.returnDate)),
@@ -316,7 +335,7 @@ pw.Widget _customerGrid(QuotationDocument doc, DocStrings l) {
         row([
           cell(l.type, doc.quotationType.label),
           cell(l.validUntil, l.dateFmt(doc.validUntil)),
-          cell(l.email, doc.email, flex: 2),
+          cell(l.email, doc.email, flex: 4),
           cell(l.remarks, doc.remarks),
         ]),
       ],
@@ -326,10 +345,14 @@ pw.Widget _customerGrid(QuotationDocument doc, DocStrings l) {
 
 /// What every service comes to, and beside it the payments. The bars of the
 /// Summary stand under it.
-pw.Widget _calculationHead(QuotationDocument doc, DocStrings l) => pw.Row(
+pw.Widget _calculationHead(
+  QuotationDocument doc,
+  DocStrings l, {
+  bool tight = false,
+}) => pw.Row(
   crossAxisAlignment: pw.CrossAxisAlignment.start,
   children: rtl([
-    pw.Expanded(child: _priceSummary(doc, l)),
+    pw.Expanded(child: _priceSummary(doc, l, tight: tight)),
     // A proposal has no payments: the panel is for a
     // quotation that already carries some.
     if (doc.pricing.payments.isNotEmpty) ...[
@@ -349,7 +372,11 @@ pw.Widget _calculationHead(QuotationDocument doc, DocStrings l) => pw.Row(
 /// PRICE SUMMARY column: what every service comes to in riyals, then only
 /// what the bars below do not say: the riyal and the rupee part of a
 /// quotation that has both, and the price before a discount.
-pw.Widget _priceSummary(QuotationDocument doc, DocStrings l) {
+pw.Widget _priceSummary(
+  QuotationDocument doc,
+  DocStrings l, {
+  bool tight = false,
+}) {
   final p = doc.pricing;
   // Same sample-faithful SAR/PKR split as the premium Summary.
   final pkrFaceSar = pkrPricedSar(doc);
@@ -358,7 +385,7 @@ pw.Widget _priceSummary(QuotationDocument doc, DocStrings l) {
 
   pw.Widget line(String label, String value, {bool strong = false}) =>
       pw.Padding(
-        padding: const pw.EdgeInsets.symmetric(vertical: 1.4),
+        padding: pw.EdgeInsets.symmetric(vertical: tight ? .7 : 1.4),
         child: pw.Row(
           mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
           children: rtl([

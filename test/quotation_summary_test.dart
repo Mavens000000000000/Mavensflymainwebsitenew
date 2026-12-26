@@ -116,7 +116,7 @@ void main() {
   group('the table both sides are held to', () {
     test(
       'is there',
-      () => expect(quotationCases.length, greaterThanOrEqualTo(26)),
+      () => expect(quotationCases.length, greaterThanOrEqualTo(40)),
     );
     for (final c in quotationCases) {
       test('${c['about']}', () {
@@ -258,6 +258,44 @@ void main() {
     });
   }
 
+  // Two lines are not two prices: the children of a family often pay what the
+  // adults pay ("Same as adult" in the visa list).
+  for (final theme in DocumentTheme.values) {
+    test('${theme.label}: a family that pays one price has its price per '
+        'person', () async {
+      final p = await _paper(quotationOf(familyCase, theme: theme));
+      final words = _words(p);
+      expect(words, contains('Total amount PKR 807,880'));
+      expect(words, contains('Total per person (4 travellers) PKR 201,970'));
+      expect(words, contains('Total in SAR SAR 10,630'));
+      expect(words, contains('Per person in SAR SAR 2,658'));
+      expect(p.fills.where((f) => f == colourOf(mfNavy)), hasLength(4));
+      if (theme == DocumentTheme.premium) {
+        // What says more stays: the part of each group.
+        expect(words, contains('Adults: 2 × PKR 47,120 = PKR 94,240'));
+        expect(words, contains('Children: 2 × PKR 47,120 = PKR 94,240'));
+      }
+    });
+  }
+
+  for (final theme in DocumentTheme.values) {
+    test('${theme.label}: rooms of three sizes on the same nights, and the '
+        'price per person says that it is an average', () async {
+      final words = _words(
+        await _paper(
+          quotationOf(
+            'Rooms of three sizes on the same nights: the price per person is '
+            'an average',
+            theme: theme,
+          ),
+        ),
+      );
+      expect(words, contains('Average per person (9 travellers) PKR 207,776'));
+      expect(words, contains('Average per person in SAR SAR 2,734'));
+      expect(words, isNot(contains('Total per person')));
+    });
+  }
+
   group('a figure that may not be given is left out, never wrong', () {
     test(
       'priced by age: each group keeps its line, no price per person',
@@ -309,8 +347,8 @@ void main() {
       final words = _words(
         await _paper(quotationOf('Riyals and rupees on one quotation')),
       );
-      expect(words, contains('Price in Saudi Riyal SAR 16,580.00'));
-      expect(words, contains('Priced in rupees PKR 590,000'));
+      expect(words, contains('Services priced in riyals SAR 16,580.00'));
+      expect(words, contains('Services priced in rupees PKR 590,000'));
       expect(words, contains('Total amount PKR 1,850,080'));
       expect(words, contains('Total in SAR SAR 24,343'));
     },
@@ -322,7 +360,7 @@ void main() {
       const plain =
           'The same without a discount: the riyals are the sum of the lines';
       final premium = _words(await _paper(quotationOf(plain)));
-      expect(premium, isNot(contains('Price in Saudi Riyal')));
+      expect(premium, isNot(contains('priced in')));
       expect(premium, isNot(contains('before discount')));
       final simple = _words(
         await _paper(quotationOf(plain, theme: DocumentTheme.simple)),
