@@ -152,7 +152,18 @@ void main() {
           // The total stood here up to three times, in three sizes, and
           // the riyals beside it in small print.
           expect(find.textContaining('1,250,000'), findsOneWidget);
-          expect(find.textContaining('16,447'), findsOneWidget);
+          // The riyals stand once in the bars. On Price summary the box
+          // where the total is typed in rupees (owner, 25 Dec) names
+          // them once more, in the line under it that says what typing
+          // there does: once in the bars, once in that line, nowhere
+          // else.
+          expect(
+            find.textContaining('16,447'),
+            name == 'Price summary' ? findsNWidgets(2) : findsOneWidget,
+          );
+          if (name == 'Price summary') {
+            expect(find.textContaining('NET SAR 16,447'), findsOneWidget);
+          }
           expect(find.textContaining('NET (SAR)'), findsNothing);
         });
       }

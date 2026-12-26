@@ -492,7 +492,11 @@ void main() {
     // (250,000 / 77 = 3,246.75) and the discount reaches it.
     await t.enterText(net, '250000');
     await t.pumpAndSettle();
-    expect(find.textContaining('NET (SAR) 3,246.75'), findsWidgets);
+    // The navy band that said "NET (SAR)" is gone with the Summary of a
+    // quotation, where every figure stands in a bar of its own; the line
+    // under the box still names the riyals to the paisa, and the bar
+    // above says them whole.
+    expect(find.textContaining('NET SAR 3,246.75'), findsWidgets);
     expect(t.takeException(), isNull);
   });
 }
