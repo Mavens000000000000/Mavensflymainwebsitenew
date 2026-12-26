@@ -72,8 +72,12 @@ const F = (key, label, type, aliases, required = false) =>
 
 const AGENT = F("agent", "Agent", "text", ["agentname", "agency", "account",
   "b2bagent", "party"]);
+// "saleamountpkr" is this column's heading until 25 Dec 2026, "Sale amount
+// (PKR)": every template downloaded before then carries it, and a sheet
+// that does must not come in with its amounts dropped in silence.
 const SALE = F("salePkr", "Selling amount (PKR)", "money", ["sale", "saleamount",
-  "amount", "price", "sellingprice", "sellingamount", "salepkr", "fare", "total", "rate"]);
+  "saleamountpkr", "amount", "price", "sellingprice", "sellingamount", "salepkr",
+  "fare", "total", "rate"]);
 const NOTE = F("note", "Note", "text", ["notes", "remarks", "remark"]);
 
 /** "issued", "void" or "refund" from the ways a sheet writes it. */
