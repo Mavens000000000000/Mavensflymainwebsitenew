@@ -1,5 +1,5 @@
-// Visa Travel Tracking filters (owner, 26 Dec): date ranges, vendor /
-// Shirka filter, earliest departure on top, Posting Date first column.
+// Visa Travel Tracking filters (owner, 26 Dec): date ranges, vendor
+// filter, earliest departure on top, Posting Date first column.
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -31,13 +31,13 @@ class _FakeApi implements VisaTravelApi {
         rows: [
           // Deliberately out of sequence, as the server used to send.
           VisaTraveller.fromMap(_row('3', 'Later Traveller', '2027-02-10',
-              '2027-02-25', 'Shirka Sample Two', '2026-12-20T05:00:00.000Z')),
+              '2027-02-25', 'Vendor Sample Two', '2026-12-20T05:00:00.000Z')),
           VisaTraveller.fromMap(_row('1', 'Earliest Traveller', '2027-01-05',
-              '2027-01-20', 'Shirka Sample One', '2026-12-18T05:00:00.000Z')),
+              '2027-01-20', 'Vendor Sample One', '2026-12-18T05:00:00.000Z')),
           VisaTraveller.fromMap(_row('2', 'Middle Traveller', '2027-01-20',
-              '2027-02-04', 'Shirka Sample One', '2026-12-19T05:00:00.000Z')),
+              '2027-02-04', 'Vendor Sample One', '2026-12-19T05:00:00.000Z')),
           VisaTraveller.fromMap(_row('4', 'Undated Traveller', '', '',
-              'Shirka Sample Two', '2026-12-21T05:00:00.000Z')),
+              'Vendor Sample Two', '2026-12-21T05:00:00.000Z')),
         ],
         today: '2026-12-26',
         generatedAt: '2026-12-26T05:00:00.000Z',
@@ -99,7 +99,12 @@ void main() {
     expect(y('Earliest Traveller'), lessThan(y('Middle Traveller')));
     expect(y('Middle Traveller'), lessThan(y('Later Traveller')));
     expect(y('Later Traveller'), lessThan(y('Undated Traveller')));
-    expect(find.text('Shirka Sample One'), findsWidgets);
+    expect(find.text('Vendor Sample One'), findsWidgets);
+    // The vendor is just "Vendor" everywhere (owner, 26 Dec): the
+    // filter and the column header carry no longer name.
+    expect(find.text('Vendor: All'), findsOneWidget);
+    expect(find.text('VENDOR'), findsOneWidget);
+    expect(find.textContaining('Shirka'), findsNothing);
 
     await t.runAsync(() async {
       final boundary =
@@ -111,15 +116,30 @@ void main() {
           .writeAsBytesSync(bytes!.buffer.asUint8List());
     });
 
-    // Vendor / Shirka filter: only that vendor's travellers remain.
-    await t.tap(find.text('Vendor / Shirka: All').first);
+    // Vendor filter: only that vendor's travellers remain.
+    await t.tap(find.text('Vendor: All').first);
     await t.pumpAndSettle();
-    await t.tap(find.text('Vendor / Shirka: Shirka Sample One').last);
+    await t.tap(find.text('Vendor: Vendor Sample One').last);
     await t.pumpAndSettle();
     expect(find.text('Earliest Traveller'), findsOneWidget);
     expect(find.text('Middle Traveller'), findsOneWidget);
     expect(find.text('Later Traveller'), findsNothing);
     expect(find.text('Undated Traveller'), findsNothing);
     expect(cc.ink500, isNotNull);
+
+    // The row popup calls it Vendor too.
+    await t.tap(find.text('Earliest Traveller'));
+    await t.pumpAndSettle();
+    expect(find.text('Vendor'), findsOneWidget);
+    expect(find.textContaining('Shirka'), findsNothing);
+    await t.runAsync(() async {
+      final boundary =
+          key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+      final image = await boundary.toImage(pixelRatio: 1);
+      final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+      final dir = Directory('build/shots')..createSync(recursive: true);
+      File('${dir.path}/visa-vendor-popup.png')
+          .writeAsBytesSync(bytes!.buffer.asUint8List());
+    });
   });
 }

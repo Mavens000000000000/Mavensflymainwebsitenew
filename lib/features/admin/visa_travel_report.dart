@@ -132,7 +132,7 @@ class _State extends ConsumerState<VisaTravelReportScreen> {
       if (_bucket != 'all') kTravelBuckets[_bucket] ?? _bucket,
       if (_search.trim().isNotEmpty) 'search "${_search.trim()}"',
       if (_agent != null) 'agent $_agent',
-      if (_vendor != null) 'vendor/Shirka $_vendor',
+      if (_vendor != null) 'vendor $_vendor',
       if (_visaType != null) 'visa type $_visaType',
       if (_status != null) 'status $_status',
       if (_postedBy != null) 'posted by $_postedBy',
@@ -148,7 +148,7 @@ class _State extends ConsumerState<VisaTravelReportScreen> {
   // travel dates in sequence.
   static const _headers = [
     'S.No', 'Posting Date', 'Departure', 'Return', 'Passenger',
-    'Passport No.', 'Visa Type', 'Agent', 'Vendor / Shirka',
+    'Passport No.', 'Visa Type', 'Agent', 'Vendor',
     'Planned Stay', 'Days Remaining', 'Travel Status',
     'Posting Reference', 'Posted By',
   ];
@@ -174,14 +174,23 @@ class _State extends ConsumerState<VisaTravelReportScreen> {
 
   Future<void> _export(String kind, List<VisaTraveller> rows) async {
     // Print columns (owner, 26 Dec): tick what shows — agent and
-    // vendor/Shirka included — one selection for print, Excel and
+    // vendor included — one selection for print, Excel and
     // CSV, remembered on this computer. Cancel exports nothing.
+    // The vendor column carried a longer name until 26 Dec; a saved
+    // selection hiding it under that name still hides Vendor.
+    final savedHidden = {
+      for (final id in loadHiddenPrintColumns('visa-travel-tracking'))
+        id == 'vendor-shirka' ? 'vendor' : id,
+    }..removeWhere((id) => !printColumnsOf(_headers,
+            lockedIds: const {'passenger'})
+        .any((c) => c.id == id && !c.locked));
     final hidden = await showPrintColumnsDialog(
       context,
       reportTitle: 'Visa Travel & Return Tracking',
       reportKey: 'visa-travel-tracking',
       headers: _headers,
       lockedIds: const {'passenger'},
+      initiallyHidden: savedHidden,
       actionLabel: switch (kind) {
         'xlsx' => 'Export Excel',
         'csv' => 'Export CSV',
@@ -471,7 +480,7 @@ class _State extends ConsumerState<VisaTravelReportScreen> {
                   onChanged: (v) => setState(() => _search = v)),
               drop('Agent', _agent, distinct((r) => r.agentName),
                   (v) => _agent = v),
-              drop('Vendor / Shirka', _vendor,
+              drop('Vendor', _vendor,
                   distinct((r) => r.vendorName), (v) => _vendor = v),
               drop('Visa type', _visaType, distinct((r) => r.visaType),
                   (v) => _visaType = v),
@@ -889,7 +898,7 @@ class _TravellerDialogState extends State<_TravellerDialog> {
               DetailRow('Passport number', r.passportNumber),
               DetailRow('Agent', r.agentName),
               if (r.vendorName.isNotEmpty)
-                DetailRow('Vendor / Shirka', r.vendorName),
+                DetailRow('Vendor', r.vendorName),
               DetailRow('Nationality', r.nationality),
               DetailRow('Passport expiry', r.passportExpiry),
               DetailRow('Visa type',

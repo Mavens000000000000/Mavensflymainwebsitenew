@@ -17,7 +17,7 @@ import 'package:mavensfly/features/admin/widgets/print_columns.dart';
 
 const _visaHeaders = [
   'S.No', 'Posting Date', 'Departure', 'Return', 'Passenger',
-  'Passport No.', 'Visa Type', 'Agent', 'Vendor / Shirka',
+  'Passport No.', 'Visa Type', 'Agent', 'Vendor',
   'Planned Stay', 'Days Remaining', 'Travel Status',
   'Posting Reference', 'Posted By',
 ];
@@ -26,7 +26,7 @@ Map<String, dynamic> _row(String id, String name) => {
       'id': id, 'posted': true, 'ref': 'POST-$id', 'invoice': 'INV-$id',
       'postedAt': '2026-12-18T05:00:00.000Z', 'postedBy': 'Asif',
       'agentId': 'a1', 'agentName': 'Al Noor Travels',
-      'vendorId': 'v1', 'vendorName': 'Shirka Sample One',
+      'vendorId': 'v1', 'vendorName': 'Vendor Sample One',
       'name': name, 'passportNumber': 'ZZ000000$id', 'visaType': 'Umrah',
       'departure': '2027-01-05', 'return': '2027-01-20',
       'plannedDays': 15, 'remainingDays': 40,
@@ -128,7 +128,7 @@ void main() {
         ],
       ];
       final out = filterPrintColumns(
-          _visaHeaders, rows, {'agent', 'vendor-shirka'},
+          _visaHeaders, rows, {'agent', 'vendor'},
           lockedIds: const {'passenger'});
       final everything = [...out.headers, ...out.rows.expand((r) => r)]
           .join('|');
@@ -244,7 +244,7 @@ void main() {
 
     await t.tap(find.byKey(const ValueKey('print-col-agent')));
     await t.pumpAndSettle();
-    await t.tap(find.byKey(const ValueKey('print-col-vendor-shirka')));
+    await t.tap(find.byKey(const ValueKey('print-col-vendor')));
     await t.pumpAndSettle();
     expect(find.text('12 of 14 shown'), findsOneWidget);
     await _shot(t, key, 'print-columns-visa-chooser.png');
@@ -252,9 +252,9 @@ void main() {
     await t.tap(find.byKey(const ValueKey('print-columns-confirm')));
     await t.pumpAndSettle();
     expect(answered, isTrue);
-    expect(result, {'agent', 'vendor-shirka'});
+    expect(result, {'agent', 'vendor'});
     expect(loadHiddenPrintColumns('visa-travel-tracking'),
-        {'agent', 'vendor-shirka'});
+        {'agent', 'vendor'});
   });
 
   testWidgets('cancel prints and saves nothing; select all and reset '
@@ -394,7 +394,7 @@ void main() {
     expect(find.text('14 of 14 shown'), findsOneWidget);
     await t.tap(find.byKey(const ValueKey('print-col-agent')));
     await t.pumpAndSettle();
-    await t.tap(find.byKey(const ValueKey('print-col-vendor-shirka')));
+    await t.tap(find.byKey(const ValueKey('print-col-vendor')));
     await t.pumpAndSettle();
     expect(find.text('12 of 14 shown'), findsOneWidget);
     await _shot(t, key, 'print-columns-visa-screen.png');
@@ -406,6 +406,30 @@ void main() {
     await t.tap(find.byKey(const ValueKey('travel-xlsx')));
     await t.pumpAndSettle();
     expect(find.text('Export Excel'), findsOneWidget);
+    await t.tap(find.byKey(const ValueKey('print-columns-cancel')));
+    await t.pumpAndSettle();
+  });
+
+  testWidgets('visa screen: a selection saved under the old vendor '
+      'column name still hides Vendor', (t) async {
+    t.view.physicalSize = const Size(1900, 1050);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    // Saved before the column was renamed to just Vendor.
+    saveHiddenPrintColumns('visa-travel-tracking', {'vendor-shirka'});
+    await t.pumpWidget(ProviderScope(
+      overrides: [visaTravelApiProvider.overrideWithValue(_FakeApi())],
+      child: MaterialApp(
+        theme: AppTheme.console,
+        home: const Scaffold(body: VisaTravelReportScreen()),
+      ),
+    ));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const ValueKey('travel-pdf')));
+    await t.pumpAndSettle();
+    expect(find.text('13 of 14 shown'), findsOneWidget);
+    expect(find.text('Vendor'), findsOneWidget);
+    expect(find.textContaining('Shirka'), findsNothing);
     await t.tap(find.byKey(const ValueKey('print-columns-cancel')));
     await t.pumpAndSettle();
   });

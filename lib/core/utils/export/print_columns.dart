@@ -33,7 +33,7 @@ class PrintColumn {
   });
 
   /// Stable id the hidden selection is saved under: the heading
-  /// slugified (`Vendor / Shirka` → `vendor-shirka`).
+  /// slugified (`Posting Date` → `posting-date`).
   final String id;
 
   /// What the chooser calls it. A report whose first heading is blank
