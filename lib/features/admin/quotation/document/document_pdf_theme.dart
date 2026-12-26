@@ -40,6 +40,11 @@ class DocPdfColors {
   /// Base navy — simple bars gradient top (0287, sampled).
   static const PdfColor navy = PdfColor.fromInt(0xFF23466E);
 
+  /// The logo's own navy, for the bars of the Summary: the console's
+  /// AppColors.ink800, the other papers' mfNavy and the page behind Copy
+  /// link have the same one. White on it measures 14.9:1.
+  static const PdfColor brandNavy = PdfColor.fromInt(0xFF102748);
+
   /// Simple navy bar gradient bottom (0287, sampled).
   static const PdfColor navyBarBottom = PdfColor.fromInt(0xFF345A82);
 
@@ -467,6 +472,30 @@ pw.Widget serviceTable(
   bool priceFree = false,
   bool dense = false,
   String amountHeader = 'AMOUNT',
+}) => pw.Column(
+  crossAxisAlignment: l.rtl
+      ? pw.CrossAxisAlignment.end
+      : pw.CrossAxisAlignment.start,
+  children: serviceTableParts(
+    section,
+    l,
+    priceFree: priceFree,
+    dense: dense,
+    amountHeader: amountHeader,
+  ),
+);
+
+/// The pieces of [serviceTable], for a list that may be longer than a page:
+/// given to the page one by one, the table goes over it row by row. Inside a
+/// column it cannot: a column is only broken between its children. With
+/// [headOnEveryPage] the names of the columns stand over it on every page.
+List<pw.Widget> serviceTableParts(
+  DocumentSection section,
+  DocStrings l, {
+  bool priceFree = false,
+  bool dense = false,
+  bool headOnEveryPage = false,
+  String amountHeader = 'AMOUNT',
 }) {
   final headSize = dense ? 7.5 : 8.0;
   final bodySize = dense ? 8.5 : 9.5;
@@ -593,6 +622,7 @@ pw.Widget serviceTable(
   }
   rows.add(
     pw.TableRow(
+      repeat: headOnEveryPage,
       decoration: const pw.BoxDecoration(color: DocPdfColors.paper),
       children: maybeFlip(headerCells),
     ),
@@ -632,8 +662,11 @@ pw.Widget serviceTable(
       cells.add(
         pw.Padding(
           padding: pw.EdgeInsets.all(pad),
+          // The figures end where their heading ends.
           child: pw.Column(
-            crossAxisAlignment: crossLead,
+            crossAxisAlignment: l.rtl
+                ? pw.CrossAxisAlignment.start
+                : pw.CrossAxisAlignment.end,
             children: amountParts,
           ),
         ),
@@ -862,7 +895,7 @@ pw.Widget serviceTable(
     );
   }
 
-  return pw.Column(crossAxisAlignment: crossLead, children: parts);
+  return parts;
 }
 
 /// Navy section bar (simple theme): sampled vertical gradient + Montserrat.
@@ -901,32 +934,4 @@ List<String> splitDocTitle(String documentTitle, DocStrings l) {
     return [t.substring(0, t.length - ' QUOTATION'.length), 'Quotation'];
   }
   return [t, ''];
-}
-
-/// Display NET in SAR, derived from the ROUNDED net PKR (the figure
-/// actually printed as "PKR 918,000"), so the "SAR x × roe" line
-/// multiplies back to the printed net instead of the model's full
-/// precision value.
-double netSarDisplay(DocumentPriceSummary p) =>
-    p.roe == 0 ? 0 : p.netTotalPkr.roundToDouble() / p.roe;
-
-/// SAR value of the document's lines that are priced in PKR at face
-/// (rateLabel starting with "PKR", e.g. "PKR 115,000 @ 76.00").
-///
-/// The real sample splits the investment summary into "SAR-priced
-/// services in PKR" vs "PKR-priced items" - this reproduces that split
-/// from the document's own lines. Invariant: the split always sums to the
-/// model's gross, i.e.
-/// `(grossSar - pkrPricedSar) * roe + (pkrPricedSar * roe + pkrItems)`
-/// == `grossTotalPkr`. Display-only; pricing itself stays in the model.
-double pkrPricedSar(QuotationDocument doc) {
-  var total = 0.0;
-  for (final s in doc.sections) {
-    for (final l in s.lines) {
-      if (l.rateLabel.trim().toUpperCase().startsWith('PKR')) {
-        total += l.amountSar ?? 0;
-      }
-    }
-  }
-  return total;
 }

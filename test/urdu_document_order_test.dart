@@ -32,6 +32,7 @@ import 'package:mavensfly/features/admin/quotation/document/document_pdf.dart';
 import 'package:mavensfly/features/admin/quotation/document/document_pdf_fonts.dart';
 import 'package:mavensfly/features/admin/quotation/document/document_samples.dart';
 import 'package:mavensfly/features/admin/quotation/document/document_strings.dart';
+import 'package:mavensfly/features/admin/quotation/document/quotation_summary.dart';
 import 'package:mavensfly/features/admin/quotation/document/voucher_pdf.dart';
 import 'package:pdf/pdf.dart';
 // The reshaper the documents use (see document_strings.dart).
@@ -43,6 +44,10 @@ import 'package:pdf/src/pdf/obj/object_stream.dart';
 import 'package:pdf/widgets.dart' as pw;
 
 const _band = 'پیش نظارہ — یہ واؤچر جاری نہیں ہوا';
+
+/// PKR 1,250,000 shared by five, at 76 to the riyal.
+final _five =
+    QuotationSummary.of(netPkr: 1250000, roe: 76, sharedBy: 5);
 
 /// The reference orders the characters but leaves bracket mirroring to
 /// the renderer. Folding each mirror pair to one character compares the
@@ -597,11 +602,35 @@ void main() {
               ur.moneyPkr(918000), ur.moneyPkr(0), ur.moneyPkr(918000)),
           ur.rs('آپ کو کل 918,000 روپے دینے ہیں — بکنگ پکی کرنے کے لیے '
               '0 روپے ابھی، 918,000 روپے بعد میں۔'));
+      // The Summary: the names of its bars and the rate under them.
+      expect(ur.summary, ur.rs('خلاصہ'));
+      expect([
+        for (final f in SummaryFigure.values) ur.summaryLabelText(_five, f),
+      ], [
+        'کل رقم',
+        'فی شخص رقم (5 مسافر)',
+        'کل رقم ریال میں',
+        'فی شخص رقم ریال میں',
+      ]);
       expect(
-          ur.simplePaySummary(
-              ur.moneyPkr(825990), ur.moneyPkr(0), ur.moneyPkr(825990)),
-          ur.rs('آپ کو کل 825,990 روپے دینے ہیں — 0 روپے موصول، '
-              '825,990 روپے باقی۔'));
+          ur.summaryLabelText(
+              QuotationSummary.of(
+                  netPkr: 154000,
+                  roe: 77,
+                  sharedBy: 2,
+                  infantsNotCounted: true),
+              SummaryFigure.perPerson),
+          'فی شخص رقم (2 مسافر، شیر خوار شامل نہیں)');
+      expect([
+        for (final f in SummaryFigure.values) ur.summaryAmount(_five, f),
+      ], [
+        ur.rs('1,250,000 روپے'),
+        ur.rs('250,000 روپے'),
+        ur.rs('16,447 ریال'),
+        ur.rs('3,289 ریال'),
+      ]);
+      expect(ur.summaryRate(76.35),
+          ur.rs('ایکسچینج ریٹ: 1 ریال = 76.35 روپے'));
       expect(ur.contactLine('03115166057', '03700752804'),
           ur.rs('عمرہ مینیجر 03115166057 · عمرہ سپورٹ 03700752804'));
       expect(ur.moneySar(1080), ur.rs('1,080.00 ریال'));
@@ -635,8 +664,14 @@ void main() {
       expect(en.whatYouPay('PKR 918,000', 'PKR 0', 'PKR 918,000'),
           'You pay PKR 918,000 in total — PKR 0 now to confirm, '
           'PKR 918,000 later.');
-      expect(en.simplePaySummary('PKR 825,990', 'PKR 0', 'PKR 825,990'),
-          'Total you pay: PKR 825,990 — received PKR 0, balance PKR 825,990.');
+      expect(en.summary, 'Summary');
+      expect([
+        for (final f in SummaryFigure.values)
+          '${en.summaryLabelText(_five, f)}: ${en.summaryAmount(_five, f)}',
+      ], [
+        for (final (label, amount) in _five.bars) '$label: $amount',
+      ]);
+      expect(en.summaryRate(76), 'Exchange rate: 1 SAR = PKR 76');
       expect(en.contactLine('0311', '0370'),
           'Umrah Manager 0311 · Umrah Support 0370');
       expect(en.printedLabel(DateTime(2027, 1, 16)), 'printed 16 Jan 2027');
@@ -830,16 +865,18 @@ void main() {
       _expectParagraph(all, _longNote, 'payment note');
       _expectParagraph(all, _longTitle, 'service table: lead cell');
 
-      // Footer: "تیار کردہ <name> · کوٹیشن نمبر <no> · ..." — the label
-      // at the right.
-      final footer = all
+      // Footer, on every page: "تیار کردہ <name> · کوٹیشن نمبر <no> ·
+      // ..." — the label at the right.
+      final footers = all
           .where((w) => w.text == doc.quotationNo)
           .map((w) => _readLine(all, w))
           .where((line) => line.contains(arabic.convert('تیار')))
           .toList();
-      expect(footer, hasLength(1));
-      expect(footer.single.take(2).toList(),
-          [arabic.convert('تیار'), arabic.convert('کردہ')]);
+      expect(footers, hasLength({for (final w in all) w.page}.length));
+      for (final footer in footers) {
+        expect(footer.take(2).toList(),
+            [arabic.convert('تیار'), arabic.convert('کردہ')]);
+      }
     });
 
     test('vouchers: name in the meta strip or the preparer cell, table, '
@@ -855,11 +892,25 @@ void main() {
         final where = doc.theme.name;
         final all = await _drawnWords(buildVoucherDocument(doc));
         _expectParagraph(
-            all,
+            [
+              for (final w in all)
+                if (w.page == 0) w,
+            ],
             _longName,
             doc.theme == DocumentTheme.premium
                 ? 'meta strip: prepared for'
                 : 'prepared by');
+        // The customer stands again over every page after the first.
+        final name = [for (final w in _longName.split(' ')) _drawnWord(w)];
+        final again =
+            all.where((w) => w.page > 0 && w.text == name.first).toList();
+        expect(
+            again,
+            hasLength(
+                doc.theme == DocumentTheme.premium ? all.last.page : 0));
+        for (final w in again) {
+          expect(_readLine(all, w).take(name.length), name);
+        }
         _expectParagraph(all, _longTitle, '$where: service table');
 
         // The price-free footer ends "... واؤچر نمبر <no>۔": label, then

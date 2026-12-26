@@ -118,6 +118,17 @@ void main() {
         defaultDocEmailMessage(DocEmailKind.agentStatement,
             periodText: '1 Dec 2026 to 9 Dec 2026'),
         contains('Period: 1 Dec 2026 to 9 Dec 2026.'));
+    // A quotation says its Summary, a figure a line, in a paragraph of
+    // its own. Word for word what functions/document-email.js writes.
+    expect(
+        defaultDocEmailMessage(DocEmailKind.quotation,
+            customerName: 'Tariq Mahmood',
+            amountText: 'Total amount: PKR 1,250,000\n'
+                'Exchange rate: 1 SAR = PKR 76'),
+        'Dear Tariq Mahmood,\n\nPlease find your quotation attached.\n\n'
+        'Total amount: PKR 1,250,000\nExchange rate: 1 SAR = PKR 76\n\n'
+        'If you have any question, reply to this email and our team will '
+        'help you.');
     for (final k in DocEmailKind.values) {
       expect(defaultDocEmailMessage(k) + defaultDocEmailSubject(k, 'N'),
           isNot(contains('→')));

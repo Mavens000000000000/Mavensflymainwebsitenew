@@ -154,7 +154,8 @@ class DocumentLine {
   /// Rate display (e.g. "SAR 450" or "PKR 115,000 @ 76.00").
   final String rateLabel;
 
-  /// Small note under the amount (e.g. converted-at-ROE line).
+  /// Small note under the amount: for a line priced in rupees its rupees
+  /// ("PKR 230,000"), the amount itself being in riyals.
   final String amountNote;
 }
 
@@ -477,6 +478,7 @@ class VoucherDocument {
     this.generatedDate,
     required this.sections,
     this.isPreview = false,
+    this.isSample = false,
   });
 
   final DocumentTheme theme;
@@ -503,6 +505,11 @@ class VoucherDocument {
   /// with no number is a preview by construction (see [issue]).
   final bool isPreview;
 
+  /// True for the sample documents only, whose pages say that they are
+  /// samples. A voucher that was issued carries no band at all: it is the
+  /// paper the hotel and the driver are shown.
+  final bool isSample;
+
   int get totalPax => adults + children + infants;
 
   /// Issues a voucher view-model. Throws [StateError] if any section or
@@ -524,6 +531,7 @@ class VoucherDocument {
     DateTime? generatedDate,
     required List<DocumentSection> sections,
     bool isPreview = false,
+    bool isSample = false,
   }) {
     for (final s in sections) {
       if (s.subtotalSar != null) {
@@ -555,6 +563,7 @@ class VoucherDocument {
       // A numberless voucher cannot be an issued voucher — it is a
       // preview whatever the caller says.
       isPreview: isPreview || voucherNo.trim().isEmpty,
+      isSample: isSample,
     );
   }
 }

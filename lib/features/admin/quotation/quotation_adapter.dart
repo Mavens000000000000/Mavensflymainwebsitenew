@@ -61,6 +61,7 @@ import 'dart:typed_data';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/services.dart' show rootBundle;
+import 'package:flutter_riverpod/flutter_riverpod.dart' show Provider;
 
 import '../../../core/utils/app_messenger.dart';
 import '../../../core/utils/export/pdf_branding.dart' show mfDocSettings, warmDocumentAssets;
@@ -1394,7 +1395,6 @@ Future<Uint8List> renderSavedVoucherPdf(
       visas: draft.visas,
       transport: draft.transport,
       services: draft.services,
-      roe: draft.roe,
     ),
   ));
 }
@@ -1798,6 +1798,11 @@ class LiveQuotationAdapter implements QuotationAdapter {
     );
   }
 }
+
+/// The live adapter, for a window that is opened from many places and is
+/// handed none: the record of a quotation reads its saved lines here.
+final quotationAdapterProvider =
+    Provider<QuotationAdapter>((ref) => LiveQuotationAdapter());
 
 /// Placeholder until the real adapter lands: every call fails with a
 /// plain-words message. The wizard shows the message and never claims

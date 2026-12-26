@@ -163,7 +163,7 @@ QuotationDocument samplePremiumQuotation(
             detail: 'SV 734 · 16 Jan 2027 · 2 travellers',
             columns: ['Per Ticket', '2'],
             rateLabel: 'PKR 115,000 @ 76.00',
-            amountNote: 'SAR 3,026.32',
+            amountNote: 'PKR 230,000',
             amountSar: 3026.32,
           ),
           DocumentLine(
@@ -172,7 +172,7 @@ QuotationDocument samplePremiumQuotation(
             detail: 'SV 735 · 23 Jan 2027 · 2 travellers',
             columns: ['Per Ticket', '2'],
             rateLabel: 'PKR 62,000 @ 76.00',
-            amountNote: 'SAR 1,631.57',
+            amountNote: 'PKR 124,000',
             amountSar: 1631.57,
           ),
         ],
@@ -452,6 +452,7 @@ const _voucherSections = [
 VoucherDocument samplePremiumVoucher(
         {DocumentLanguage language = DocumentLanguage.english}) =>
     VoucherDocument.issue(
+      isSample: true,
       theme: DocumentTheme.premium,
       language: language,
       company: _company,
@@ -472,6 +473,7 @@ VoucherDocument samplePremiumVoucher(
 VoucherDocument sampleSimpleVoucher(
         {DocumentLanguage language = DocumentLanguage.english}) =>
     VoucherDocument.issue(
+      isSample: true,
       theme: DocumentTheme.simple,
       language: language,
       company: _company,
